@@ -27,12 +27,19 @@ async function fetchPhotoBlob(photoId, onRetry) {
 export const bitacoraService = {
   getClients: async () => (await api.get("/bitacora/clients")).data,
 
+  // Todas las páginas: con reportes diarios la lista pasa pronto de 300 y no se debe cortar en silencio.
   getProjects: async ({ clientId, status } = {}) => {
-    const response = await api.get("/bitacora/projects", {
-      params: { limit: 300, ...(clientId ? { clientId } : {}), ...(status ? { status } : {}) }
-    });
-    return response.data.data;
+    const all = [];
+    for (let page = 1; ; page += 1) {
+      const { data } = await api.get("/bitacora/projects", {
+        params: { limit: 300, page, ...(clientId ? { clientId } : {}), ...(status ? { status } : {}) }
+      });
+      all.push(...data.data);
+      if (page >= (data.totalPages || 1)) return all;
+    }
   },
+  createReport: async (payload) => (await api.post("/bitacora/reports", payload)).data,
+  archiveProject: async (id) => (await api.delete(`/bitacora/projects/${id}`)).data,
 
   getProject: async (id) => (await api.get(`/bitacora/projects/${id}`)).data,
   createProject: async (payload) => (await api.post("/bitacora/projects", payload)).data,

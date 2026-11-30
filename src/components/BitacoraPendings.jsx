@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Lock, Plus, Trash2, CornerDownRight } from "lucide-react";
 import { bitacoraService } from "../services/bitacora.service";
-import { formatShortDate, isDone, isOverdue, openPendings, ORIGINS } from "../utils/bitacora";
+import { formatShortDate, isDone, isOverdue, openPendings, ORIGINS, todayGuatemala } from "../utils/bitacora";
 import { OriginChip } from "./BitacoraChips";
 import Swal from "sweetalert2";
 
@@ -93,6 +93,7 @@ export default function BitacoraPendings({ project, entries = [], onChanged, onG
                   <p className={`text-sm break-words ${done ? "line-through text-ink-soft" : "text-ink"}`}>{p.text}</p>
                   <div className="flex flex-wrap items-center gap-2 mt-1 text-xs">
                     <OriginChip origin={p.origin} />
+                    {p.createdAt && <span className="text-ink-muted tabular-nums">Registrado {formatShortDate(`${todayGuatemala(new Date(p.createdAt))}T12:00:00Z`)}</span>}
                     {p.assignee && <span className="px-2 py-0.5 rounded-full" style={{ background: "rgb(var(--c-tint) / .07)", color: "rgb(var(--c-ink-2))" }}>{p.assignee}</span>}
                     {p.dueDate && !done && (
                       <span style={{ color: over ? "rgb(var(--c-bad))" : "rgb(var(--c-ink-muted))" }} className="tabular-nums">

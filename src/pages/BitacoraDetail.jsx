@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import { FileText, Plus, Pencil, Trash2, ChevronRight, AlertCircle, CheckCircle2, RotateCcw, Users, Flag, CornerDownRight } from "lucide-react";
 import Swal from "sweetalert2";
 import { bitacoraService } from "../services/bitacora.service";
@@ -11,11 +11,11 @@ import BitacoraEntryModal from "../components/BitacoraEntryModal";
 import BitacoraProjectModal from "../components/BitacoraProjectModal";
 import BitacoraSummaryModal from "../components/BitacoraSummaryModal";
 import BitacoraLightbox from "../components/BitacoraLightbox";
-import { STAGES, displayStatus, formatLongDate, formatRange, formatShortDate, isDone, isStale, isSupport, quotationNumber, sortEntries } from "../utils/bitacora";
+import { STAGES, displayStatus, formatLongDate, formatRange, formatShortDate, isDaily, isDone, isStale, isSupport, quotationNumber, sortEntries } from "../utils/bitacora";
 
 const toast = (title) => Swal.fire({ toast: true, position: "bottom-end", icon: "success", title, showConfirmButton: false, timer: 2500 });
 
-function EntryCard({ entry, number, total, support, born, closed, onEdit, onDelete, onOpenPhoto, onGoToEntry, entriesById }) {
+function EntryCard({ entry, number, total, support, daily, born, closed, onEdit, onDelete, onOpenPhoto, onGoToEntry, entriesById }) {
   const people = Array.isArray(entry.personnel) ? entry.personnel : [];
   const photos = entry.photos || [];
   return (
@@ -23,14 +23,20 @@ function EntryCard({ entry, number, total, support, born, closed, onEdit, onDele
       <header className="flex items-start justify-between gap-3">
         <div>
           <h3 className="text-ink font-semibold text-base">{formatLongDate(entry.date)}</h3>
-          <p className="text-xs text-ink-muted mt-0.5">{support ? `Visita ${number} de ${total}` : `Día ${number} de ${total}`}</p>
+          <p className="text-xs text-ink-muted mt-0.5">{daily ? "Jornada" : support ? `Visita ${number} de ${total}` : `Día ${number} de ${total}`}</p>
         </div>
         <div className="flex shrink-0 -mr-2 -mt-2">
           <button type="button" onClick={onEdit} className="btn btn-ghost btn-icon w-11 h-11" aria-label={`Editar ${formatLongDate(entry.date)}`}><Pencil size={16} /></button>
-          <button type="button" onClick={onDelete} className="btn btn-ghost btn-icon w-11 h-11" aria-label={`Eliminar ${formatLongDate(entry.date)}`}><Trash2 size={16} /></button>
+          {!daily && <button type="button" onClick={onDelete} className="btn btn-ghost btn-icon w-11 h-11" aria-label={`Eliminar ${formatLongDate(entry.date)}`}><Trash2 size={16} /></button>}
         </div>
       </header>
       <p className="mt-3 text-[15px] leading-relaxed text-ink whitespace-pre-line" style={{ maxWidth: "68ch" }}>{entry.body}</p>
+      {[["Pruebas realizadas", entry.tests], ["Resultados", entry.results]].map(([label, value]) => value && (
+        <div key={label} className="mt-3">
+          <h4 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">{label}</h4>
+          <p className="mt-1 text-[15px] leading-relaxed text-ink whitespace-pre-line" style={{ maxWidth: "68ch" }}>{value}</p>
+        </div>
+      ))}
       {people.length > 0 && (
         <p className="mt-3 text-xs text-ink-muted flex items-center gap-1.5"><Users size={13} aria-hidden="true" /> {people.join(", ")}</p>
       )}
@@ -64,6 +70,7 @@ function EntryCard({ entry, number, total, support, born, closed, onEdit, onDele
 
 export default function BitacoraDetail() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const [project, setProject] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -124,6 +131,14 @@ export default function BitacoraDetail() {
   const lightboxPhotos = lightbox ? (entriesAsc.find((e) => e.id === lightbox.entryId)?.photos || []) : [];
   const status = displayStatus(project);
   const support = isSupport(project);
+  const daily = isDaily(project);
+
+  // Reporte diario equivocado: se archiva completo (no se borra de la base).
+  const archiveReport = async () => {
+    const r = await Swal.fire({ title: "¿Eliminar este reporte?", text: "El reporte, sus fotos y sus pendientes dejarán de verse.", icon: "warning", showCancelButton: true, confirmButtonColor: "#ef4444", cancelButtonColor: "#6b7280", confirmButtonText: "Sí, eliminar", cancelButtonText: "Cancelar" });
+    if (!r.isConfirmed) return;
+    try { await bitacoraService.archiveProject(project.id); navigate("/app/bitacora"); } catch (err) { Swal.fire("Error", err.response?.data?.error || "No se pudo eliminar el reporte.", "error"); }
+  };
 
   const deleteEntry = async (entry) => {
     const r = await Swal.fire({ title: `¿Eliminar ${formatLongDate(entry.date)}?`, text: "El día y sus fotos dejarán de verse en la bitácora y en el informe.", icon: "warning", showCancelButton: true, confirmButtonColor: "#ef4444", cancelButtonColor: "#6b7280", confirmButtonText: "Sí, eliminar", cancelButtonText: "Cancelar" });
@@ -149,7 +164,7 @@ export default function BitacoraDetail() {
           <div className="flex flex-wrap items-center gap-2 mt-3">
             <StatusChip status={status} />
             <KindChip kind={project.kind} />
-            {!support && <TypeChip type={project.type} />}
+            {!support && !daily && <TypeChip type={project.type} />}
             <QuotationChip number={quotationNumber(project)} />
             {isStale(project) && <StaleChip />}
             {/* Bitacora interna: aqui si se ven las fechas. En el informe al cliente no salen. */}
@@ -157,8 +172,10 @@ export default function BitacoraDetail() {
           </div>
           {project.technicianName && <p className="text-[13px] text-ink-muted mt-2">Responsable técnico: <span className="text-ink">{project.technicianName}</span></p>}
           <div className="flex flex-wrap gap-2 mt-3">
-            <button type="button" className="btn btn-ghost px-3 py-1.5 text-sm flex items-center gap-2" onClick={() => setProjectModal(true)}><Pencil size={16} /> Editar proyecto</button>
-            {project.status === "EN_CURSO" ? (
+            <button type="button" className="btn btn-ghost px-3 py-1.5 text-sm flex items-center gap-2" onClick={() => setProjectModal(true)}><Pencil size={16} /> {daily ? "Título y cotización" : "Editar proyecto"}</button>
+            {daily ? (
+              <button type="button" className="btn btn-ghost px-3 py-1.5 text-sm flex items-center gap-2" onClick={archiveReport}><Trash2 size={16} /> Eliminar reporte</button>
+            ) : project.status === "EN_CURSO" ? (
               <button type="button" className="btn btn-secondary px-3 py-1.5 text-sm flex items-center gap-2" onClick={() => setSummaryModal("close")}><CheckCircle2 size={16} /> {support ? "Cerrar soporte" : "Cerrar proyecto"}</button>
             ) : (
               <>
@@ -182,8 +199,8 @@ export default function BitacoraDetail() {
         {/* Línea de tiempo */}
         <section className="lg:col-span-8" aria-label="Línea de tiempo diaria">
           <div className="flex items-center justify-between mb-4">
-            <h2 className="text-ink font-semibold text-base">{support ? "Visitas" : "Trabajo por día"}</h2>
-            <button type="button" className="btn btn-secondary px-4 py-2 flex items-center gap-2" onClick={() => setEntryModal({})}><Plus size={16} /> {support ? "Agregar visita" : "Agregar día"}</button>
+            <h2 className="text-ink font-semibold text-base">{daily ? "Trabajo realizado" : support ? "Visitas" : "Trabajo por día"}</h2>
+            {!daily && <button type="button" className="btn btn-secondary px-4 py-2 flex items-center gap-2" onClick={() => setEntryModal({})}><Plus size={16} /> {support ? "Agregar visita" : "Agregar día"}</button>}
           </div>
           {entriesDesc.length === 0 ? (
             <div className="card p-10 text-center">
@@ -205,6 +222,7 @@ export default function BitacoraDetail() {
                       number={number}
                       total={entriesAsc.length}
                       support={support}
+                      daily={daily}
                       born={(project.pendings || []).filter((p) => p.createdFromEntryId === entry.id)}
                       closed={(project.pendings || []).filter((p) => p.resolvedInEntryId === entry.id)}
                       entriesById={entriesById}
@@ -229,11 +247,11 @@ export default function BitacoraDetail() {
           project={project}
           entry={entryModal.entry}
           onClose={() => setEntryModal(null)}
-          onSaved={async () => { setEntryModal(null); await load(); toast(support ? "Visita guardada" : "Día guardado"); }}
+          onSaved={async () => { setEntryModal(null); await load(); toast(daily ? "Reporte guardado" : support ? "Visita guardada" : "Día guardado"); }}
         />
       )}
       {projectModal && (
-        <BitacoraProjectModal isOpen project={project} onClose={() => setProjectModal(false)} onCreated={async () => { setProjectModal(false); await load(); toast("Proyecto actualizado"); }} />
+        <BitacoraProjectModal isOpen project={project} onClose={() => setProjectModal(false)} onCreated={async () => { setProjectModal(false); await load(); toast(daily ? "Reporte actualizado" : "Proyecto actualizado"); }} />
       )}
       {summaryModal && (
         <BitacoraSummaryModal

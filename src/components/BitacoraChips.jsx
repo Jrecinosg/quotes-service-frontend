@@ -1,4 +1,4 @@
-import { Clock, CheckCircle2, AlertCircle, Calendar, CalendarRange, Hammer, LifeBuoy, FileText, MoonStar, UserRound, Wrench, ShieldCheck } from "lucide-react";
+import { Clock, CheckCircle2, AlertCircle, Calendar, CalendarRange, Hammer, LifeBuoy, FileText, MoonStar, UserRound, Wrench, ShieldCheck, CalendarCheck } from "lucide-react";
 import { STALE_DAYS } from "../utils/bitacora";
 
 // Chips de la Bitácora sobre fondo oscuro (colores de la especificación de diseño).
@@ -25,6 +25,13 @@ export function StatusChip({ status }) {
 
 // Tipo de bitácora: Proyecto o Soporte mensual (los proyectos conservan además su duración 1 día / Varios días).
 export function KindChip({ kind }) {
+  if (kind === "DIARIO") {
+    return (
+      <span className={chip} style={tone("rgb(var(--c-ok) / .12)", "rgb(var(--c-ok))")}>
+        <CalendarCheck size={12} aria-hidden="true" /> Reporte diario
+      </span>
+    );
+  }
   const support = kind === "SOPORTE";
   const Icon = support ? LifeBuoy : Hammer;
   return (

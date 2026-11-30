@@ -57,6 +57,8 @@ export default function BitacoraProjectModal({ isOpen, onClose, onCreated, proje
 
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
   const support = form.kind === "SOPORTE";
+  // Reporte diario: aquí solo se cambian título, cotización y responsable (la fecha se edita en el reporte).
+  const daily = form.kind === "DIARIO";
 
   const submit = async (e) => {
     e.preventDefault();
@@ -73,7 +75,7 @@ export default function BitacoraProjectModal({ isOpen, onClose, onCreated, proje
     setServerError("");
     try {
       const technicianName = form.technicianName.trim();
-      const common = {
+      let common = {
         kind: form.kind,
         // Con solo cotización, el servidor arma el nombre (número + descripción corta).
         ...(form.name.trim() ? { name: form.name.trim() } : {}),
@@ -83,6 +85,7 @@ export default function BitacoraProjectModal({ isOpen, onClose, onCreated, proje
         startDate: form.startDate,
         ...(!support && form.type === "VARIOS_DIAS" && form.endDate ? { endDate: form.endDate } : {}),
       };
+      if (daily) common = { quotationId: common.quotationId, ...(form.name.trim() ? { name: form.name.trim() } : {}) };
       const saved = editing
         ? await bitacoraService.updateProject(project.id, { ...common, technicianName })
         : await bitacoraService.createProject({ clientId: Number(form.clientId), ...common, ...(technicianName ? { technicianName } : {}) });
@@ -95,7 +98,7 @@ export default function BitacoraProjectModal({ isOpen, onClose, onCreated, proje
   };
 
   const err = (k) => (errors[k] ? <p className="text-xs text-bad mt-1" role="alert">{errors[k]}</p> : null);
-  const noun = support ? "soporte mensual" : "proyecto";
+  const noun = daily ? "reporte diario" : support ? "soporte mensual" : "proyecto";
   const quoteLabel = (q) => {
     const extra = q.projectDescription || q.projectReference;
     return `${formatQuotationId(q.correlativo)}${extra ? ` · ${String(extra).slice(0, 60)}` : ""}`;
@@ -109,7 +112,7 @@ export default function BitacoraProjectModal({ isOpen, onClose, onCreated, proje
           <button type="button" onClick={onClose} className="btn btn-ghost btn-icon" aria-label="Cerrar"><X size={20} /></button>
         </div>
         <form onSubmit={submit} className="p-6 space-y-4" noValidate>
-          <div>
+          <div className={daily ? "hidden" : ""}>
             <span className="block text-sm font-medium text-ink-2 mb-1">Qué vas a registrar</span>
             <div className="seg" role="group" aria-label="Tipo de bitácora">
               <button type="button" className="seg-item" aria-pressed={form.kind === "PROYECTO"} onClick={() => set({ kind: "PROYECTO" })}>Proyecto</button>
@@ -147,7 +150,7 @@ export default function BitacoraProjectModal({ isOpen, onClose, onCreated, proje
             />
             {err("name")}
           </div>
-          {!support && (
+          {!support && !daily && (
             <div>
               <span className="block text-sm font-medium text-ink-2 mb-1">Duración</span>
               <div className="seg" role="group" aria-label="Duración del proyecto">
@@ -156,7 +159,7 @@ export default function BitacoraProjectModal({ isOpen, onClose, onCreated, proje
               </div>
             </div>
           )}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className={daily ? "hidden" : "grid grid-cols-1 sm:grid-cols-2 gap-4"}>
             <div>
               <label htmlFor="bit-start" className="block text-sm font-medium text-ink-2">{support ? "Desde *" : "Fecha de inicio *"}</label>
               <input id="bit-start" type="date" className="field mt-1 w-full" value={form.startDate} onChange={(e) => set({ startDate: e.target.value })} />
@@ -170,7 +173,7 @@ export default function BitacoraProjectModal({ isOpen, onClose, onCreated, proje
               </div>
             )}
           </div>
-          <p className="text-xs text-ink-muted -mt-2">Las fechas son de uso interno: no salen en el informe al cliente.</p>
+          <p className={daily ? "hidden" : "text-xs text-ink-muted -mt-2"}>Las fechas son de uso interno: no salen en el informe al cliente.</p>
           <div>
             <label htmlFor="bit-tech" className="block text-sm font-medium text-ink-2">Responsable técnico (opcional)</label>
             <input id="bit-tech" className="field mt-1 w-full" maxLength={120} placeholder="Ej. Carlos Pérez" value={form.technicianName} onChange={(e) => set({ technicianName: e.target.value })} aria-describedby="bit-tech-help" />

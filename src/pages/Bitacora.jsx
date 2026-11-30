@@ -4,7 +4,8 @@ import { Plus, Search, BookOpen, AlertCircle, AlertTriangle, X, ListChecks } fro
 import { bitacoraService } from "../services/bitacora.service";
 import { StatusChip, TypeChip, KindChip, QuotationChip, StaleChip } from "../components/BitacoraChips";
 import BitacoraProjectModal from "../components/BitacoraProjectModal";
-import { displayStatus, formatRange, formatShortDate, isStale, isSupport, projectCounts, quotationNumber } from "../utils/bitacora";
+import BitacoraEntryModal from "../components/BitacoraEntryModal";
+import { displayStatus, formatRange, formatShortDate, isDaily, isStale, isSupport, projectCounts, quotationNumber } from "../utils/bitacora";
 
 const FILTERS = [
   { key: "ALL", label: "Todos" },
@@ -15,6 +16,7 @@ const FILTERS = [
 
 const KINDS = [
   { key: "ALL", label: "Todo" },
+  { key: "DIARIO", label: "Diarios" },
   { key: "PROYECTO", label: "Proyectos" },
   { key: "SOPORTE", label: "Soportes" },
 ];
@@ -35,7 +37,7 @@ function ProjectCard({ project }) {
       </div>
       <div className="flex flex-wrap items-center gap-2 mt-3">
         <KindChip kind={project.kind} />
-        {!isSupport(project) && <TypeChip type={project.type} />}
+        {!isSupport(project) && !isDaily(project) && <TypeChip type={project.type} />}
         <QuotationChip number={quotationNumber(project)} />
         {isStale(project) && <StaleChip />}
       </div>
@@ -63,6 +65,7 @@ export default function Bitacora() {
   const [search, setSearch] = useState("");
   const [overdueOnly, setOverdueOnly] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -113,15 +116,18 @@ export default function Bitacora() {
 
   return (
     <div className="max-w-6xl mx-auto pb-10">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 mb-6">
         <div>
           <h1 className="title-xl">Bitácora de <span className="serif-accent">proyectos</span></h1>
-          <p className="text-ink-muted text-sm">Proyectos y soportes por cliente: qué se hizo, con qué fotos y qué falta</p>
+          <p className="text-ink-muted text-sm">Reportes diarios, proyectos y soportes por cliente: qué se hizo y qué falta</p>
         </div>
-        <div className="flex flex-col sm:flex-row gap-2">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2">
           <Link to="/app/bitacora/pendientes" className="btn btn-secondary px-4 py-2 flex items-center justify-center gap-2"><ListChecks size={18} /> Pendientes por cliente</Link>
-          <button type="button" className="btn btn-primary px-4 py-2 flex items-center justify-center gap-2" onClick={() => setModalOpen(true)}>
-            <Plus size={20} /> Nuevo proyecto o soporte
+          <button type="button" className="btn btn-secondary px-4 py-2 flex items-center justify-center gap-2" onClick={() => setModalOpen(true)}>
+            <Plus size={18} /> Nuevo proyecto o soporte
+          </button>
+          <button type="button" className="btn btn-primary px-4 py-2 flex items-center justify-center gap-2" onClick={() => setReportOpen(true)}>
+            <Plus size={20} /> Nuevo reporte diario
           </button>
         </div>
       </div>
@@ -151,7 +157,7 @@ export default function Bitacora() {
         <div className="flex flex-wrap items-center gap-3 mb-6 rounded-2xl px-4 py-3" style={{ background: "linear-gradient(rgb(var(--c-warn) / .12), rgb(var(--c-warn) / .12)), rgb(var(--c-surface))" }} role="status">
           <AlertTriangle size={16} aria-hidden="true" style={{ color: "rgb(var(--c-warn))" }} />
           <span className="text-sm font-semibold" style={{ color: "rgb(var(--c-warn))" }}>
-            {overdueProjects === 1 ? "1 proyecto con pendientes vencidos" : `${overdueProjects} proyectos con pendientes vencidos`}
+            {overdueProjects === 1 ? "1 registro con pendientes vencidos" : `${overdueProjects} registros con pendientes vencidos`}
           </span>
           <button type="button" className="text-sm text-ink underline underline-offset-2 hover:no-underline min-h-[32px] flex items-center gap-1" aria-pressed={overdueOnly} onClick={() => setOverdueOnly((v) => !v)}>
             {overdueOnly ? <><X size={14} aria-hidden="true" /> Quitar filtro</> : "Ver solo esos"}
@@ -172,12 +178,12 @@ export default function Bitacora() {
       ) : projects.length === 0 ? (
         <div className="card p-12 text-center">
           <BookOpen className="mx-auto mb-3 text-ink-muted" size={36} />
-          <p className="text-ink font-medium">Aún no hay proyectos</p>
+          <p className="text-ink font-medium">Aún no hay registros</p>
           <p className="text-sm text-ink-muted mt-1">Crea el primero cuando regreses de una visita.</p>
-          <button type="button" className="btn btn-primary px-4 py-2 mt-4" onClick={() => setModalOpen(true)}>Nuevo proyecto o soporte</button>
+          <button type="button" className="btn btn-primary px-4 py-2 mt-4" onClick={() => setReportOpen(true)}>Nuevo reporte diario</button>
         </div>
       ) : groups.length === 0 ? (
-        <p className="text-center text-ink-muted py-14">Ningún proyecto coincide con ese filtro.</p>
+        <p className="text-center text-ink-muted py-14">Ningún registro coincide con ese filtro.</p>
       ) : (
         <div className="space-y-8">
           {groups.map((g) => (
@@ -193,6 +199,12 @@ export default function Bitacora() {
           ))}
         </div>
       )}
+
+      {reportOpen && <BitacoraEntryModal
+        defaultClientId={clientId}
+        onClose={() => setReportOpen(false)}
+        onSaved={(id) => { setReportOpen(false); navigate(`/app/bitacora/${id}`); }}
+      />}
 
       {modalOpen && <BitacoraProjectModal
         isOpen

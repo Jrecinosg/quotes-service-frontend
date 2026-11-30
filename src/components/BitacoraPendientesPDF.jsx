@@ -78,7 +78,7 @@ const byDue = (a, b) => ((toIsoDay(a.dueDate) || '9999') < (toIsoDay(b.dueDate) 
 // Abiertos primero (por fecha límite) y luego los hechos (si se incluyen).
 const ordered = (rows) => [...rows.filter((p) => !p.done).sort(byDue), ...rows.filter((p) => p.done)];
 
-const KIND_LABEL = { PROYECTO: 'PROYECTO', SOPORTE: 'SOPORTE MENSUAL', SUELTOS: 'SIN PROYECTO' };
+const KIND_LABEL = { PROYECTO: 'PROYECTO', SOPORTE: 'SOPORTE MENSUAL', DIARIO: 'REPORTE DIARIO', SUELTOS: 'SIN PROYECTO' };
 
 const Box = ({ done }) => (done ? <View style={styles.boxDone}><Check /></View> : <View style={styles.box} />);
 

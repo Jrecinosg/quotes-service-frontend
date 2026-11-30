@@ -4,7 +4,7 @@ import { ChevronRight, AlertCircle, FileText, Plus, Lock, ListChecks, Download }
 import Swal from "sweetalert2";
 import { bitacoraService } from "../services/bitacora.service";
 import { KindChip, OriginChip } from "../components/BitacoraChips";
-import { formatShortDate, groupPendings, isDone, isOverdue, ORIGINS } from "../utils/bitacora";
+import { formatShortDate, groupPendings, isDone, isOverdue, ORIGINS, todayGuatemala } from "../utils/bitacora";
 import { downloadPendientesPdf, downloadPendientesTodosPdf } from "../utils/bitacoraPdfExport";
 
 const STATUS = [
@@ -246,7 +246,7 @@ export default function BitacoraPendientes() {
         <select className="field h-11 w-full sm:w-72" aria-label="Proyecto, soporte o sueltos" value={projectId} onChange={(e) => setProjectId(e.target.value)} disabled={!clientId}>
           <option value="">{clientId ? "Todos (proyectos, soportes y sueltos)" : "Elige primero un cliente"}</option>
           <option value="none">Sueltos (sin proyecto)</option>
-          {projects.map((p) => <option key={p.id} value={p.id}>{p.kind === "SOPORTE" ? "Soporte · " : ""}{p.name}</option>)}
+          {projects.map((p) => <option key={p.id} value={p.id}>{p.kind === "SOPORTE" ? "Soporte · " : p.kind === "DIARIO" ? `Diario ${formatShortDate(p.startDate)} · ` : ""}{p.name}</option>)}
         </select>
         <div className="seg self-start" role="group" aria-label="Estado">
           {STATUS.map((s) => <button key={s.key} type="button" className="seg-item" aria-pressed={status === s.key} onClick={() => setStatus(s.key)}>{s.label}</button>)}
@@ -302,7 +302,7 @@ export default function BitacoraPendientes() {
                       <article key={g.key} className="card p-5" aria-label={g.title}>
                         <header className="flex flex-wrap items-center gap-2">
                           <h3 className="text-ink font-semibold text-sm break-words">{g.title}</h3>
-                          {g.kind === "SOPORTE" && <KindChip kind="SOPORTE" />}
+                          {(g.kind === "SOPORTE" || g.kind === "DIARIO") && <KindChip kind={g.kind} />}
                           {g.quotationNumber && <span className="text-xs text-ink-muted">{g.quotationNumber}</span>}
                           {g.kind !== "SUELTOS" && <Link to={`/app/bitacora/${g.key}`} className="ml-auto text-xs text-info hover:text-ink">Abrir</Link>}
                         </header>
@@ -321,6 +321,7 @@ export default function BitacoraPendientes() {
                                   <p className={`text-sm break-words ${done ? "line-through text-ink-soft" : "text-ink"}`}>{p.text}</p>
                                   <div className="flex flex-wrap items-center gap-2 mt-1 text-xs">
                                     <OriginChip origin={p.origin} />
+                                    {p.createdAt && <span className="text-ink-muted tabular-nums">Registrado {formatShortDate(`${todayGuatemala(new Date(p.createdAt))}T12:00:00Z`)}</span>}
                                     {p.assignee && <span className="px-2 py-0.5 rounded-full" style={{ background: "rgb(var(--c-tint) / .07)", color: "rgb(var(--c-ink-2))" }}>{p.assignee}</span>}
                                     {p.dueDate && !done && <span style={{ color: over ? "rgb(var(--c-bad))" : "rgb(var(--c-ink-muted))" }} className="tabular-nums">{formatShortDate(p.dueDate, false)}{over ? " · Vencido" : ""}</span>}
                                   </div>
@@ -355,7 +356,7 @@ export default function BitacoraPendientes() {
             <input className="field w-full text-sm" placeholder="Qué falta hacer…" maxLength={1000} aria-label="Nuevo pendiente" value={form.text} disabled={!clientId} onChange={(e) => setForm({ ...form, text: e.target.value })} />
             <select className="field w-full text-sm" aria-label="Proyecto o soporte (opcional)" value={form.projectId} disabled={!clientId} onChange={(e) => setForm({ ...form, projectId: e.target.value })}>
               <option value="">Sin proyecto (pendiente del cliente)</option>
-              {projects.map((p) => <option key={p.id} value={p.id}>{p.kind === "SOPORTE" ? "Soporte · " : ""}{p.name}</option>)}
+              {projects.map((p) => <option key={p.id} value={p.id}>{p.kind === "SOPORTE" ? "Soporte · " : p.kind === "DIARIO" ? `Diario ${formatShortDate(p.startDate)} · ` : ""}{p.name}</option>)}
             </select>
             <select className="field w-full text-sm" aria-label="Origen" value={form.origin} disabled={!clientId} onChange={(e) => setForm({ ...form, origin: e.target.value })}>
               {Object.entries(ORIGINS).map(([k, v]) => <option key={k} value={k}>Origen: {v}</option>)}

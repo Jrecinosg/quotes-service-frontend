@@ -4,7 +4,7 @@ import Swal from "sweetalert2";
 import { downloadInformePdf, downloadPendientesPdf } from "../utils/bitacoraPdfExport";
 import { entryDays, selectEntries, whatsappText, copyText, photoCounts, VARIANTS } from "../utils/bitacoraReport";
 import { bitacoraService } from "../services/bitacora.service";
-import { formatShortDate, openPendings } from "../utils/bitacora";
+import { formatShortDate, isDaily, openPendings } from "../utils/bitacora";
 
 const toast = (title, icon = "success") => Swal.fire({ toast: true, position: "bottom-end", icon, title, showConfirmButton: false, timer: 2500 });
 
@@ -19,6 +19,7 @@ export default function BitacoraInformeMenu({ project }) {
   const [progress, setProgress] = useState("");
   const chosenDay = day || days[0] || "";
   const open = openPendings(project).length;
+  const daily = isDaily(project);
 
   // Antes de armar un informe o un texto se vuelve a pedir el proyecto al servidor (nunca datos viejos sin avisar).
   const freshProject = async () => {
@@ -107,7 +108,7 @@ export default function BitacoraInformeMenu({ project }) {
         <div className="flex items-center gap-2">
           <button type="button" className={`btn ${variant === "final" ? "btn-primary" : "btn-secondary"} px-3 py-2 text-sm flex-1 flex items-center justify-center gap-2`} onClick={() => download(variant)} disabled={disabled} aria-busy={busy === variant}
             title={!hasText(variant) ? "Agrega al menos un reporte con texto" : undefined}>
-            <Download size={16} /> {VARIANTS[variant].label}
+            <Download size={16} /> {daily ? "Informe del reporte" : VARIANTS[variant].label}
           </button>
           <button type="button" className="btn btn-ghost btn-icon w-11 h-11 shrink-0 border border-line" onClick={() => copy(variant)} disabled={!hasText(variant)}
             aria-label={`Copiar texto para WhatsApp (${VARIANTS[variant].label})`} title="Copiar texto para WhatsApp">
@@ -124,7 +125,7 @@ export default function BitacoraInformeMenu({ project }) {
       <h2 className="text-ink font-semibold text-sm">Informe al cliente (PDF)</h2>
       <p className="text-xs text-ink-muted mt-0.5 flex items-center gap-1.5"><Lock size={11} aria-hidden="true" /> Solo trabajo realizado y fotos</p>
       <div className="mt-3 space-y-3">
-        {row("dia", days.length > 0 && (
+        {row("dia", !daily && days.length > 0 && (
           <label className="flex items-center gap-2 text-xs text-ink-2">
             Día
             <select className="field h-9 py-1 text-sm flex-1" aria-label="Día del informe" value={chosenDay} onChange={(e) => setDay(e.target.value)} disabled={!!busy}>
@@ -132,8 +133,8 @@ export default function BitacoraInformeMenu({ project }) {
             </select>
           </label>
         ))}
-        {row("avance")}
-        {project.status === "TERMINADO" ? row("final") : <p className="text-xs text-ink-muted">El informe final se habilita al cerrar el proyecto.</p>}
+        {!daily && row("avance")}
+        {!daily && (project.status === "TERMINADO" ? row("final") : <p className="text-xs text-ink-muted">El informe final se habilita al cerrar el proyecto.</p>)}
       </div>
       {busy && busy !== "pendientes" && <p className="text-xs text-ink-muted text-center mt-3" role="status" aria-live="polite">{progress} · no cierres la página</p>}
       <div className="mt-4 pt-3 border-t border-line">

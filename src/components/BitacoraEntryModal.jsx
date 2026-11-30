@@ -3,7 +3,9 @@ import { createPortal } from "react-dom";
 import { X, ImagePlus, Trash2, AlertTriangle, Plus, ListPlus } from "lucide-react";
 import { bitacoraService } from "../services/bitacora.service";
 import { uploadPhotosSequentially } from "../utils/bitacoraUpload";
-import { todayIso, toIsoDay, openPendings, isSupport, ORIGINS, formatShortDate } from "../utils/bitacora";
+import { todayIso, toIsoDay, openPendings, isSupport, isDaily, ORIGINS, formatShortDate } from "../utils/bitacora";
+import { quotationService } from "../services/quotation.service";
+import { formatQuotationId } from "../utils/formatters";
 import BitacoraPhotoFlags from "./BitacoraPhotoFlags";
 import { OriginChip } from "./BitacoraChips";
 import { scanFields, confirmInternalData } from "../utils/bitacoraDetect";
@@ -50,11 +52,22 @@ function PickedPhoto({ item, error, onChange, onRemove, disabled }) {
  * "no incluir en el informe", pendientes nuevos ("¿Faltó algo?") y pendientes que este reporte resolvió.
  * Orden: guarda la entrada primero; luego crea/resuelve pendientes y sube las fotos UNA A UNA.
  * Si algo falla, la entrada ya quedó guardada y se puede reintentar sin duplicar lo ya hecho.
+ * Sin `project` = REPORTE DIARIO nuevo: pide el cliente y guarda reporte + pendientes en un solo paso (queda cerrado).
  */
-export default function BitacoraEntryModal({ project, entry, onClose, onSaved }) {
+export default function BitacoraEntryModal({ project = null, entry, defaultClientId = "", onClose, onSaved }) {
   const editing = !!entry;
+  const newReport = !project;
   const support = isSupport(project);
-  const word = support ? "visita" : "día";
+  const daily = newReport || isDaily(project);
+  const word = daily ? "reporte" : support ? "visita" : "día";
+  const [clients, setClients] = useState([]);
+  const [clientId, setClientId] = useState(String(defaultClientId || ""));
+  const [quotations, setQuotations] = useState([]);
+  const [quotationId, setQuotationId] = useState("");
+  const [title, setTitle] = useState("");
+  const [tests, setTests] = useState(entry?.tests || "");
+  const [results, setResults] = useState(entry?.results || "");
+  const [savedProjectId, setSavedProjectId] = useState(project?.id ?? null);
   const [date, setDate] = useState(entry ? toIsoDay(entry.date) : todayIso());
   const [body, setBody] = useState(entry?.body || "");
   const [personnel, setPersonnel] = useState(Array.isArray(entry?.personnel) ? entry.personnel.join(", ") : "");
@@ -72,8 +85,25 @@ export default function BitacoraEntryModal({ project, entry, onClose, onSaved })
   const fileInput = useRef(null);
   const counter = useRef(0);
   const existingPhotos = entry?.photos?.length || 0;
-  const openList = openPendings(project).filter((p) => !(entry && p.resolvedInEntryId === entry.id));
+  const openList = openPendings(project || {}).filter((p) => !(entry && p.resolvedInEntryId === entry.id));
   const locked = busy || !!savedEntryId;
+
+  useEffect(() => {
+    if (!newReport) return undefined;
+    let alive = true;
+    bitacoraService.getClients().then((c) => { if (alive) setClients(c); }).catch(() => { if (alive) setServerError("No se pudo cargar la lista de clientes."); });
+    return () => { alive = false; };
+  }, [newReport]);
+
+  useEffect(() => {
+    setQuotations([]);
+    if (!newReport || !clientId) return undefined;
+    let alive = true;
+    quotationService.getByClient(clientId).then((list) => { if (alive) setQuotations(list); }).catch(() => {});
+    return () => { alive = false; };
+  }, [newReport, clientId]);
+
+  const finish = () => onSaved(savedProjectId);
 
   const addFiles = (fileList) => {
     const room = MAX_PHOTOS_PER_ENTRY - existingPhotos - items.length;
@@ -91,45 +121,69 @@ export default function BitacoraEntryModal({ project, entry, onClose, onSaved })
   const submit = async (e) => {
     e.preventDefault();
     const next = {};
+    if (newReport && !clientId) next.client = "Elige el cliente.";
     if (!date) next.date = "Indica la fecha.";
     if (!body.trim()) next.body = support ? "Escribe qué se hizo en la visita." : "Escribe qué se hizo ese día.";
+    if (title.trim() && title.trim().length < 3) next.title = "Usa al menos 3 caracteres o déjalo vacío.";
     setErrors(next);
     if (Object.keys(next).length) return;
     // Aviso (no bloqueo): el texto y los pies de foto salen tal cual en el informe al cliente.
     if (!savedEntryId) {
       const groups = scanFields([
         { label: "Trabajo realizado", text: body },
+        { label: "Pruebas realizadas", text: tests },
+        { label: "Resultados", text: results },
+        { label: "Título", text: title },
         ...items.map((it) => ({ label: `Pie de foto (${it.file.name})`, text: it.caption })),
       ]);
       if (!(await confirmInternalData(groups, "Guardar así"))) return;
     }
+    // Un pendiente escrito pero no agregado a la lista tampoco se pierde.
+    const typed = draft.text.trim() && !savedEntryId ? [{ id: ++counter.current, text: draft.text.trim(), origin: draft.origin, assignee: draft.assignee.trim(), dueDate: draft.dueDate }] : [];
+    let toCreate = [...newPendings, ...typed];
+    const pendingBody = (np) => ({ text: np.text, origin: np.origin, ...(np.assignee ? { assignee: np.assignee } : {}), ...(np.dueDate ? { dueDate: np.dueDate } : {}) });
+    if (typed.length) { setNewPendings(toCreate); setDraft((d) => ({ ...d, text: "", assignee: "", dueDate: "" })); }
     setBusy(true);
     setServerError("");
     try {
       let entryId = savedEntryId || entry?.id;
-      if (!entryId) {
+      let projectId = savedProjectId;
+      const extra = { ...(tests.trim() ? { tests: tests.trim() } : {}), ...(results.trim() ? { results: results.trim() } : {}) };
+      if (!entryId && newReport) {
         const names = personnel.split(",").map((n) => n.trim()).filter(Boolean);
-        const created = await bitacoraService.createEntry(project.id, { date, body: body.trim(), ...(names.length ? { personnel: names } : {}) });
+        const created = await bitacoraService.createReport({
+          clientId: Number(clientId), date, body: body.trim(), ...extra,
+          ...(names.length ? { personnel: names } : {}),
+          ...(title.trim() ? { name: title.trim() } : {}),
+          ...(quotationId ? { quotationId: Number(quotationId) } : {}),
+          pendings: toCreate.map(pendingBody),
+        });
+        entryId = created.entryId;
+        projectId = created.projectId;
+        toCreate = [];
+        setNewPendings([]);
+        setSavedProjectId(projectId);
+        setSavedEntryId(entryId);
+      } else if (!entryId) {
+        const names = personnel.split(",").map((n) => n.trim()).filter(Boolean);
+        const created = await bitacoraService.createEntry(project.id, { date, body: body.trim(), ...extra, ...(names.length ? { personnel: names } : {}) });
         entryId = created.id;
         setSavedEntryId(entryId);
       } else if (editing && !savedEntryId) {
         const names = personnel.split(",").map((n) => n.trim()).filter(Boolean);
-        await bitacoraService.updateEntry(entryId, { date, body: body.trim(), personnel: names });
+        await bitacoraService.updateEntry(entryId, { date, body: body.trim(), tests: tests.trim(), results: results.trim(), personnel: names });
         setSavedEntryId(entryId);
       }
 
       // Pendientes: los que nacieron en este reporte y los que este reporte cerró.
       let pendingFailures = 0;
-      for (const np of newPendings) {
+      for (const np of toCreate) {
         try {
           await bitacoraService.createPendingV2({
-            clientId: project.client?.id ?? project.clientId,
-            projectId: project.id,
-            origin: np.origin,
-            text: np.text,
+            clientId: project?.client?.id ?? project?.clientId ?? Number(clientId),
+            projectId,
             createdFromEntryId: entryId,
-            ...(np.assignee ? { assignee: np.assignee } : {}),
-            ...(np.dueDate ? { dueDate: np.dueDate } : {}),
+            ...pendingBody(np),
           });
           setNewPendings((prev) => prev.filter((x) => x.id !== np.id));
         } catch { pendingFailures += 1; }
@@ -156,7 +210,7 @@ export default function BitacoraEntryModal({ project, entry, onClose, onSaved })
         setServerError(`El ${word} quedó guardado, pero ${parts.join(" y ")}. Corrige o quita lo marcado y reintenta.`);
         return;
       }
-      onSaved();
+      onSaved(projectId);
     } catch (err) {
       setServerError(err.response?.data?.error || `No se pudo guardar el ${word}.`);
     } finally {
@@ -171,10 +225,35 @@ export default function BitacoraEntryModal({ project, entry, onClose, onSaved })
     <div className="modal-overlay animate-overlay-in fixed inset-0 flex items-center justify-center z-50 p-4 overflow-y-auto">
       <div className="card w-full max-w-2xl max-h-[92vh] overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="bit-entry-title">
         <div className="px-6 py-4 flex justify-between items-center border-b border-line">
-          <h2 id="bit-entry-title" className="text-ink font-semibold text-lg">{editing ? `Editar ${word}` : support ? "Agregar visita" : "Agregar día"}</h2>
-          <button type="button" onClick={savedEntryId ? onSaved : onClose} disabled={busy} className="btn btn-ghost btn-icon" aria-label="Cerrar"><X size={20} /></button>
+          <h2 id="bit-entry-title" className="text-ink font-semibold text-lg">{editing ? `Editar ${word}` : newReport ? "Nuevo reporte diario" : support ? "Agregar visita" : "Agregar día"}</h2>
+          <button type="button" onClick={savedEntryId ? finish : onClose} disabled={busy} className="btn btn-ghost btn-icon" aria-label="Cerrar"><X size={20} /></button>
         </div>
         <form onSubmit={submit} className="p-6 space-y-5" noValidate>
+          {newReport && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <p className="text-xs text-ink-muted sm:col-span-2 -mb-2">Al guardar, el reporte queda cerrado. Los pendientes siguen abiertos hasta que los marques.</p>
+              <div>
+                <label htmlFor="bit-rclient" className="block text-sm font-medium text-ink-2">Cliente *</label>
+                <select id="bit-rclient" className="field mt-1 w-full" value={clientId} disabled={locked} onChange={(e) => { setClientId(e.target.value); setQuotationId(""); }}>
+                  <option value="">Selecciona un cliente…</option>
+                  {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select>
+                {errors.client && <p className="text-xs text-bad mt-1" role="alert">{errors.client}</p>}
+              </div>
+              <div>
+                <label htmlFor="bit-rquote" className="block text-sm font-medium text-ink-2">Cotización (opcional)</label>
+                <select id="bit-rquote" className="field mt-1 w-full" value={quotationId} disabled={locked || !clientId} onChange={(e) => setQuotationId(e.target.value)}>
+                  <option value="">{clientId ? "Sin cotización" : "Elige primero el cliente"}</option>
+                  {quotations.map((q) => <option key={q.id} value={q.id}>{`${formatQuotationId(q.correlativo)}${q.projectDescription ? ` · ${String(q.projectDescription).slice(0, 60)}` : ""}`}</option>)}
+                </select>
+              </div>
+              <div className="sm:col-span-2">
+                <label htmlFor="bit-rtitle" className="block text-sm font-medium text-ink-2">Título (opcional)</label>
+                <input id="bit-rtitle" className="field mt-1 w-full" maxLength={150} placeholder="Ej. Revisión de cámaras en bodega" value={title} disabled={locked} onChange={(e) => setTitle(e.target.value)} />
+                {errors.title && <p className="text-xs text-bad mt-1" role="alert">{errors.title}</p>}
+              </div>
+            </div>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
               <label htmlFor="bit-date" className="block text-sm font-medium text-ink-2">Fecha *</label>
@@ -190,6 +269,16 @@ export default function BitacoraEntryModal({ project, entry, onClose, onSaved })
             <label htmlFor="bit-body" className="block text-sm font-medium text-ink-2">Trabajo realizado *</label>
             <textarea id="bit-body" rows={6} maxLength={20000} className="field mt-1 w-full" placeholder="Redáctalo como lo leerá el cliente, sin fechas ni horas. Las líneas que empiezan con «- » salen como viñetas." value={body} disabled={locked} onChange={(e) => setBody(e.target.value)} />
             {errors.body && <p className="text-xs text-bad mt-1" role="alert">{errors.body}</p>}
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label htmlFor="bit-tests" className="block text-sm font-medium text-ink-2">Pruebas realizadas</label>
+              <textarea id="bit-tests" rows={3} maxLength={20000} className="field mt-1 w-full" placeholder="Qué se probó (opcional)" value={tests} disabled={locked} onChange={(e) => setTests(e.target.value)} />
+            </div>
+            <div>
+              <label htmlFor="bit-results" className="block text-sm font-medium text-ink-2">Resultados</label>
+              <textarea id="bit-results" rows={3} maxLength={20000} className="field mt-1 w-full" placeholder="Cómo quedó funcionando (opcional)" value={results} disabled={locked} onChange={(e) => setResults(e.target.value)} />
+            </div>
           </div>
 
           <div>
@@ -284,12 +373,12 @@ export default function BitacoraEntryModal({ project, entry, onClose, onSaved })
 
           <div className="flex justify-end gap-3 pt-2">
             {savedEntryId ? (
-              <button type="button" onClick={onSaved} disabled={busy} className="btn btn-secondary px-4 py-2">Cerrar</button>
+              <button type="button" onClick={finish} disabled={busy} className="btn btn-secondary px-4 py-2">Cerrar</button>
             ) : (
               <button type="button" onClick={onClose} disabled={busy} className="btn btn-secondary px-4 py-2">Cancelar</button>
             )}
             <button type="submit" className="btn btn-primary px-5 py-2" aria-busy={busy} disabled={busy}>
-              {savedEntryId ? "Reintentar" : editing ? "Guardar cambios" : support ? "Guardar visita" : "Guardar día"}
+              {savedEntryId ? "Reintentar" : editing ? "Guardar cambios" : daily ? "Guardar reporte" : support ? "Guardar visita" : "Guardar día"}
             </button>
           </div>
         </form>

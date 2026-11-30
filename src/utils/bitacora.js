@@ -79,6 +79,7 @@ export const isStale = (project, now = Date.now()) => {
 };
 
 export const isSupport = (project) => project?.kind === 'SOPORTE';
+export const isDaily = (project) => project?.kind === 'DIARIO';
 
 /** Nombre que se muestra del número de cotización ("SO01086"), o '' si el proyecto no tiene. */
 export const quotationNumber = (project) => project?.quotation?.number || '';
@@ -125,6 +126,8 @@ export const projectCounts = (project) => {
  * "Con pendientes" = cerrado en campo pero con tareas abiertas (se deriva de `counts` o de `pendings`).
  */
 export const displayStatus = (project) => {
+  // El reporte diario siempre está cerrado; sus pendientes se ven en el contador y en la lista central.
+  if (isDaily(project)) return 'TERMINADO';
   if (project.status === 'EN_CURSO') return 'EN_CURSO';
   if (projectCounts(project).openPendings > 0) return 'CON_PENDIENTES';
   return 'TERMINADO';
@@ -161,11 +164,12 @@ export const groupPendings = (pendings) => {
   (pendings || []).forEach((p) => {
     const key = p.project?.id ?? 'none';
     if (!map.has(key)) {
-      const kind = !p.project ? 'SUELTOS' : p.project.kind === 'SOPORTE' ? 'SOPORTE' : 'PROYECTO';
-      map.set(key, { key, kind, title: p.project?.name || 'Pendientes del cliente (sin proyecto)', quotationNumber: p.project?.quotation?.number || '', pendings: [] });
+      const kind = !p.project ? 'SUELTOS' : ['SOPORTE', 'DIARIO'].includes(p.project.kind) ? p.project.kind : 'PROYECTO';
+      const date = kind === 'DIARIO' && p.project.startDate ? ` · ${formatShortDate(p.project.startDate)}` : '';
+      map.set(key, { key, kind, title: p.project ? `${p.project.name}${date}` : 'Pendientes del cliente (sin proyecto)', quotationNumber: p.project?.quotation?.number || '', pendings: [] });
     }
     map.get(key).pendings.push(p);
   });
-  const rank = { PROYECTO: 0, SOPORTE: 1, SUELTOS: 2 };
+  const rank = { PROYECTO: 0, SOPORTE: 1, DIARIO: 2, SUELTOS: 3 };
   return [...map.values()].sort((a, b) => rank[a.kind] - rank[b.kind] || a.title.localeCompare(b.title, 'es'));
 };

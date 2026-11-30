@@ -13,6 +13,13 @@ export const VARIANTS = {
   final: { label: "Informe final", kicker: "INFORME FINAL", short: "final" },
 };
 
+/** Texto de una jornada tal como sale en el informe: trabajos y, si los hay, pruebas y resultados. */
+export const entryText = (e) => [
+  String(e?.body || "").trim(),
+  String(e?.tests || "").trim() && `Pruebas realizadas:\n${String(e.tests).trim()}`,
+  String(e?.results || "").trim() && `Resultados:\n${String(e.results).trim()}`,
+].filter(Boolean).join("\n\n");
+
 /** Entradas que entran al informe: las del día elegido (variante "dia") o todas hasta hoy. */
 export const selectEntries = (project, { variant, day }) => {
   const all = sortEntries(project?.entries);
@@ -73,7 +80,7 @@ export function assembleInformeReport({ project, variant, day, today = todayGuat
     personnel: SHOW_PERSONNEL_IN_CLIENT_REPORT
       ? [...new Set(entries.flatMap((e) => (Array.isArray(e.personnel) ? e.personnel : [])).map((n) => String(n).trim()).filter(Boolean))]
       : [],
-    texts: entries.map((e) => String(e.body || "")).filter((t) => t.trim()),
+    texts: entries.map(entryText).filter((t) => t.trim()),
     photos,
   };
 }
