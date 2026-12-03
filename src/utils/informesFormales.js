@@ -72,19 +72,23 @@ export const fotosDelInforme = (project, entries) => {
  * REPORTE DIARIO de una jornada (o de todas las del mismo día de un proyecto). Bloques: texto general (si hay) y luego
  * cada apartado con contenido, en orden fijo; las fotos sin apartado van con el texto general.
  * issuedOn null = PDF para guardar (la fecha la estampa el servidor).
+ * soloApartado (p. ej. "ALARMAS"): informe de ESE apartado únicamente (sin texto general ni otros apartados). Lo usa el
+ * portal del cliente con el filtro por apartado; el equipo interno no lo pasa (null = informe completo).
  */
-export function armarDiario({ project, entries, photoData = new Map(), issuedOn = null, firma }) {
+export function armarDiario({ project, entries, photoData = new Map(), issuedOn = null, firma, soloApartado = null }) {
   const lista = sortEntries(entries);
   const strict = photoFlagsComplete(project);
   const dia = toIsoDay(lista[0]?.date);
   const sistemas = apartadosDelCliente(project?.client);
+  const solo = soloApartado && sistemas.includes(soloApartado) ? soloApartado : null;
   const fotos = lista.flatMap((e) => reportPhotos(e, strict));
   const numerar = numerador(photoData);
   const blocks = [];
   const general = lista.map(entryText).filter(Boolean).join("\n\n");
   const fotosGenerales = fotos.filter((p) => !p.system || !sistemas.includes(p.system));
-  if (general || fotosGenerales.length) blocks.push({ key: "GENERAL", title: "Trabajos realizados", color: ORANGE, text: general, photos: numerar(fotosGenerales) });
+  if (!solo && (general || fotosGenerales.length)) blocks.push({ key: "GENERAL", title: "Trabajos realizados", color: ORANGE, text: general, photos: numerar(fotosGenerales) });
   for (const k of sistemas) {
+    if (solo && k !== solo) continue;
     const text = lista.map((e) => textoSeccion(e, k)).filter(Boolean).join("\n\n");
     const propias = fotos.filter((p) => p.system === k);
     if (text || propias.length) blocks.push({ key: k, title: APARTADOS[k].titulo, color: APARTADOS[k].color, text, photos: numerar(propias) });
@@ -93,12 +97,14 @@ export function armarDiario({ project, entries, photoData = new Map(), issuedOn 
   const referencia = nombre && nombre !== "Reporte diario" ? nombre : project?.quotation?.number ? `Cotización ${project.quotation.number}` : "";
   const extra = [];
   if (referencia) extra.push(["Referencia", referencia]);
-  if (sistemas.length) {
+  if (solo) {
+    extra.push(["Apartado", APARTADOS[solo].titulo]);
+  } else if (sistemas.length) {
     const atendidos = blocks.filter((b) => b.key !== "GENERAL").length;
     extra.push(["Sistemas", `${atendidos} ${atendidos === 1 ? "atendido" : "atendidos"}`]);
   }
   return {
-    code: codigoDocumento("D", project?.client, dia),
+    code: codigoDocumento("D", project?.client, dia, solo ? APARTADOS[solo].sufijo : ""),
     issuedLine: issuedOn ? lineaGuatemala(issuedOn) : null,
     clientName: project?.client?.name || "Cliente",
     workDate: fechaLarga(dia),

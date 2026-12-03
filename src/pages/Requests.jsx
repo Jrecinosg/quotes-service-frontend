@@ -186,16 +186,17 @@ export default function Requests() {
                 )}
               </div>
               <div>
-                <p className="text-ink-muted text-sm font-medium">Bienvenido a tu portal</p>
-                <h1 className="title-xl">{user?.client?.name || "Tu empresa"}</h1>
-                <p className="text-ink-muted text-sm mt-0.5">{user?.name || user?.email}</p>
+                {/* Texto blanco sobre el banner azul (antes salía azul marino sobre azul: ilegible en Claro y Cielo) */}
+                <p className="text-white/90 text-sm font-medium">Bienvenido a tu portal</p>
+                <h1 className="title-xl !text-white">{user?.client?.name || "Tu empresa"}</h1>
+                <p className="text-white/90 text-sm mt-0.5">{user?.name || user?.email}</p>
               </div>
             </div>
             <div className="flex gap-3 shrink-0">
               <button
                 onClick={handleDownloadPdf}
                 disabled={downloading || requests.length === 0}
-                className="flex items-center gap-2 px-4 py-2 bg-tint/15 backdrop-blur border border-line rounded-lg text-ink hover:bg-tint/25 disabled:opacity-50 transition-all text-sm font-medium"
+                className="flex items-center gap-2 px-4 py-2 bg-white/15 backdrop-blur border border-white/30 rounded-lg text-white hover:bg-white/25 disabled:opacity-50 transition-all text-sm font-medium"
               >
                 <FileDown size={16} /> {downloading ? "Generando..." : "PDF"}
               </button>

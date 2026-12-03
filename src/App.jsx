@@ -21,6 +21,9 @@ import ProfilePage from "./pages/ProfilePage";
 import Bitacora from "./pages/Bitacora";
 import BitacoraDetail from "./pages/BitacoraDetail";
 import BitacoraPendientes from "./pages/BitacoraPendientes";
+import PortalLayout from "./components/portal/PortalLayout";
+import PortalHome from "./pages/portal/PortalHome";
+import PortalBitacora from "./pages/portal/PortalBitacora";
 
 // (Guard): Si no hay usuario, manda Login
 function PrivateRoute({ children }) {
@@ -41,24 +44,37 @@ function AdminRoute({ children }) {
 
 // Guard de equipo interno: cotizaciones/clientes/dashboard son solo para
 // colaboradores (ADMIN/USER). Una cuenta CLIENT que intente entrar se manda
-// directo a sus solicitudes, no al 403 (no es un error, es que no le aplica).
+// a la bienvenida de su portal, no al 403 (no es un error, es que no le aplica).
 function StaffRoute({ children }) {
   const { user } = useAuth();
   if (user?.role === 'CLIENT') {
-    return <Navigate to="requests" replace />;
+    return <Navigate to="/app" replace />;
   }
   return children;
 }
 
+// Estructura de "/app": el equipo usa la de siempre (barra lateral + encabezado); una cuenta CLIENT usa
+// el portal del cliente (bienvenida sin barra lateral; Bitácora y Solicitudes con barra simple).
+function AppShell() {
+  const { user } = useAuth();
+  return user?.role === 'CLIENT' ? <PortalLayout /> : <Layout />;
+}
+
 // El índice de "/app" depende del tipo de cuenta: colaboradores ven el
-// Dashboard, clientes van directo a sus solicitudes (no tienen Dashboard
-// de cotizaciones).
+// Dashboard; clientes, la bienvenida de su portal.
 function HomeRoute() {
   const { user } = useAuth();
   if (user?.role === 'CLIENT') {
-    return <Navigate to="requests" replace />;
+    return <PortalHome />;
   }
   return <Dashboard />;
+}
+
+// Bitácora: el equipo ve el módulo interno; un CLIENT ve SOLO la de su empresa, para ver y descargar
+// (el servidor decide la empresa con la sesión: /api/portal/bitacora).
+function BitacoraRoute() {
+  const { user } = useAuth();
+  return user?.role === 'CLIENT' ? <PortalBitacora /> : <Bitacora />;
 }
 
 export default function App() {
@@ -75,7 +91,7 @@ export default function App() {
         {/* Rutas Protegidas por Login */}
         <Route path="/app" element={
           <PrivateRoute>
-            <Layout />
+            <AppShell />
           </PrivateRoute>
         }>
           {/* Páginas internas */}
@@ -91,8 +107,9 @@ export default function App() {
           <Route path="warranties/new" element={<StaffRoute><WarrantyProjectForm /></StaffRoute>} />
           <Route path="warranties/edit/:id" element={<StaffRoute><WarrantyProjectForm /></StaffRoute>} />
           <Route path="warranties/:id" element={<StaffRoute><WarrantyProjectDetails /></StaffRoute>} />
-          {/* Bitácora de proyectos: módulo interno (el servidor también responde 403 a un CLIENT) */}
-          <Route path="bitacora" element={<StaffRoute><Bitacora /></StaffRoute>} />
+          {/* Bitácora: interna para el equipo; para un CLIENT, la vista de solo lectura de su empresa.
+              Pendientes y detalle interno siguen cerrados al CLIENT (y el servidor les responde 403). */}
+          <Route path="bitacora" element={<BitacoraRoute />} />
           <Route path="bitacora/pendientes" element={<StaffRoute><BitacoraPendientes /></StaffRoute>} />
           <Route path="bitacora/:id" element={<StaffRoute><BitacoraDetail /></StaffRoute>} />
           <Route path="requests" element={<Requests />} />

@@ -5,7 +5,8 @@ import { bitacoraService } from "../services/bitacora.service";
 // Foto de la bitácora: se pide con la sesión (axios + Authorization) y se muestra como blob:.
 // Carga perezosa: solo se descarga cuando la miniatura está por entrar en pantalla.
 // El blob URL se libera (revokeObjectURL) al desmontar o cambiar de foto.
-export default function BitacoraPhoto({ photoId, alt, eager = false, contain = false, className = "", onClick }) {
+// `fetcher`: de dónde salen los bytes (por defecto la ruta interna; el portal del cliente pasa la suya).
+export default function BitacoraPhoto({ photoId, alt, eager = false, contain = false, className = "", onClick, fetcher = bitacoraService.getPhotoBlob }) {
   const ref = useRef(null);
   const [visible, setVisible] = useState(eager);
   const [state, setState] = useState({ url: null, error: false });
@@ -29,7 +30,7 @@ export default function BitacoraPhoto({ photoId, alt, eager = false, contain = f
     if (!visible) return undefined;
     let alive = true;
     let objectUrl = null;
-    bitacoraService.getPhotoBlob(photoId)
+    fetcher(photoId)
       .then((blob) => {
         objectUrl = URL.createObjectURL(blob);
         if (alive) setState({ url: objectUrl, error: false });
@@ -40,7 +41,7 @@ export default function BitacoraPhoto({ photoId, alt, eager = false, contain = f
       alive = false;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [visible, photoId]);
+  }, [visible, photoId, fetcher]);
 
   const content = state.url ? (
     <img src={state.url} alt={alt || ""} className={`w-full h-full ${contain ? "object-contain" : "object-cover"}`} />
