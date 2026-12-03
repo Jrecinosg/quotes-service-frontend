@@ -4,7 +4,7 @@ import { BookOpen, ClipboardList, Download } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { usePortal } from "../../components/portal/portalContext";
 import { PortalThemeSeg } from "../../components/portal/PortalLayout";
-import { requestService } from "../../services/request.service";
+import { todasLasSolicitudes } from "../../utils/portalSolicitudes";
 import { resumenBitacora, fechaSinAnio, fechaLarga } from "../../utils/portalBitacora";
 import { descargarReporte } from "../../utils/portalPdf";
 import { todayGuatemala } from "../../utils/bitacora";
@@ -12,14 +12,8 @@ import appLogo from "../../assets/logo.png";
 
 const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 
-// Todas las solicitudes de la empresa (el servidor ya filtra por la sesión), página por página: nunca se cuentan a medias.
 async function contarSolicitudes() {
-  const todas = [];
-  for (let page = 1; page <= 50; page += 1) {
-    const r = await requestService.getAll(page, 300, "");
-    todas.push(...(r.data || []));
-    if (page >= (r.totalPages || 1) || !(r.data || []).length) break;
-  }
+  const todas = await todasLasSolicitudes();
   return {
     pendientes: todas.filter((x) => x.status === "PENDING").length,
     enProceso: todas.filter((x) => x.status === "IN_PROGRESS").length,
