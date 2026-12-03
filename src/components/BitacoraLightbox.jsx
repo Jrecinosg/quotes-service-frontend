@@ -8,7 +8,7 @@ import Swal from "sweetalert2";
 import { scanFields, confirmInternalData } from "../utils/bitacoraDetect";
 
 // Visor de fotos de un día: flechas, Esc para cerrar, pie editable y quitar foto.
-export default function BitacoraLightbox({ photos, startIndex, onClose, onChanged }) {
+export default function BitacoraLightbox({ photos, startIndex, onClose, onChanged, systems = [] }) {
   const [index, setIndex] = useState(startIndex);
   const photo = photos[index];
   const [caption, setCaption] = useState(photo?.caption || "");
@@ -81,7 +81,7 @@ export default function BitacoraLightbox({ photos, startIndex, onClose, onChange
         {photos.length > 1 && <button type="button" onClick={() => go(1)} className="btn btn-secondary btn-icon w-11 h-11 absolute right-0 z-10" aria-label="Foto siguiente"><ChevronRight size={22} /></button>}
       </div>
       <div className="w-full max-w-4xl -mb-1">
-        <BitacoraPhotoFlags key={photo.id} idPrefix={`lb-${photo.id}`} stage={photo.stage} includeInReport={photo.includeInReport !== false} disabled={busy} onChange={saveFlags} />
+        <BitacoraPhotoFlags key={photo.id} idPrefix={`lb-${photo.id}`} stage={photo.stage} includeInReport={photo.includeInReport !== false} system={photo.system} systems={systems} disabled={busy} onChange={saveFlags} />
       </div>
       <div className="w-full max-w-4xl flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
         <span className="text-xs text-ink-2 tabular-nums shrink-0">Foto {index + 1} de {photos.length}</span>

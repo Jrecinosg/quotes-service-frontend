@@ -1,5 +1,6 @@
 import { Clock, CheckCircle2, AlertCircle, Calendar, CalendarRange, Hammer, LifeBuoy, FileText, MoonStar, UserRound, Wrench, ShieldCheck, CalendarCheck } from "lucide-react";
 import { STALE_DAYS } from "../utils/bitacora";
+import { APARTADOS } from "../config/informes";
 
 // Chips de la Bitácora sobre fondo oscuro (colores de la especificación de diseño).
 // Siempre ícono + palabra: nunca solo color.
@@ -81,6 +82,18 @@ export function OriginChip({ origin }) {
   return (
     <span className="inline-flex items-center gap-1 h-5 px-2 rounded-full text-[11px] font-semibold whitespace-nowrap" style={tone(o.bg, o.fg)}>
       <Icon size={11} aria-hidden="true" /> {o.label}
+    </span>
+  );
+}
+
+// Apartado (sistema) de un reporte de un cliente con apartados: punto de color + nombre corto.
+export function ApartadoChip({ system }) {
+  const a = APARTADOS[system];
+  if (!a) return null;
+  const fg = `rgb(var(--c-${a.token}))`;
+  return (
+    <span className={chip} style={tone(`rgb(var(--c-${a.token}) / .13)`, fg)}>
+      <span className="w-2 h-2 rounded-full" style={{ background: fg }} aria-hidden="true" /> {a.corto}
     </span>
   );
 }

@@ -4,7 +4,8 @@ import { Download, Plus, Search, BookOpen, AlertCircle, AlertTriangle, X, ListCh
 import Swal from "sweetalert2";
 import { downloadInformeMensualPdf } from "../utils/bitacoraPdfExport";
 import { bitacoraService } from "../services/bitacora.service";
-import { StatusChip, TypeChip, KindChip, QuotationChip, StaleChip } from "../components/BitacoraChips";
+import { StatusChip, TypeChip, KindChip, QuotationChip, StaleChip, ApartadoChip } from "../components/BitacoraChips";
+import { APARTADOS, ORDEN_APARTADOS } from "../config/informes";
 import BitacoraProjectModal from "../components/BitacoraProjectModal";
 import BitacoraEntryModal from "../components/BitacoraEntryModal";
 import { displayStatus, formatRange, formatShortDate, isDaily, isStale, isSupport, projectCounts, quotationNumber, todayGuatemala } from "../utils/bitacora";
@@ -42,6 +43,7 @@ function ProjectCard({ project }) {
         {!isSupport(project) && !isDaily(project) && <TypeChip type={project.type} />}
         <QuotationChip number={quotationNumber(project)} />
         {isStale(project) && <StaleChip />}
+        {(project.systems || []).map((k) => <ApartadoChip key={k} system={k} />)}
       </div>
       <div className="mt-2">
         <span className="text-[13px] text-ink-muted tabular-nums">{isSupport(project) ? `Desde ${formatShortDate(project.startDate)}` : formatRange(project.startDate, project.endDate)}</span>
@@ -66,6 +68,7 @@ export default function Bitacora() {
   const [clientId, setClientId] = useState("");
   const [search, setSearch] = useState("");
   const [overdueOnly, setOverdueOnly] = useState(false);
+  const [system, setSystem] = useState(""); // apartado (solo clientes con apartados): filtra la lista y el reporte mensual
   const [modalOpen, setModalOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
 
@@ -77,10 +80,11 @@ export default function Bitacora() {
     try {
       const mine = projects.filter((p) => String(p.client?.id) === clientId);
       const res = await downloadInformeMensualPdf(
-        { clientName: mine[0]?.client?.name, projectIds: mine.map((p) => p.id), month },
+        { client: mine[0]?.client, projectIds: mine.map((p) => p.id), month, system: system || null },
         ({ step, done, total }) => setMonthly(`${step} ${done}/${total}`),
       );
-      if (res.empty) await Swal.fire({ icon: "info", title: "Sin trabajos en ese mes", text: "Ese cliente no tiene reportes en el mes elegido." });
+      if (res.empty) await Swal.fire({ icon: "info", title: "Sin trabajos en ese mes", text: system ? "Ese cliente no tiene trabajos de ese apartado en el mes elegido." : "Ese cliente no tiene reportes en el mes elegido." });
+      else if (res.firmaMissing) await Swal.fire({ icon: "warning", title: "PDF sin la imagen de la firma", text: "La firma aún no está cargada en el servidor: el reporte salió con la línea de firma vacía." });
     } catch (err) {
       console.error(err);
       await Swal.fire({ icon: "error", title: "No se pudo generar el informe", text: "Revisa tu conexión e inténtalo de nuevo." });
@@ -106,10 +110,11 @@ export default function Bitacora() {
 
   const clients = useMemo(() => {
     const map = new Map();
-    projects.forEach((p) => p.client && map.set(p.client.id, p.client.name));
-    return [...map.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, "es"));
+    projects.forEach((p) => p.client && map.set(p.client.id, p.client));
+    return [...map.values()].map((c) => ({ id: c.id, name: c.name, systems: c.systems || [] })).sort((a, b) => a.name.localeCompare(b.name, "es"));
   }, [projects]);
 
+  const clientSystems = ORDEN_APARTADOS.filter((k) => clients.find((c) => String(c.id) === clientId)?.systems.includes(k));
   const overdueProjects = useMemo(() => projects.filter((p) => projectCounts(p).overduePendings > 0).length, [projects]);
 
   const groups = useMemo(() => {
@@ -121,6 +126,7 @@ export default function Bitacora() {
       else if (filter !== "ALL" && p.status !== filter) return false;
       if (kindFilter !== "ALL" && (p.kind || "PROYECTO") !== kindFilter) return false;
       if (clientId && String(p.client?.id) !== clientId) return false;
+      if (system && !(p.systems || []).includes(system)) return false;
       if (term && !`${p.name} ${p.client?.name || ""} ${quotationNumber(p)}`.toLowerCase().includes(term)) return false;
       return true;
     });
@@ -134,7 +140,7 @@ export default function Bitacora() {
     const activity = (p) => new Date(p.lastActivityAt || p.startDate || 0).getTime() || 0;
     byClient.forEach((g) => g.items.sort((a, b) => (a.status === "EN_CURSO" ? 0 : 1) - (b.status === "EN_CURSO" ? 0 : 1) || activity(b) - activity(a)));
     return [...byClient.values()].sort((a, b) => a.name.localeCompare(b.name, "es"));
-  }, [projects, filter, kindFilter, clientId, search, overdueOnly]);
+  }, [projects, filter, kindFilter, clientId, search, overdueOnly, system]);
 
   return (
     <div className="max-w-6xl mx-auto pb-10">
@@ -159,7 +165,7 @@ export default function Bitacora() {
           <Search className="absolute left-3 top-3 text-ink-muted w-5 h-5" aria-hidden="true" />
           <input type="search" className="field w-full pl-10 pr-4 h-11" placeholder="Buscar proyecto, cotización o cliente…" aria-label="Buscar proyecto, cotización o cliente" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
-        <select className="field h-11 w-full sm:w-60" aria-label="Filtrar por cliente" value={clientId} onChange={(e) => setClientId(e.target.value)}>
+        <select className="field h-11 w-full sm:w-60" aria-label="Filtrar por cliente" value={clientId} onChange={(e) => { setClientId(e.target.value); setSystem(""); }}>
           <option value="">Todos los clientes</option>
           {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
@@ -168,6 +174,14 @@ export default function Bitacora() {
             <button key={f.key} type="button" className="seg-item" aria-pressed={kindFilter === f.key} onClick={() => setKindFilter(f.key)}>{f.label}</button>
           ))}
         </div>
+        {clientSystems.length > 0 && (
+          <div className="seg self-start" role="group" aria-label="Filtrar por apartado">
+            <button type="button" className="seg-item" aria-pressed={system === ""} onClick={() => setSystem("")}>Todos los apartados</button>
+            {clientSystems.map((k) => (
+              <button key={k} type="button" className="seg-item" aria-pressed={system === k} onClick={() => setSystem(k)}>{APARTADOS[k].corto}</button>
+            ))}
+          </div>
+        )}
         <div className="seg self-start" role="group" aria-label="Filtrar por estado">
           {FILTERS.map((f) => (
             <button key={f.key} type="button" className="seg-item" aria-pressed={filter === f.key} onClick={() => setFilter(f.key)}>{f.label}</button>
@@ -177,8 +191,14 @@ export default function Bitacora() {
 
       {clientId && (
         <div className="card flex flex-wrap items-center gap-3 mb-6 px-4 py-3">
-          <label htmlFor="bit-month" className="text-sm font-semibold text-ink">Informe mensual del cliente</label>
+          <label htmlFor="bit-month" className="text-sm font-semibold text-ink">Reporte mensual del cliente</label>
           <input id="bit-month" type="month" className="field h-11" value={month} onChange={(e) => setMonth(e.target.value)} />
+          {clientSystems.length > 0 && (
+            <select className="field h-11 w-full sm:w-auto" aria-label="Apartado del reporte mensual" value={system} onChange={(e) => setSystem(e.target.value)}>
+              <option value="">Todos los apartados</option>
+              {clientSystems.map((k) => <option key={k} value={k}>{APARTADOS[k].titulo}</option>)}
+            </select>
+          )}
           <button type="button" className="btn btn-secondary px-4 py-2 flex items-center gap-2" onClick={downloadMonthly} disabled={!month || !!monthly} aria-busy={!!monthly}>
             <Download size={16} /> {monthly || "Descargar PDF del mes"}
           </button>

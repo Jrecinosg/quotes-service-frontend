@@ -9,10 +9,12 @@ import { formatQuotationId } from "../utils/formatters";
 import BitacoraPhotoFlags from "./BitacoraPhotoFlags";
 import { OriginChip } from "./BitacoraChips";
 import { scanFields, confirmInternalData } from "../utils/bitacoraDetect";
+import { guardarPdfDiario } from "../utils/bitacoraPdfExport";
+import { APARTADOS, ORDEN_APARTADOS, REGLA_MARCHAMOS } from "../config/informes";
 
 const MAX_PHOTOS_PER_ENTRY = 60;
 
-function PickedPhoto({ item, error, onChange, onRemove, disabled }) {
+function PickedPhoto({ item, error, onChange, onRemove, disabled, systems }) {
   // La URL se crea y se libera en el MISMO efecto y se asigna directo al <img>: así StrictMode
   // (monta, desmonta y vuelve a montar) nunca deja una URL ya revocada.
   const imgRef = useRef(null);
@@ -37,7 +39,7 @@ function PickedPhoto({ item, error, onChange, onRemove, disabled }) {
           disabled={disabled}
           onChange={(e) => onChange({ caption: e.target.value })}
         />
-        <BitacoraPhotoFlags idPrefix={`pick-${item.id}`} stage={item.stage} includeInReport={item.includeInReport} disabled={disabled} onChange={onChange} />
+        <BitacoraPhotoFlags idPrefix={`pick-${item.id}`} stage={item.stage} includeInReport={item.includeInReport} system={item.system} systems={systems} disabled={disabled} onChange={onChange} />
         {error && (
           <p className="text-xs text-bad mt-1 flex gap-1.5" role="alert"><AlertTriangle size={14} className="shrink-0 mt-0.5" />{item.file.name}: {error}</p>
         )}
@@ -70,6 +72,8 @@ export default function BitacoraEntryModal({ project = null, entry, defaultClien
   const [savedProjectId, setSavedProjectId] = useState(project?.id ?? null);
   const [date, setDate] = useState(entry ? toIsoDay(entry.date) : todayIso());
   const [body, setBody] = useState(entry?.body || "");
+  // Texto por apartado (solo clientes con apartados): { VIDEOVIGILANCIA: "...", ... }
+  const [sections, setSections] = useState(() => Object.fromEntries((entry?.sections || []).map((s) => [s.system, s.body || ""])));
   const [personnel, setPersonnel] = useState(Array.isArray(entry?.personnel) ? entry.personnel.join(", ") : "");
   const [items, setItems] = useState([]);
   const [newPendings, setNewPendings] = useState([]);
@@ -86,6 +90,10 @@ export default function BitacoraEntryModal({ project = null, entry, defaultClien
   const counter = useRef(0);
   const existingPhotos = entry?.photos?.length || 0;
   const openList = openPendings(project || {}).filter((p) => !(entry && p.resolvedInEntryId === entry.id));
+  // Apartados que admite el cliente (lo decide el servidor). [] = una sola sección de trabajo.
+  const systems = ORDEN_APARTADOS.filter((k) => (newReport ? clients.find((c) => String(c.id) === clientId)?.systems : project?.client?.systems)?.includes(k));
+  const sectionList = () => systems.map((k) => ({ system: k, body: String(sections[k] || "").trim() })).filter((s) => s.body);
+  const [pdfNote, setPdfNote] = useState("");
   const locked = busy || !!savedEntryId;
 
   useEffect(() => {
@@ -109,7 +117,7 @@ export default function BitacoraEntryModal({ project = null, entry, defaultClien
     const room = MAX_PHOTOS_PER_ENTRY - existingPhotos - items.length;
     const files = Array.from(fileList || []).slice(0, Math.max(0, room));
     if (!files.length) return;
-    setItems((prev) => [...prev, ...files.map((file) => ({ id: ++counter.current, file, caption: "", includeInReport: true, stage: null }))]);
+    setItems((prev) => [...prev, ...files.map((file) => ({ id: ++counter.current, file, caption: "", includeInReport: true, stage: null, system: null }))]);
   };
 
   const addDraft = () => {
@@ -123,7 +131,9 @@ export default function BitacoraEntryModal({ project = null, entry, defaultClien
     const next = {};
     if (newReport && !clientId) next.client = "Elige el cliente.";
     if (!date) next.date = "Indica la fecha.";
-    if (!body.trim()) next.body = support ? "Escribe qué se hizo en la visita." : "Escribe qué se hizo ese día.";
+    if (!body.trim() && sectionList().length === 0) {
+      next.body = systems.length ? "Escribe qué se hizo en al menos un apartado (o en el texto general)." : support ? "Escribe qué se hizo en la visita." : "Escribe qué se hizo ese día.";
+    }
     if (title.trim() && title.trim().length < 3) next.title = "Usa al menos 3 caracteres o déjalo vacío.";
     setErrors(next);
     if (Object.keys(next).length) return;
@@ -131,6 +141,7 @@ export default function BitacoraEntryModal({ project = null, entry, defaultClien
     if (!savedEntryId) {
       const groups = scanFields([
         { label: "Trabajo realizado", text: body },
+        ...sectionList().map((s) => ({ label: APARTADOS[s.system].titulo, text: s.body })),
         { label: "Pruebas realizadas", text: tests },
         { label: "Resultados", text: results },
         { label: "Título", text: title },
@@ -148,11 +159,11 @@ export default function BitacoraEntryModal({ project = null, entry, defaultClien
     try {
       let entryId = savedEntryId || entry?.id;
       let projectId = savedProjectId;
-      const extra = { ...(tests.trim() ? { tests: tests.trim() } : {}), ...(results.trim() ? { results: results.trim() } : {}) };
+      const extra = { ...(tests.trim() ? { tests: tests.trim() } : {}), ...(results.trim() ? { results: results.trim() } : {}), ...(sectionList().length ? { sections: sectionList() } : {}) };
       if (!entryId && newReport) {
         const names = personnel.split(",").map((n) => n.trim()).filter(Boolean);
         const created = await bitacoraService.createReport({
-          clientId: Number(clientId), date, body: body.trim(), ...extra,
+          clientId: Number(clientId), date, ...(body.trim() ? { body: body.trim() } : {}), ...extra,
           ...(names.length ? { personnel: names } : {}),
           ...(title.trim() ? { name: title.trim() } : {}),
           ...(quotationId ? { quotationId: Number(quotationId) } : {}),
@@ -166,12 +177,16 @@ export default function BitacoraEntryModal({ project = null, entry, defaultClien
         setSavedEntryId(entryId);
       } else if (!entryId) {
         const names = personnel.split(",").map((n) => n.trim()).filter(Boolean);
-        const created = await bitacoraService.createEntry(project.id, { date, body: body.trim(), ...extra, ...(names.length ? { personnel: names } : {}) });
+        const created = await bitacoraService.createEntry(project.id, { date, ...(body.trim() ? { body: body.trim() } : {}), ...extra, ...(names.length ? { personnel: names } : {}) });
         entryId = created.id;
         setSavedEntryId(entryId);
       } else if (editing && !savedEntryId) {
         const names = personnel.split(",").map((n) => n.trim()).filter(Boolean);
-        await bitacoraService.updateEntry(entryId, { date, body: body.trim(), tests: tests.trim(), results: results.trim(), personnel: names });
+        await bitacoraService.updateEntry(entryId, {
+          date, body: body.trim(), tests: tests.trim(), results: results.trim(), personnel: names,
+          // Con apartados se mandan todos: el servidor reemplaza el texto por apartado (lo vacío se quita).
+          ...(systems.length ? { sections: sectionList() } : {}),
+        });
         setSavedEntryId(entryId);
       }
 
@@ -202,6 +217,16 @@ export default function BitacoraEntryModal({ project = null, entry, defaultClien
         setItems((prev) => prev.filter((i) => !uploaded.includes(i.id)));
         setFailures(Object.fromEntries(failed.map((f) => [f.id, f.message])));
         photoFailures = failed.length;
+      }
+      // Reporte diario: su PDF se genera y se guarda ya, para que "Descargar" lo baje directo. Si falla no pasa nada:
+      // se genera en la primera descarga.
+      if (daily && projectId) {
+        try {
+          setProgress({ done: 0, total: 0, current: "", step: "Preparando el PDF del reporte" });
+          await guardarPdfDiario(projectId, ({ step, done, total }) => setProgress({ done, total, current: "", step }));
+        } catch {
+          setPdfNote("El reporte quedó guardado; su PDF se generará al descargarlo.");
+        }
       }
       if (pendingFailures || photoFailures) {
         const parts = [];
@@ -265,9 +290,25 @@ export default function BitacoraEntryModal({ project = null, entry, defaultClien
               <input id="bit-people" className="field mt-1 w-full" placeholder="Nombres separados por coma" value={personnel} disabled={locked} onChange={(e) => setPersonnel(e.target.value)} />
             </div>
           </div>
+          {systems.length > 0 && (
+            <fieldset className="space-y-4">
+              <legend className="text-sm font-semibold text-ink">Trabajo por apartado</legend>
+              <p className="text-xs text-ink-muted -mt-2">Llena solo los apartados que se tocaron; los vacíos no salen en el informe. {REGLA_MARCHAMOS}</p>
+              {systems.map((k) => (
+                <div key={k}>
+                  <label htmlFor={`bit-sec-${k}`} className="flex items-center gap-2 text-sm font-medium text-ink-2">
+                    <span className="w-2.5 h-2.5 rounded-full" style={{ background: `rgb(var(--c-${APARTADOS[k].token}))` }} aria-hidden="true" />
+                    {APARTADOS[k].titulo}
+                  </label>
+                  <p id={`bit-sec-${k}-ayuda`} className="text-xs text-ink-muted mt-0.5">{APARTADOS[k].ayuda}</p>
+                  <textarea id={`bit-sec-${k}`} aria-describedby={`bit-sec-${k}-ayuda`} rows={3} maxLength={20000} className="field mt-1 w-full" placeholder="Qué se hizo en este sistema (opcional)" value={sections[k] || ""} disabled={locked} onChange={(e) => setSections((prev) => ({ ...prev, [k]: e.target.value }))} />
+                </div>
+              ))}
+            </fieldset>
+          )}
           <div>
-            <label htmlFor="bit-body" className="block text-sm font-medium text-ink-2">Trabajo realizado *</label>
-            <textarea id="bit-body" rows={6} maxLength={20000} className="field mt-1 w-full" placeholder="Redáctalo como lo leerá el cliente, sin fechas ni horas. Las líneas que empiezan con «- » salen como viñetas." value={body} disabled={locked} onChange={(e) => setBody(e.target.value)} />
+            <label htmlFor="bit-body" className="block text-sm font-medium text-ink-2">{systems.length ? "Texto general (opcional)" : "Trabajo realizado *"}</label>
+            <textarea id="bit-body" rows={systems.length ? 3 : 6} maxLength={20000} className="field mt-1 w-full" placeholder={systems.length ? "Solo lo que no pertenece a ningún apartado" : "Redáctalo como lo leerá el cliente, sin fechas ni horas. Las líneas que empiezan con «- » salen como viñetas."} value={body} disabled={locked} onChange={(e) => setBody(e.target.value)} />
             {errors.body && <p className="text-xs text-bad mt-1" role="alert">{errors.body}</p>}
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -304,6 +345,7 @@ export default function BitacoraEntryModal({ project = null, entry, defaultClien
                     item={it}
                     error={failures[it.id]}
                     disabled={busy}
+                    systems={systems}
                     onChange={(patch) => setItems((prev) => prev.map((p) => (p.id === it.id ? { ...p, ...patch } : p)))}
                     onRemove={() => setItems((prev) => prev.filter((p) => p.id !== it.id))}
                   />
@@ -370,6 +412,7 @@ export default function BitacoraEntryModal({ project = null, entry, defaultClien
             </div>
           )}
           {serverError && <p className="text-sm text-bad" role="alert">{serverError}</p>}
+          {pdfNote && <p className="text-xs text-ink-muted" role="status">{pdfNote}</p>}
 
           <div className="flex justify-end gap-3 pt-2">
             {savedEntryId ? (

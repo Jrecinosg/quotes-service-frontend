@@ -269,3 +269,21 @@ Agrupado por proyecto / soporte mensual / sin proyecto, con responsable, fecha l
 
 ### 8.5 Contrato con el backend que el frontend asume (campos ausentes se toleran)
 `kind`, `quotation {id, number, projectDescription?}`, `lastActivityAt`, `name` opcional al crear con `quotationId`; pendientes con `clientId, projectId, origin, createdFromEntryId, resolvedInEntryId, doneAt, project`; `GET /bitacora/pendings`, `POST /bitacora/pendings`, `POST /bitacora/pendings/:id/resolve`, `PUT /bitacora/pendings/:id` (`{done:false}` reabre, `{projectId:null}` suelta); fotos `includeInReport` y `stage` (multipart al subir y `PUT /photos/:id`).
+
+## Informes formales (diseño "Formal v3", 2026-12-03)
+
+Componentes en `src/components/InformeFormalPDF.jsx` (diario, mensual, proyecto) y armado en `src/utils/informesFormales.js`. Datos que se cambian
+en un solo lugar: `src/config/informes.js` (razón social, firmante, letra, técnicos con nombre completo, siglas de cliente para el código del
+documento, apartados y su regla de marchamos, versión del diseño y posición del sello de fecha).
+
+- **Reporte diario**: carta, código `AC-<siglas>-D-AAAAMMDD` (fecha del trabajo), "Guatemala, <fecha de emisión>", fecha del trabajo, tabla de
+  personal técnico (No., Nombre, Función), texto y fotos por apartado (3 por fila, "Fig. N"), firma de Grupo AC. Se genera al guardar el reporte y
+  se guarda en el servidor; "Descargar" lo baja directo y el servidor estampa la fecha de hoy. Si cambió el contenido se regenera solo.
+- **Reporte mensual** (todos los clientes, sin fotos): `AC-<siglas>-M-AAAAMM` (con `-VID`/`-ALA`/`-HIG` si es de un solo apartado), resumen por
+  sistema y tablas Fecha / Actividad realizada / Personal técnico ("C. Flores, B. García"). Clientes sin apartados: una sola tabla.
+- **Informe de proyecto** (avance o final): resumen, avance por fecha y hasta 8 fotos que se eligen al descargar.
+- Si cambias el diseño, la letra, la razón social o los técnicos: sube `PDF_DISENO_VERSION`. Si cambias el encabezado del diario, vuelve a medir
+  `SELLO_EMISION` con `node scripts/informes-muestra.mjs --fotos <carpeta> --salida <carpeta> --backend ../quotes-service-backend` (compara la fecha
+  impresa con la estampada).
+- Nota técnica: en `@react-pdf` 4.3 un `lineHeight` heredado hasta el pie fijo hace que el pie no se dibuje; por eso cada texto lleva su propio
+  `lineHeight` y `fontSize`.

@@ -3,7 +3,8 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { FileText, Plus, Pencil, Trash2, ChevronRight, AlertCircle, CheckCircle2, RotateCcw, Users, Flag, CornerDownRight } from "lucide-react";
 import Swal from "sweetalert2";
 import { bitacoraService } from "../services/bitacora.service";
-import { StatusChip, TypeChip, KindChip, QuotationChip, StaleChip } from "../components/BitacoraChips";
+import { StatusChip, TypeChip, KindChip, QuotationChip, StaleChip, ApartadoChip } from "../components/BitacoraChips";
+import { APARTADOS, ORDEN_APARTADOS } from "../config/informes";
 import BitacoraInformeMenu from "../components/BitacoraInformeMenu";
 import BitacoraPhoto from "../components/BitacoraPhoto";
 import BitacoraPendings from "../components/BitacoraPendings";
@@ -30,7 +31,13 @@ function EntryCard({ entry, number, total, support, daily, born, closed, onEdit,
           {!daily && <button type="button" onClick={onDelete} className="btn btn-ghost btn-icon w-11 h-11" aria-label={`Eliminar ${formatLongDate(entry.date)}`}><Trash2 size={16} /></button>}
         </div>
       </header>
-      <p className="mt-3 text-[15px] leading-relaxed text-ink whitespace-pre-line" style={{ maxWidth: "68ch" }}>{entry.body}</p>
+      {entry.body && <p className="mt-3 text-[15px] leading-relaxed text-ink whitespace-pre-line" style={{ maxWidth: "68ch" }}>{entry.body}</p>}
+      {ORDEN_APARTADOS.map((k) => (entry.sections || []).find((x) => x.system === k)).filter(Boolean).map((sec) => (
+        <div key={sec.system} className="mt-3">
+          <h4 className="text-xs font-semibold uppercase tracking-wider" style={{ color: `rgb(var(--c-${APARTADOS[sec.system]?.token || "ink-muted"}))` }}>{APARTADOS[sec.system]?.titulo || sec.system}</h4>
+          <p className="mt-1 text-[15px] leading-relaxed text-ink whitespace-pre-line" style={{ maxWidth: "68ch" }}>{sec.body}</p>
+        </div>
+      ))}
       {[["Pruebas realizadas", entry.tests], ["Resultados", entry.results]].map(([label, value]) => value && (
         <div key={label} className="mt-3">
           <h4 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">{label}</h4>
@@ -58,6 +65,7 @@ function EntryCard({ entry, number, total, support, daily, born, closed, onEdit,
           {photos.map((ph, i) => (
             <li key={ph.id} className="min-w-0">
               <BitacoraPhoto photoId={ph.id} alt={ph.caption || `Foto ${i + 1}`} onClick={() => onOpenPhoto(i)} className="w-full aspect-[4/3] rounded-lg" />
+              {ph.system && <div className="mt-1"><ApartadoChip system={ph.system} /></div>}
               <p className="text-xs text-ink-muted mt-1 truncate" title={ph.caption || ""}>{ph.stage && STAGES[ph.stage] ? `${STAGES[ph.stage]} · ` : ""}{ph.caption || "Sin pie de foto"}</p>
               {ph.includeInReport === false && <p className="text-[11px] mt-0.5" style={{ color: "rgb(var(--c-accent))" }}>No va en el informe</p>}
             </li>
@@ -167,6 +175,7 @@ export default function BitacoraDetail() {
             {!support && !daily && <TypeChip type={project.type} />}
             <QuotationChip number={quotationNumber(project)} />
             {isStale(project) && <StaleChip />}
+            {(project.systems || []).map((k) => <ApartadoChip key={k} system={k} />)}
             {/* Bitacora interna: aqui si se ven las fechas. En el informe al cliente no salen. */}
             <span className="text-[13px] text-ink-muted">{support ? `Desde ${formatShortDate(project.startDate)}` : formatRange(project.startDate, project.endDate)}</span>
           </div>
@@ -262,7 +271,7 @@ export default function BitacoraDetail() {
         />
       )}
       {lightbox && (lightboxPhotos.length > 0) && (
-        <BitacoraLightbox photos={lightboxPhotos} startIndex={Math.min(lightbox.index, lightboxPhotos.length - 1)} onClose={() => setLightbox(null)} onChanged={load} />
+        <BitacoraLightbox photos={lightboxPhotos} systems={project.client?.systems || []} startIndex={Math.min(lightbox.index, lightboxPhotos.length - 1)} onClose={() => setLightbox(null)} onChanged={load} />
       )}
     </div>
   );

@@ -52,12 +52,13 @@ export const bitacoraService = {
   deleteEntry: async (id) => (await api.delete(`/bitacora/entries/${id}`)).data,
 
   // Un archivo por petición (el servidor las procesa de una en una)
-  uploadPhoto: async (entryId, blob, { caption, sortOrder, includeInReport, stage } = {}) => {
+  uploadPhoto: async (entryId, blob, { caption, sortOrder, includeInReport, stage, system } = {}) => {
     const form = new FormData();
     form.append("photo", blob, "foto.jpg");
     if (caption) form.append("caption", caption);
     if (includeInReport === false) form.append("includeInReport", "false");
     if (stage) form.append("stage", stage);
+    if (system) form.append("system", system);
     if (sortOrder !== undefined) form.append("sortOrder", String(sortOrder));
     return (await api.post(`/bitacora/entries/${entryId}/photos`, form)).data;
   },
@@ -96,5 +97,42 @@ export const bitacoraService = {
 
   createPending: async (projectId, payload) => (await api.post(`/bitacora/projects/${projectId}/pendings`, payload)).data,
   updatePending: async (id, payload) => (await api.put(`/bitacora/pendings/${id}`, payload)).data,
-  deletePending: async (id) => (await api.delete(`/bitacora/pendings/${id}`)).data
+  deletePending: async (id) => (await api.delete(`/bitacora/pendings/${id}`)).data,
+
+  // Firma del informe (solo equipo). null si aún no está cargada en el servidor (404).
+  getSignatureBlob: async () => {
+    try {
+      return (await api.get("/bitacora/signature", { responseType: "blob" })).data;
+    } catch (err) {
+      if (err?.response?.status === 404) return null;
+      throw err;
+    }
+  },
+
+  // PDF guardado del reporte diario. Devuelve { blob } o { stale: true, contentKey } (409: hay que generarlo de nuevo).
+  getReportPdf: async (projectId, version) => {
+    try {
+      const r = await api.get(`/bitacora/projects/${projectId}/pdf`, { params: { v: version }, responseType: "blob" });
+      return { blob: r.data };
+    } catch (err) {
+      if (err?.response?.status !== 409) throw err;
+      let body = {};
+      try { body = JSON.parse(await err.response.data.text()); } catch { body = {}; }
+      return { stale: true, contentKey: body.contentKey || null };
+    }
+  },
+  // Guarda el PDF generado. `stamp` = dónde estampa el servidor la fecha de emisión ({ x, y, size, font, color }).
+  // Devuelve { stored: true } o { stale: true, contentKey } si el reporte cambió mientras se generaba.
+  putReportPdf: async (projectId, blob, { version, contentKey, stamp }) => {
+    try {
+      await api.put(`/bitacora/projects/${projectId}/pdf`, blob, {
+        params: { v: version, key: contentKey, sx: stamp.x, sy: stamp.y, ss: stamp.size, sf: stamp.font, sc: stamp.color },
+        headers: { "Content-Type": "application/pdf" },
+      });
+      return { stored: true };
+    } catch (err) {
+      if (err?.response?.status === 409) return { stale: true, contentKey: err.response.data?.contentKey || null };
+      throw err;
+    }
+  },
 };
