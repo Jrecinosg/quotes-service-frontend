@@ -62,6 +62,8 @@ const styles = StyleSheet.create({
   photoRow: { marginBottom: 14 },
   stagePill: { position: 'absolute', top: 6, left: 6, backgroundColor: '#FFFFFF', borderRadius: 999, paddingVertical: 2, paddingHorizontal: 7 },
   stageText: { fontSize: 7, fontWeight: 'bold', color: BLUE, letterSpacing: 0.8 },
+  workDate: { fontSize: 13, fontWeight: 'bold', color: NAVY, marginBottom: 6 },
+  workLabel: { fontSize: 9, color: MUTED, marginTop: -3, marginBottom: 6 },
   coverQuote: { fontSize: 11, color: MUTED, marginTop: 4 },
   captionRow: { flexDirection: 'row', marginTop: 5 },
   captionNum: { fontSize: 8, fontWeight: 'bold', color: ORANGE_TEXT, marginRight: 4 },
@@ -160,16 +162,15 @@ const PhotoGrid = ({ photos, heading, tail }) =>
 
 /**
  * INFORME AL CLIENTE (variantes dia | avance | final, mismo diseño). Recibe una lista blanca ya armada por
- * assembleInformeReport: NO existen fechas del servicio, horas, tiempos ni pendientes en estos datos.
- * La única fecha es `issuedOn` ("Fecha del informe").
- * report = { variant, clientName, title, quotationNumber?, summary?, technicianName?, issuedOn, texts: [string],
- *            photos: [{ number, src, width, height, caption, stage? }], closing? }
+ * assembleInformeReport: no existen horas ni pendientes en estos datos.
+ * `issuedOn` es la fecha de descarga y cada bloque trae la fecha en que se hizo el trabajo.
+ * report = { variant, clientName, title, quotationNumber?, summary?, technicianName?, issuedOn, closing?,
+ *            blocks: [{ date, label?, text, photos: [{ number, src, width, height, caption, stage? }] }] }
  */
 export const BitacoraInformeDocument = ({ report }) => {
   const variant = VARIANTS[report.variant] ? report.variant : 'final';
   const { kicker, label } = VARIANTS[variant];
-  const texts = report.texts || [];
-  const photos = report.photos || [];
+  const blocks = report.blocks || [];
   const technician = String(report.technicianName || '').trim();
   const personnel = report.personnel || [];
   const issued = formatDateNoWeekday(`${report.issuedOn}T12:00:00.000Z`);
@@ -205,7 +206,7 @@ export const BitacoraInformeDocument = ({ report }) => {
           {report.quotationNumber ? <Text style={styles.coverQuote}>Cotización {report.quotationNumber}</Text> : null}
           <View style={styles.rule} />
           <Text style={styles.coverClient}>{report.clientName}</Text>
-          <Text style={styles.coverDate}>Fecha del informe: {issued}</Text>
+          <Text style={styles.coverDate}>Fecha de descarga: {issued}</Text>
         </View>
         <View style={styles.coverData}>
           <View style={styles.dataCell}><Text style={styles.dataLabel}>CLIENTE</Text><Text style={styles.dataValue}>{report.clientName}</Text></View>
@@ -240,17 +241,25 @@ export const BitacoraInformeDocument = ({ report }) => {
           </View>
         ) : null}
 
-        {/* Un solo relato continuo: sin fechas ni encabezados de día */}
-        <View minPresenceAhead={70} wrap={false}><Text style={styles.sectionTitle}>TRABAJOS REALIZADOS</Text></View>
-        {texts.length === 0 ? <Text style={styles.para}>Aún no hay trabajos registrados.</Text> : null}
-        {texts.map((t, i) => (
-          <View key={i} style={{ marginBottom: 6 }}>{renderBody(t, !photos.length && i === texts.length - 1 ? closingBlock : null)}</View>
-        ))}
-
-        {photos.length ? (
-          <PhotoGrid photos={photos} heading={<Text style={styles.photosTitle}>REGISTRO FOTOGRÁFICO</Text>} tail={closingBlock} />
-        ) : null}
-        {texts.length === 0 && !photos.length ? closingBlock : null}
+        {/* Cada trabajo bajo la fecha en que se hizo */}
+        <View minPresenceAhead={110} wrap={false}><Text style={styles.sectionTitle}>TRABAJOS REALIZADOS</Text></View>
+        {blocks.length === 0 ? <Text style={styles.para}>Aún no hay trabajos registrados.</Text> : null}
+        {blocks.map((b, i) => {
+          const tail = i === blocks.length - 1 ? closingBlock : null;
+          return (
+            <View key={i} style={{ marginBottom: 14 }}>
+              <View minPresenceAhead={90} wrap={false}>
+                <Text style={styles.workDate}>{formatDateNoWeekday(`${b.date}T12:00:00.000Z`)}</Text>
+                {b.label ? <Text style={styles.workLabel}>{b.label}</Text> : null}
+              </View>
+              {renderBody(b.text, b.photos.length ? null : tail)}
+              {b.photos.length ? (
+                <PhotoGrid photos={b.photos} heading={<Text style={styles.photosTitle}>REGISTRO FOTOGRÁFICO</Text>} tail={tail} />
+              ) : null}
+            </View>
+          );
+        })}
+        {blocks.length === 0 ? closingBlock : null}
       </Page>
     </Document>
   );

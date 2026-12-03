@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Plus, Search, BookOpen, AlertCircle, AlertTriangle, X, ListChecks } from "lucide-react";
+import { Download, Plus, Search, BookOpen, AlertCircle, AlertTriangle, X, ListChecks } from "lucide-react";
+import Swal from "sweetalert2";
+import { downloadInformeMensualPdf } from "../utils/bitacoraPdfExport";
 import { bitacoraService } from "../services/bitacora.service";
 import { StatusChip, TypeChip, KindChip, QuotationChip, StaleChip } from "../components/BitacoraChips";
 import BitacoraProjectModal from "../components/BitacoraProjectModal";
 import BitacoraEntryModal from "../components/BitacoraEntryModal";
-import { displayStatus, formatRange, formatShortDate, isDaily, isStale, isSupport, projectCounts, quotationNumber } from "../utils/bitacora";
+import { displayStatus, formatRange, formatShortDate, isDaily, isStale, isSupport, projectCounts, quotationNumber, todayGuatemala } from "../utils/bitacora";
 
 const FILTERS = [
   { key: "ALL", label: "Todos" },
@@ -66,6 +68,26 @@ export default function Bitacora() {
   const [overdueOnly, setOverdueOnly] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+
+  const [month, setMonth] = useState(() => todayGuatemala().slice(0, 7));
+  const [monthly, setMonthly] = useState(null); // texto del avance mientras se genera
+
+  const downloadMonthly = async () => {
+    setMonthly("Preparando…");
+    try {
+      const mine = projects.filter((p) => String(p.client?.id) === clientId);
+      const res = await downloadInformeMensualPdf(
+        { clientName: mine[0]?.client?.name, projectIds: mine.map((p) => p.id), month },
+        ({ step, done, total }) => setMonthly(`${step} ${done}/${total}`),
+      );
+      if (res.empty) await Swal.fire({ icon: "info", title: "Sin trabajos en ese mes", text: "Ese cliente no tiene reportes en el mes elegido." });
+    } catch (err) {
+      console.error(err);
+      await Swal.fire({ icon: "error", title: "No se pudo generar el informe", text: "Revisa tu conexión e inténtalo de nuevo." });
+    } finally {
+      setMonthly(null);
+    }
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -152,6 +174,16 @@ export default function Bitacora() {
           ))}
         </div>
       </div>
+
+      {clientId && (
+        <div className="card flex flex-wrap items-center gap-3 mb-6 px-4 py-3">
+          <label htmlFor="bit-month" className="text-sm font-semibold text-ink">Informe mensual del cliente</label>
+          <input id="bit-month" type="month" className="field h-11" value={month} onChange={(e) => setMonth(e.target.value)} />
+          <button type="button" className="btn btn-secondary px-4 py-2 flex items-center gap-2" onClick={downloadMonthly} disabled={!month || !!monthly} aria-busy={!!monthly}>
+            <Download size={16} /> {monthly || "Descargar PDF del mes"}
+          </button>
+        </div>
+      )}
 
       {!loading && !error && overdueProjects > 0 && (
         <div className="flex flex-wrap items-center gap-3 mb-6 rounded-2xl px-4 py-3" style={{ background: "linear-gradient(rgb(var(--c-warn) / .12), rgb(var(--c-warn) / .12)), rgb(var(--c-surface))" }} role="status">

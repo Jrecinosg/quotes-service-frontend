@@ -6,12 +6,12 @@ import { bitacoraService } from "../services/bitacora.service";
 import { resizeImage, blobToDataUrl } from "./imageResize";
 import { downloadBlob, safeFilePart, todayGuatemala } from "./bitacora";
 import { buildCompanies } from "./bitacoraCompras";
-import { assembleInformeReport, reportPhotos, reportTexts, selectEntries, photoCounts, photoFlagsComplete, VARIANTS } from "./bitacoraReport";
+import { assembleInformeReport, assembleMonthlyReport, monthItems, reportPhotos, reportTexts, selectEntries, photoCounts, photoFlagsComplete, VARIANTS } from "./bitacoraReport";
 import { scanFields, confirmInternalData } from "./bitacoraDetect";
 
 /**
  * INFORME AL CLIENTE (variante "dia" | "avance" | "final"). El documento se arma con una lista blanca
- * (assembleInformeReport): sin fechas del servicio, horas, tiempos, pendientes ni notas internas.
+ * (assembleInformeReport): fecha de descarga y de cada trabajo; sin horas, pendientes ni notas internas.
  * Carga solo las fotos que van al informe (una a una, con la sesión), las reduce a <=1200 px / JPEG 0.8 y avisa el avance.
  */
 export async function downloadInformePdf(project, { variant = "final", day } = {}, onProgress = () => {}) {
@@ -24,6 +24,16 @@ export async function downloadInformePdf(project, { variant = "final", day } = {
   const draft = assembleInformeReport({ project, variant, day, photoData: dummy });
   if (!(await confirmInternalData(scanFields(reportTexts(draft)), "Generar así"))) return { cancelled: true };
 
+  const photoData = await loadPhotos(wanted, onProgress);
+  onProgress({ step: "Generando PDF", done: wanted.length, total: wanted.length });
+
+  const report = assembleInformeReport({ project, variant, day, photoData });
+  const blob = await pdf(React.createElement(BitacoraInformeDocument, { report })).toBlob();
+  downloadBlob(blob, `Informe_${VARIANTS[variant].short}_${safeFilePart(report.clientName)}_${safeFilePart(project.name).slice(0, 40)}_${report.issuedOn}.pdf`);
+  return { cancelled: false, ...photoCounts(project, { variant, day }) };
+}
+
+async function loadPhotos(wanted, onProgress) {
   const photoData = new Map();
   let loaded = 0;
   for (const ph of wanted) {
@@ -34,12 +44,31 @@ export async function downloadInformePdf(project, { variant = "final", day } = {
     photoData.set(ph.id, { src: await blobToDataUrl(blob), width, height });
     loaded += 1;
   }
-  onProgress({ step: "Generando PDF", done: wanted.length, total: wanted.length });
+  return photoData;
+}
 
-  const report = assembleInformeReport({ project, variant, day, photoData });
+/**
+ * INFORME MENSUAL de un cliente: todas las jornadas del mes ("AAAA-MM") de sus diarios, proyectos y soportes.
+ * `projectIds`: los registros del cliente; el detalle se pide uno a uno (si alguno falla, falla todo: nunca sale incompleto).
+ */
+export async function downloadInformeMensualPdf({ clientName, projectIds, month }, onProgress = () => {}) {
+  const projects = [];
+  for (const id of projectIds) {
+    onProgress({ step: "Leyendo registros", done: projects.length, total: projectIds.length });
+    projects.push(await bitacoraService.getProject(id));
+  }
+  const items = monthItems(projects, month);
+  if (!items.length) return { empty: true };
+  const wanted = items.flatMap(({ entry, strict }) => reportPhotos(entry, strict));
+  const dummy = new Map(wanted.map((ph) => [ph.id, { src: "", width: 1, height: 1 }]));
+  const draft = assembleMonthlyReport({ clientName, projects, month, photoData: dummy });
+  if (!(await confirmInternalData(scanFields(reportTexts(draft)), "Generar así"))) return { cancelled: true };
+  const photoData = await loadPhotos(wanted, onProgress);
+  onProgress({ step: "Generando PDF", done: wanted.length, total: wanted.length });
+  const report = assembleMonthlyReport({ clientName, projects, month, photoData });
   const blob = await pdf(React.createElement(BitacoraInformeDocument, { report })).toBlob();
-  downloadBlob(blob, `Informe_${VARIANTS[variant].short}_${safeFilePart(report.clientName)}_${safeFilePart(project.name).slice(0, 40)}_${report.issuedOn}.pdf`);
-  return { cancelled: false, ...photoCounts(project, { variant, day }) };
+  downloadBlob(blob, `Informe_mensual_${safeFilePart(report.clientName)}_${month}_${report.issuedOn}.pdf`);
+  return { cancelled: false };
 }
 
 /** PENDIENTES PARA EL PERSONAL de un cliente (uso interno): PENDIENTES (por proyecto/soporte/sueltos) y COMPRAS aparte. */
