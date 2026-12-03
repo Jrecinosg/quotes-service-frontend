@@ -206,28 +206,106 @@ export function armarMensual({ client, projects, month, issuedOn, soloApartado =
   };
 }
 
-/** INFORME DE PROYECTO (avance o final): resumen, avance por fecha y hasta 8 fotos elegidas. */
+/** Topes del informe de proyecto AUTOMÁTICO (plan punto 6, aprobado por el dueño). */
+export const FOTOS_POR_DIA_AVANCE = 6;
+export const FOTOS_INFORME_FINAL = 12;
+
+/** "AAAA-MM-DD" -> "2 dic" (pie de foto con la fecha). */
+const diaCorto = (iso) => `${Number(iso.slice(8, 10))} ${MESES_CORTOS[Number(iso.slice(5, 7)) - 1]}`;
+/** "AAAA-MM-DD" -> "2 de diciembre" (o "2 de diciembre de 2025" si no es del año de emisión). */
+const diaTitulo = (iso, issuedOn) => (String(issuedOn).slice(0, 4) === iso.slice(0, 4) ? fechaLarga(iso).replace(/ de \d{4}$/, "") : fechaLarga(iso));
+/** Lleva la fecha al pie: "Cableado sin ordenar · 2 dic". */
+const conFecha = (ph, iso) => ({ ...ph, caption: [String(ph.caption || "").trim(), diaCorto(iso)].filter(Boolean).join(" · ") });
+/** `n` elementos repartidos a lo largo de la lista (incluye el primero y el último). */
+const repartidas = (lista, n) => {
+  if (lista.length <= n) return lista;
+  if (n <= 1) return lista.slice(0, n);
+  return Array.from({ length: n }, (_, i) => lista[Math.round((i * (lista.length - 1)) / (n - 1))]);
+};
+
+/**
+ * Fotos que el informe AUTOMÁTICO de un proyecto necesita (para cargarlas antes de armar). Mismo criterio que
+ * armarProyecto en modo automático: avance = hasta 6 por día; final = Antes y Después (o registro repartido), hasta 12.
+ */
+export function fotosInformeAutomatico(project, variant) {
+  const strict = photoFlagsComplete(project);
+  const entries = sortEntries(project?.entries);
+  if (variant !== "final") {
+    const porDia = new Map();
+    for (const e of entries) {
+      const d = toIsoDay(e.date);
+      porDia.set(d, [...(porDia.get(d) || []), ...reportPhotos(e, strict)]);
+    }
+    return [...porDia.entries()].flatMap(([d, fotos]) => fotos.slice(0, FOTOS_POR_DIA_AVANCE).map((p) => ({ ...p, _dia: d })));
+  }
+  const todas = entries.flatMap((e) => reportPhotos(e, strict).map((p) => ({ ...p, _dia: toIsoDay(e.date) })));
+  const antes = todas.filter((p) => p.stage === "ANTES");
+  const despues = todas.filter((p) => p.stage === "DESPUES");
+  if (!antes.length && !despues.length) return repartidas(todas, FOTOS_INFORME_FINAL).map((p) => ({ ...p, _grupo: "" }));
+  // Mitad y mitad; si un lado tiene menos, el otro ocupa los lugares libres (tope total 12).
+  const mitad = FOTOS_INFORME_FINAL / 2;
+  const nAntes = Math.min(antes.length, Math.max(mitad, FOTOS_INFORME_FINAL - despues.length));
+  const nDespues = Math.min(despues.length, FOTOS_INFORME_FINAL - nAntes);
+  return [
+    ...repartidas(antes, nAntes).map((p) => ({ ...p, _grupo: "Antes" })),
+    ...repartidas(despues, nDespues).map((p) => ({ ...p, _grupo: "Después" })),
+  ];
+}
+
+/**
+ * INFORME DE PROYECTO (avance o final): resumen y fechas trabajadas, más las fotos.
+ * - photoIds = lista (equipo interno, ventana "elegir fotos"): hasta 8 fotos elegidas en "Registro fotográfico".
+ * - photoIds = null (AUTOMÁTICO; lo usa el servidor para el portal del cliente):
+ *     avance -> una sección por fecha con su texto y hasta 6 fotos, pie con la fecha (EJEMPLO_1).
+ *     final  -> sección "Antes y después" con hasta 12 fotos (sin fotos marcadas Antes/Después: registro repartido).
+ */
 export function armarProyecto({ project, variant, photoIds = [], photoData = new Map(), issuedOn, firma }) {
   const sistemas = apartadosDelCliente(project?.client);
   const strict = photoFlagsComplete(project);
   const entries = sortEntries(project?.entries);
   const tablas = tablasDeActividad(entries.map((entry) => ({ entry, project: { ...project, name: "" }, strict })), sistemas);
-  const disponibles = new Map(entries.flatMap((e) => reportPhotos(e, strict)).map((p) => [p.id, p]));
-  const elegidas = photoIds.map((id) => disponibles.get(id)).filter(Boolean);
   const final = variant === "final";
+  const auto = photoIds === null;
+  const numerar = numerador(photoData);
+  let photos = [];
+  let blocks = null;
+  if (!auto) {
+    const disponibles = new Map(entries.flatMap((e) => reportPhotos(e, strict)).map((p) => [p.id, p]));
+    photos = numerar(photoIds.map((id) => disponibles.get(id)).filter(Boolean));
+  } else if (!final) {
+    const fotos = fotosInformeAutomatico(project, "avance");
+    const dias = [...new Set(entries.map((e) => toIsoDay(e.date)).filter(Boolean))];
+    blocks = dias.map((d) => {
+      const delDia = entries.filter((e) => toIsoDay(e.date) === d);
+      const texto = [
+        ...delDia.map(entryText),
+        ...sistemas.flatMap((k) => delDia.map((e) => textoSeccion(e, k))),
+      ].filter(Boolean).join("\n\n");
+      return { key: d, title: diaTitulo(d, issuedOn), text: texto, photos: numerar(fotos.filter((p) => p._dia === d).map((p) => conFecha(p, d))) };
+    }).filter((b) => b.text || b.photos.length);
+  } else {
+    const fotos = fotosInformeAutomatico(project, "final");
+    const grupos = ["Antes", "Después", ""].map((g) => ({ label: g, photos: numerar(fotos.filter((p) => p._grupo === g).map((p) => conFecha(p, p._dia))) })).filter((g) => g.photos.length);
+    const conEtapas = grupos.some((g) => g.label);
+    blocks = grupos.length ? [{ key: "AD", title: conEtapas ? "Antes y después" : "Registro fotográfico", text: "", photos: [], groups: grupos }] : [];
+  }
   const qn = project?.quotation?.number || "";
   const rows = [[["Cliente", project?.client?.name || "Cliente"], ["Fecha de emisión", fechaLarga(issuedOn)]]];
   rows.push(qn && !String(project?.name || "").includes(qn) ? [["Proyecto", project?.name || ""], ["Cotización", qn]] : [["Proyecto", project?.name || ""]]);
+  const tituloTabla = (title) => (tablas.length === 1 && !sistemas.length ? (auto ? "Fechas trabajadas" : "Avance por fecha") : title);
   return {
     code: codigoDocumento("P", project?.client, issuedOn, String(project?.id || "")),
     kindLabel: final ? "Informe final de proyecto" : "Informe de avance de proyecto",
     title: final ? "Informe final de proyecto" : "Informe de avance de proyecto",
-    lead: "Resumen, avance por fecha y registro fotográfico",
+    lead: auto
+      ? (final ? "Resumen, fechas trabajadas y registro de antes y después" : `Avance al ${fechaLarga(issuedOn)}, ordenado por fecha`)
+      : "Resumen, avance por fecha y registro fotográfico",
     issuedLine: lineaGuatemala(issuedOn),
     dataRows: rows,
     summary: String(project?.finalSummary || "").trim(),
-    tables: tablas.map(({ title, color, rows: r }) => ({ title: tablas.length === 1 && !sistemas.length ? "Avance por fecha" : title, color, rows: r })),
-    photos: numerador(photoData)(elegidas),
+    tables: tablas.map(({ title, color, rows: r }) => ({ title: tituloTabla(title), color, rows: r })),
+    photos,
+    blocks,
     firma: { src: firma?.src || null, fecha: fechaLarga(issuedOn) },
   };
 }
@@ -235,7 +313,7 @@ export function armarProyecto({ project, variant, photoIds = [], photoData = new
 /** Textos que irán al PDF, para el aviso de datos internos: [{ label, text }]. */
 export const textosDeInforme = (data) => [
   ...(data.blocks || []).map((b) => ({ label: b.title, text: b.text })),
-  ...(data.blocks || []).flatMap((b) => b.photos).map((p) => ({ label: `Pie de la Fig. ${p.number}`, text: p.caption })),
+  ...(data.blocks || []).flatMap((b) => [...(b.photos || []), ...(b.groups || []).flatMap((g) => g.photos)]).map((p) => ({ label: `Pie de la Fig. ${p.number}`, text: p.caption })),
   ...(data.tables || []).flatMap((t) => t.rows.map((r) => ({ label: `${t.title} (${r[0]})`, text: r[1] }))),
   ...(data.photos || []).map((p) => ({ label: `Pie de la Fig. ${p.number}`, text: p.caption })),
   { label: "Resumen", text: data.summary || "" },

@@ -242,6 +242,19 @@ const Block = ({ n, title, color, text, photos, tail = null }) => {
   );
 };
 
+// Sección con fotos en grupos (informe final: "Antes" / "Después"). El título viaja pegado a la primera fila del primer
+// grupo; cada rótulo de grupo, a la primera fila de su grupo; la firma, a la última fila del último grupo.
+const GroupLabel = ({ text }) => (text ? <Text style={[s.para, s.bold, { marginTop: 4, marginBottom: 0, color: SOFT }]}>{text}</Text> : null);
+const GroupBlock = ({ n, title, color, groups, tail = null }) => (
+  <View>
+    {groups.map((g, gi) => (
+      <PhotoGrid key={g.label || gi} photos={g.photos}
+        lead={<>{gi === 0 ? <SectionTitle n={n} title={title} color={color} /> : null}<GroupLabel text={g.label} /></>}
+        tail={gi === groups.length - 1 ? tail : null} />
+    ))}
+  </View>
+);
+
 // `before`: texto que viaja pegado a la firma (la firma nunca queda sola en una hoja).
 const Signature = ({ n, firma, compact, before = null, color }) => (
   <View wrap={false} style={{ marginTop: compact ? 3 : 6 }}>
@@ -331,7 +344,8 @@ export const MensualDocument = ({ data }) => {
 
 /**
  * INFORME DE PROYECTO (avance o final). data = { code, kindLabel, title, lead, issuedLine, dataRows, summary,
- *   tables: [{ title, color, rows }], photos: [...] (máx. 8), firma }
+ *   tables: [{ title, color, rows }], photos: [...] (máx. 8, elegidas por el equipo), firma,
+ *   blocks?: [{ title, text, photos } | { title, groups: [{ label, photos }] }] (modo automático: avance por fecha / antes y después) }
  */
 export const ProyectoDocument = ({ data }) => {
   let n = 0;
@@ -361,6 +375,7 @@ export const ProyectoDocument = ({ data }) => {
           const num = ++n;
           const alterno = (x) => (x % 2 ? '#0066D6' : ORANGE); // por número de apartado
           const tail = i === data.blocks.length - 1 ? <Signature n={num + 1} firma={data.firma} color={alterno(num + 1)} /> : null;
+          if (b.groups?.length) return <GroupBlock key={b.key || b.title} n={num} title={b.title} color={alterno(num)} groups={b.groups} tail={tail} />;
           return <Block key={b.title} n={num} title={b.title} color={alterno(num)} text={b.text} photos={b.photos} tail={tail} />;
         }) : data.photos.length > 0
           ? <Block n={++n} title="Registro fotográfico" text="" photos={data.photos} tail={<Signature n={n + 1} firma={data.firma} />} />

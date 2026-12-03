@@ -38,4 +38,37 @@ export const portalService = {
     if (r.status === 204 || !r.data || !r.data.size) return { notReady: true };
     return { blob: r.data };
   },
+
+  // PDF ARMADOS POR EL SERVIDOR (con la firma incrustada). Devuelven { blob } | { empty: true } (sin trabajos con ese
+  // filtro) | { unavailable: true } (el servidor aún no tiene el generador: el portal lo arma aquí, sin imagen de firma).
+  /** Un registro en un día (`system`: solo ese apartado). */
+  getDayPdf: (projectId, day, system, onRetry) => pdfDelServidor(`/portal/bitacora/projects/${projectId}/day-pdf`, { day, system: system || undefined }, onRetry),
+  /** Reporte mensual ("AAAA-MM"). */
+  getMonthPdf: (month, system, onRetry) => pdfDelServidor("/portal/bitacora/monthly-pdf", { month, system: system || undefined }, onRetry),
+  /** Informe de avance (en curso) o final (terminado) de un proyecto. */
+  getProjectPdf: (projectId, onRetry) => pdfDelServidor(`/portal/bitacora/projects/${projectId}/report-pdf`, {}, onRetry),
 };
+
+// El cuerpo de un error con responseType "blob" llega como Blob: se lee el JSON para ver el código.
+async function codigoDeError(err) {
+  try {
+    const data = err?.response?.data;
+    const texto = data && typeof data.text === "function" ? await data.text() : "";
+    return texto ? JSON.parse(texto).code || null : null;
+  } catch {
+    return null;
+  }
+}
+
+async function pdfDelServidor(url, params, onRetry) {
+  try {
+    const r = await conReintentos(() => api.get(url, { params, responseType: "blob" }), onRetry);
+    return { blob: r.data };
+  } catch (err) {
+    const status = err?.response?.status;
+    const code = await codigoDeError(err);
+    if (status === 503 && code === "PDF_SERVIDOR_NO_DISPONIBLE") return { unavailable: true };
+    if (status === 404 && code === "SIN_TRABAJOS") return { empty: true };
+    throw err;
+  }
+}

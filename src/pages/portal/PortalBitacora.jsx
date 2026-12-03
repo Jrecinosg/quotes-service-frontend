@@ -189,7 +189,7 @@ function Vista({ portal }) {
                 {proyecto.quotation?.number ? <span className="pt-chip">Cotización {proyecto.quotation.number}</span> : null}
               </div>
               <button type="button" className="pt-btn pt-pri" disabled={!!busy || !proyecto.dias.length} aria-busy={busy === `p-${proyecto.id}`}
-                onClick={() => ejecutar(`p-${proyecto.id}`, () => descargarProyecto(proyecto))}>
+                onClick={() => ejecutar(`p-${proyecto.id}`, () => descargarProyecto(proyecto, conProgreso))}>
                 <Download size={16} aria-hidden="true" /> {proyecto.status === "TERMINADO" ? "Informe final" : "Informe de avance"}
               </button>
             </div>
