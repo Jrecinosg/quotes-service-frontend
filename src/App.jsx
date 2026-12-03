@@ -24,6 +24,7 @@ import BitacoraPendientes from "./pages/BitacoraPendientes";
 import PortalLayout from "./components/portal/PortalLayout";
 import PortalHome from "./pages/portal/PortalHome";
 import PortalBitacora from "./pages/portal/PortalBitacora";
+import AdminActividad from "./pages/AdminActividad";
 
 // (Guard): Si no hay usuario, manda Login
 function PrivateRoute({ children }) {
@@ -120,6 +121,12 @@ export default function App() {
           <Route path="admin" element={
             <AdminRoute>
               <AdminPage />
+            </AdminRoute>
+          } />
+          {/* Registro interno de actividad del portal del cliente: solo ADMIN, solo lectura */}
+          <Route path="admin/actividad" element={
+            <AdminRoute>
+              <AdminActividad />
             </AdminRoute>
           } />
 

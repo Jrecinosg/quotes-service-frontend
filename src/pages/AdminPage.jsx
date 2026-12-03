@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { userService } from '../services/user.service';
 import { clientService } from '../services/client.service';
 import { quotationService } from '../services/quotation.service';
 import Swal from 'sweetalert2';
-import { Trash2, Pencil, X, ShieldCheck, User as UserIcon, Mail, Building2, CalendarClock } from 'lucide-react';
+import { Trash2, Pencil, X, ShieldCheck, User as UserIcon, Mail, Building2, CalendarClock, Activity, ChevronRight } from 'lucide-react';
 
 export default function AdminPage() {
     const [email, setEmail] = useState('');
@@ -274,6 +275,18 @@ export default function AdminPage() {
                     </div>
                 )}
             </div>
+
+            {/* Registro interno de actividad del portal del cliente (solo lectura) */}
+            <Link to="/app/admin/actividad" className="card card-hover p-6 flex items-center justify-between gap-4">
+                <div>
+                    <h2 className="text-xl font-semibold text-ink flex items-center gap-2">
+                        <Activity size={20} className="text-info" />
+                        Registro de actividad del portal
+                    </h2>
+                    <p className="text-sm text-ink-muted mt-1">Quién entró, qué descargó y qué solicitudes crearon los clientes. Solo lectura.</p>
+                </div>
+                <ChevronRight size={20} className="text-ink-muted shrink-0" />
+            </Link>
 
             {/* Acción de una sola vez: cotizaciones creadas antes de que existiera
                 la vigencia real quedaron en "Sin fecha" -esto la calcula para
