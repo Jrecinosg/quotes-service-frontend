@@ -147,12 +147,20 @@ export function tablasDeActividad(items, sistemas, { soloApartado = null } = {})
       const fotosSueltas = fotos.some((p) => !p.system);
       if (!soloApartado && (general || fotosSueltas)) agregar("GENERAL", "Otros trabajos", GRIS, iso, `${prefijo}${general || SOLO_FOTOS}`, personal);
     } else {
+      // Sin apartados: los reportes diarios en una tabla y cada proyecto en la suya, para no mezclarlos.
       const general = enUnaLinea(entry.body);
-      if (general || fotos.length) agregar("GENERAL", "Trabajos realizados", GRIS, iso, `${prefijo}${general || SOLO_FOTOS}`, personal);
+      if (!general && !fotos.length) continue;
+      if (project?.kind === "PROYECTO") {
+        const estado = project.status === "TERMINADO" ? "terminado" : "en curso";
+        agregar(`P${project.id}`, `Proyecto: ${project.name} (${estado})`, "#0066D6", iso, general || SOLO_FOTOS, personal);
+      } else {
+        agregar("GENERAL", "Reportes diarios", ORANGE, iso, `${prefijo}${general || SOLO_FOTOS}`, personal);
+      }
     }
   }
   const orden = [...ORDEN_APARTADOS, "GENERAL"];
-  return [...tablas.values()].sort((a, b) => orden.indexOf(a.key) - orden.indexOf(b.key));
+  const pos = (k) => (orden.includes(k) ? orden.indexOf(k) : orden.length); // los proyectos van al final
+  return [...tablas.values()].sort((a, b) => pos(a.key) - pos(b.key));
 }
 
 /** Jornadas de un mes ("AAAA-MM") de todos los registros de un cliente, por fecha. */
@@ -181,8 +189,10 @@ export function armarMensual({ client, projects, month, issuedOn, soloApartado =
     issuedDate: fechaLarga(issuedOn),
     title: `Reporte del mes de ${nombreMes}`,
     subtitle: soloApartado ? `Trabajos realizados en ${APARTADOS[soloApartado].titulo.toLowerCase()}, por fecha` : sistemas.length ? "Trabajos realizados, ordenados por sistema y fecha" : "Trabajos realizados, ordenados por fecha",
-    period: `1 al ${ultimoDia(month)} de ${nombreMes.replace(` de ${y}`, "")} de ${y}`,
+    // Mes en curso: el período llega hasta el día de la descarga.
+    period: `1 al ${String(issuedOn).startsWith(`${month}-`) ? Number(String(issuedOn).slice(8, 10)) : ultimoDia(month)} de ${nombreMes.replace(` de ${y}`, "")} de ${y}`,
     clientName: client?.name || "Cliente",
+    summaryLabel: sistemas.length ? "Sistema" : "Tipo de trabajo",
     summary,
     tables: tablas.map(({ title, color, rows }) => ({ title, color, rows })),
     firma: { src: firma?.src || null, fecha: fechaLarga(issuedOn) },

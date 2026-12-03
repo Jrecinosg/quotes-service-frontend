@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { FileText, Plus, Pencil, Trash2, ChevronRight, AlertCircle, CheckCircle2, RotateCcw, Users, Flag, CornerDownRight } from "lucide-react";
 import Swal from "sweetalert2";
 import { bitacoraService } from "../services/bitacora.service";
-import { StatusChip, TypeChip, KindChip, QuotationChip, StaleChip, ApartadoChip } from "../components/BitacoraChips";
+import { StatusChip, TypeChip, KindChip, QuotationChip, StaleChip } from "../components/BitacoraChips";
 import { APARTADOS, ORDEN_APARTADOS } from "../config/informes";
 import BitacoraInformeMenu from "../components/BitacoraInformeMenu";
 import BitacoraPhoto from "../components/BitacoraPhoto";
@@ -19,6 +19,28 @@ const toast = (title) => Swal.fire({ toast: true, position: "bottom-end", icon: 
 function EntryCard({ entry, number, total, support, daily, born, closed, onEdit, onDelete, onOpenPhoto, onGoToEntry, entriesById }) {
   const people = Array.isArray(entry.personnel) ? entry.personnel : [];
   const photos = entry.photos || [];
+  const apartados = ORDEN_APARTADOS.map((key) => ({
+    key,
+    texto: (entry.sections || []).find((x) => x.system === key)?.body,
+    fotos: photos.filter((ph) => ph.system === key),
+  })).filter((a) => a.texto || a.fotos.length);
+  const sueltas = photos.filter((ph) => !ORDEN_APARTADOS.includes(ph.system));
+  // El visor sigue recorriendo todas las fotos: se usa el indice dentro de `photos`.
+  const grilla = (lista) => lista.length > 0 && (
+    <ul className="mt-3 grid grid-cols-2 md:grid-cols-3 gap-2">
+      {lista.map((ph) => {
+        const i = photos.indexOf(ph);
+        return (
+          <li key={ph.id} className="min-w-0">
+            <BitacoraPhoto photoId={ph.id} alt={ph.caption || `Foto ${i + 1}`} onClick={() => onOpenPhoto(i)} className="w-full aspect-[4/3] rounded-lg" />
+            <p className="text-xs text-ink-muted mt-1 truncate" title={ph.caption || ""}>{ph.stage && STAGES[ph.stage] ? `${STAGES[ph.stage]} · ` : ""}{ph.caption || "Sin pie de foto"}</p>
+            {ph.includeInReport === false && <p className="text-[11px] mt-0.5" style={{ color: "rgb(var(--c-accent))" }}>No va en el informe</p>}
+          </li>
+        );
+      })}
+    </ul>
+  );
+
   return (
     <article className="card p-5" id={`bitacora-entry-${entry.id}`} style={{ scrollMarginTop: "88px" }}>
       <header className="flex items-start justify-between gap-3">
@@ -32,11 +54,12 @@ function EntryCard({ entry, number, total, support, daily, born, closed, onEdit,
         </div>
       </header>
       {entry.body && <p className="mt-3 text-[15px] leading-relaxed text-ink whitespace-pre-line" style={{ maxWidth: "68ch" }}>{entry.body}</p>}
-      {ORDEN_APARTADOS.map((k) => (entry.sections || []).find((x) => x.system === k)).filter(Boolean).map((sec) => (
-        <div key={sec.system} className="mt-3">
-          <h4 className="text-xs font-semibold uppercase tracking-wider" style={{ color: `rgb(var(--c-${APARTADOS[sec.system]?.token || "ink-muted"}))` }}>{APARTADOS[sec.system]?.titulo || sec.system}</h4>
-          <p className="mt-1 text-[15px] leading-relaxed text-ink whitespace-pre-line" style={{ maxWidth: "68ch" }}>{sec.body}</p>
-        </div>
+      {apartados.map(({ key, texto, fotos }) => (
+        <section key={key} className="mt-5 pt-4 border-t border-line" aria-label={APARTADOS[key]?.titulo || key}>
+          <h4 className="text-sm font-bold uppercase tracking-wider" style={{ color: `rgb(var(--c-${APARTADOS[key]?.token || "ink-muted"}))` }}>{APARTADOS[key]?.titulo || key}</h4>
+          {texto && <p className="mt-1 text-[15px] leading-relaxed text-ink whitespace-pre-line" style={{ maxWidth: "68ch" }}>{texto}</p>}
+          {grilla(fotos)}
+        </section>
       ))}
       {[["Pruebas realizadas", entry.tests], ["Resultados", entry.results]].map(([label, value]) => value && (
         <div key={label} className="mt-3">
@@ -60,18 +83,8 @@ function EntryCard({ entry, number, total, support, daily, born, closed, onEdit,
           ))}
         </div>
       )}
-      {photos.length > 0 && (
-        <ul className="mt-4 grid grid-cols-2 md:grid-cols-3 gap-2">
-          {photos.map((ph, i) => (
-            <li key={ph.id} className="min-w-0">
-              <BitacoraPhoto photoId={ph.id} alt={ph.caption || `Foto ${i + 1}`} onClick={() => onOpenPhoto(i)} className="w-full aspect-[4/3] rounded-lg" />
-              {ph.system && <div className="mt-1"><ApartadoChip system={ph.system} /></div>}
-              <p className="text-xs text-ink-muted mt-1 truncate" title={ph.caption || ""}>{ph.stage && STAGES[ph.stage] ? `${STAGES[ph.stage]} · ` : ""}{ph.caption || "Sin pie de foto"}</p>
-              {ph.includeInReport === false && <p className="text-[11px] mt-0.5" style={{ color: "rgb(var(--c-accent))" }}>No va en el informe</p>}
-            </li>
-          ))}
-        </ul>
-      )}
+      {sueltas.length > 0 && apartados.length > 0 && <h4 className="mt-5 pt-4 border-t border-line text-xs font-semibold uppercase tracking-wider text-ink-muted">Fotos generales</h4>}
+      {grilla(sueltas)}
     </article>
   );
 }
