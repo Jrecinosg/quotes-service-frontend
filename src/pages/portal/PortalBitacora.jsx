@@ -165,7 +165,7 @@ function Vista({ portal }) {
             {(sel || term) && <button type="button" className="pt-btn pt-ghost" onClick={() => { setSel(null); setQ(""); }}>Ver todo el mes</button>}
           </div>
           {rows.length ? rows.map((r, i) => (
-            <ReporteCard key={r.key} report={r} sys={sys} style={{ animationDelay: `${Math.min(i, 6) * 0.05}s` }}
+            <ReporteCard key={r.key} turno={i} report={r} sys={sys} style={{ animationDelay: `${Math.min(i, 6) * 0.05}s` }}
               onPhoto={(photos, idx) => setLb({ photos, idx })}
               busy={busy === `r-${r.key}`}
               onDownload={() => ejecutar(`r-${r.key}`, () => descargarReporte(r, { soloApartado: sys || null }, conProgreso))} />
@@ -194,8 +194,8 @@ function Vista({ portal }) {
               </button>
             </div>
           </div>
-          {proyecto.avance.length ? proyecto.avance.map((r) => (
-            <ReporteCard key={r.key} report={r} plain onPhoto={(photos, idx) => setLb({ photos, idx })} />
+          {proyecto.avance.length ? proyecto.avance.map((r, i) => (
+            <ReporteCard key={r.key} turno={i} report={r} plain onPhoto={(photos, idx) => setLb({ photos, idx })} />
           )) : <div className="pt-card pt-day pt-empty">Este proyecto aún no tiene avances registrados.</div>}
         </>
       ) : proyectos.length ? proyectos.map((p) => (

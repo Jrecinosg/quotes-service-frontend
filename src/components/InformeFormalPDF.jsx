@@ -19,6 +19,10 @@ const MUTED = '#6b7280';
 const SOFT = '#4b5563';
 const LINE = '#cbd2dc';
 const ORANGE = '#F46B20';
+const BLUE = '#0066D6';
+// Regla del dueño (2026-12-03): los apartados se intercalan azul y naranja según su número, en TODOS los informes
+// (título, tabla y punto del resumen). Ningún apartado sale gris ni de otro color.
+const alterno = (n) => (n % 2 ? BLUE : ORANGE);
 
 // Mezcla un color con blanco o negro (equivale al color-mix del diseño).
 const mix = (hex, other, t) => {
@@ -137,12 +141,15 @@ const DataTable = ({ rows, compact }) => (
   </View>
 );
 
-const SectionTitle = ({ n, title, color, compact }) => (
-  <View style={[s.h2, compact && s.h2Compact, { borderBottomColor: color || '#0066D6' }]} minPresenceAhead={60} wrap={false}>
-    <View style={[s.h2Square, { backgroundColor: color || '#0066D6' }]} />
-    <Text style={[s.h2Text, { color: color || '#0066D6' }]}>{`${n}. ${String(title).toUpperCase()}`}</Text>
+const SectionTitle = ({ n, title, compact }) => {
+  const color = alterno(n);
+  return (
+  <View style={[s.h2, compact && s.h2Compact, { borderBottomColor: color }]} minPresenceAhead={60} wrap={false}>
+    <View style={[s.h2Square, { backgroundColor: color }]} />
+    <Text style={[s.h2Text, { color }]}>{`${n}. ${String(title).toUpperCase()}`}</Text>
   </View>
-);
+  );
+};
 
 // Tabla de lista con celdas centradas. `widths` en % (mismos anchos en todas las tablas del documento).
 const ListTable = ({ cols, rows, widths, color = '#0066D6', compact }) => {
@@ -226,12 +233,12 @@ const PhotoGrid = ({ photos, lead = null, tail = null }) => photoRows(photos).ma
 
 // Bloque de un apartado: título + texto + fotos. Si el texto es largo, el texto fluye y el título exige espacio debajo.
 const LEAD_MAX_CHARS = 700;
-const Block = ({ n, title, color, text, photos, tail = null }) => {
-  const head = <SectionTitle n={n} title={title} color={color} />;
+const Block = ({ n, title, text, photos, tail = null }) => {
+  const head = <SectionTitle n={n} title={title} />;
   const body = <Paragraphs text={text} />;
   const short = String(text || '').length <= LEAD_MAX_CHARS;
   if (photos.length && short) return <View><PhotoGrid photos={photos} lead={<>{head}{body}</>} tail={tail} /></View>;
-  if (!photos.length && tail && short) return <View wrap={false}>{head}{body}{tail}</View>;
+  if (!photos.length && short) return <View wrap={false}>{head}{body}{tail}</View>;
   return (
     <View>
       {head}
@@ -245,21 +252,21 @@ const Block = ({ n, title, color, text, photos, tail = null }) => {
 // Sección con fotos en grupos (informe final: "Antes" / "Después"). El título viaja pegado a la primera fila del primer
 // grupo; cada rótulo de grupo, a la primera fila de su grupo; la firma, a la última fila del último grupo.
 const GroupLabel = ({ text }) => (text ? <Text style={[s.para, s.bold, { marginTop: 4, marginBottom: 0, color: SOFT }]}>{text}</Text> : null);
-const GroupBlock = ({ n, title, color, groups, tail = null }) => (
+const GroupBlock = ({ n, title, groups, tail = null }) => (
   <View>
     {groups.map((g, gi) => (
       <PhotoGrid key={g.label || gi} photos={g.photos}
-        lead={<>{gi === 0 ? <SectionTitle n={n} title={title} color={color} /> : null}<GroupLabel text={g.label} /></>}
+        lead={<>{gi === 0 ? <SectionTitle n={n} title={title} /> : null}<GroupLabel text={g.label} /></>}
         tail={gi === groups.length - 1 ? tail : null} />
     ))}
   </View>
 );
 
 // `before`: texto que viaja pegado a la firma (la firma nunca queda sola en una hoja).
-const Signature = ({ n, firma, compact, before = null, color }) => (
+const Signature = ({ n, firma, compact, before = null }) => (
   <View wrap={false} style={{ marginTop: compact ? 3 : 6 }}>
     {before}
-    <SectionTitle n={n} title="Firma de responsabilidad" compact={compact} color={color} />
+    <SectionTitle n={n} title="Firma de responsabilidad" compact={compact} />
     <View style={s.signBox}>
       {firma.src ? <Image src={firma.src} style={[s.signImg, compact && s.signImgCompact]} /> : <View style={s.signSpace} />}
       <View style={s.signLine}>
@@ -295,7 +302,7 @@ export const DiarioDocument = ({ data }) => {
         {data.personal.length > 0 && (
           <View>
             <SectionTitle n={++n} title="Personal técnico responsable" />
-            <ListTable cols={['No.', 'Nombre', 'Función']} widths={[12, 58, 30]} color={ORANGE}
+            <ListTable cols={['No.', 'Nombre', 'Función']} widths={[12, 58, 30]} color={alterno(n)}
               rows={data.personal.map((p, i) => [String(i + 1), p.nombre, p.funcion])} />
           </View>
         )}
@@ -303,7 +310,7 @@ export const DiarioDocument = ({ data }) => {
           const num = ++n;
           // La firma se pega al final del último apartado (a su última fila de fotos o a su texto).
           const tail = i === data.blocks.length - 1 ? <Signature n={num + 1} firma={data.firma} /> : null;
-          return <Block key={b.key || b.title} n={num} title={b.title} color={b.color} text={b.text} photos={b.photos} tail={tail} />;
+          return <Block key={b.key || b.title} n={num} title={b.title} text={b.text} photos={b.photos} tail={tail} />;
         })}
         {data.blocks.length === 0 && <Signature n={n + 1} firma={data.firma} />}
       </Page>
@@ -328,13 +335,16 @@ export const MensualDocument = ({ data }) => {
         <DataTable compact rows={[[['Empresa', EMPRESA], ['Período', data.period]], [['Cliente', data.clientName], ['Fecha de emisión', data.issuedDate]]]} />
         <SectionTitle n={++n} title="Resumen del período" compact />
         <ListTable compact cols={['No.', data.summaryLabel || 'Sistema', 'Actividades', 'Días con trabajo']} widths={[10, 48, 18, 24]}
-          rows={data.summary.map((r, i) => [String(i + 1), r.color ? { dot: r.color, text: r.title } : r.title, String(r.activities), r.days])} />
-        {data.tables.map((t) => (
-          <View key={t.title}>
-            <SectionTitle n={++n} title={t.title} color={t.color} compact />
-            <ListTable compact cols={['Fecha', 'Actividad realizada', 'Personal técnico']} widths={[12, 58, 30]} color={t.color || '#0066D6'} rows={t.rows} />
-          </View>
-        ))}
+          rows={data.summary.map((r, i) => [String(i + 1), { dot: alterno(i + 2), text: r.title }, String(r.activities), r.days])} />
+        {data.tables.map((t) => {
+          const num = ++n;
+          return (
+            <View key={t.title}>
+              <SectionTitle n={num} title={t.title} compact />
+              <ListTable compact cols={['Fecha', 'Actividad realizada', 'Personal técnico']} widths={[12, 58, 30]} color={alterno(num)} rows={t.rows} />
+            </View>
+          );
+        })}
         <Signature n={++n} firma={data.firma} compact
           before={<Text style={s.note}>El registro fotográfico de cada actividad consta en el informe diario de la fecha correspondiente.</Text>} />
       </Page>
@@ -364,19 +374,21 @@ export const ProyectoDocument = ({ data }) => {
             <Paragraphs text={data.summary} />
           </View>
         ) : null}
-        {data.tables.map((t) => (
-          <View key={t.title}>
-            <SectionTitle n={++n} title={t.title} color={data.blocks?.length ? ORANGE : t.color} />
-            <ListTable cols={['Fecha', 'Actividad realizada', 'Personal técnico']} widths={[12, 58, 30]} color={data.blocks?.length ? ORANGE : t.color || '#0066D6'} rows={t.rows} />
-          </View>
-        ))}
+        {data.tables.map((t) => {
+          const num = ++n;
+          return (
+            <View key={t.title}>
+              <SectionTitle n={num} title={t.title} />
+              <ListTable cols={['Fecha', 'Actividad realizada', 'Personal técnico']} widths={[12, 58, 30]} color={alterno(num)} rows={t.rows} />
+            </View>
+          );
+        })}
         {/* Avance por fecha: un bloque por jornada, con su texto y sus fotos. */}
         {data.blocks?.length ? data.blocks.map((b, i) => {
           const num = ++n;
-          const alterno = (x) => (x % 2 ? '#0066D6' : ORANGE); // por número de apartado
-          const tail = i === data.blocks.length - 1 ? <Signature n={num + 1} firma={data.firma} color={alterno(num + 1)} /> : null;
-          if (b.groups?.length) return <GroupBlock key={b.key || b.title} n={num} title={b.title} color={alterno(num)} groups={b.groups} tail={tail} />;
-          return <Block key={b.title} n={num} title={b.title} color={alterno(num)} text={b.text} photos={b.photos} tail={tail} />;
+          const tail = i === data.blocks.length - 1 ? <Signature n={num + 1} firma={data.firma} /> : null;
+          if (b.groups?.length) return <GroupBlock key={b.key || b.title} n={num} title={b.title} groups={b.groups} tail={tail} />;
+          return <Block key={b.title} n={num} title={b.title} text={b.text} photos={b.photos} tail={tail} />;
         }) : data.photos.length > 0
           ? <Block n={++n} title="Registro fotográfico" text="" photos={data.photos} tail={<Signature n={n + 1} firma={data.firma} />} />
           : <Signature n={++n} firma={data.firma} />}
