@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { FileText, Plus, Pencil, Trash2, ChevronRight, AlertCircle, CheckCircle2, RotateCcw, Users, Flag, CornerDownRight } from "lucide-react";
 import Swal from "sweetalert2";
 import { bitacoraService } from "../services/bitacora.service";
-import { StatusChip, TypeChip, KindChip, QuotationChip, StaleChip } from "../components/BitacoraChips";
+import { StatusChip, TypeChip, KindChip, QuotationChip, StaleChip, ApartadoChip } from "../components/BitacoraChips";
 import { APARTADOS, ORDEN_APARTADOS } from "../config/informes";
 import BitacoraInformeMenu from "../components/BitacoraInformeMenu";
 import BitacoraPhoto from "../components/BitacoraPhoto";
