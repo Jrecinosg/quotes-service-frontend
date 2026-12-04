@@ -13,25 +13,28 @@ export default function ReporteCard({ report, sys = "", onPhoto, onDownload, bus
   const [, m, d] = report.day.split("-").map(Number);
   const ref = plain ? "" : referenciaDe(report.project);
   const blocks = bloquesVisibles(report, sys);
-  return (
-    <article className="pt-card pt-day" style={style}>
+  // Con apartados, cada sistema es un bloque propio con su fecha (regla del dueño): dos sistemas = dos tarjetas.
+  const grupos = !plain && blocks.length > 1 ? blocks.map((b) => [b]) : [blocks];
+  return grupos.map((grupo, gi) => (
+    <article key={grupo[0]?.key || gi} className="pt-card pt-day" style={style}>
       <div className="pt-dh">
         <div className="pt-drow">
           <div className="pt-tile" aria-hidden="true"><small>{MESES[m - 1].slice(0, 3)}</small><b>{d}</b></div>
           <div>
-            <h2>{diaSemana(report.day)}</h2>
-            <p className="pt-meta">{fechaLarga(report.day)}{report.personal.length ? ` · ${report.personal.join(" · ")}` : ""}</p>
+            <h2>{grupos.length > 1 ? grupo[0].title : diaSemana(report.day)}</h2>
+            <p className="pt-meta">{grupos.length > 1 ? `${diaSemana(report.day)} ` : ""}{fechaLarga(report.day)}{report.personal.length ? ` · ${report.personal.join(" · ")}` : ""}</p>
             {ref ? <span className="pt-chip">{ref}</span> : null}
           </div>
         </div>
-        {onDownload && (
+        {onDownload && gi === 0 && (
           <button type="button" className="pt-btn pt-ghost" onClick={onDownload} disabled={busy} aria-busy={busy}
             aria-label={`Descargar el PDF del ${fechaLarga(report.day)}${sys ? `, solo ${CORTO[sys]}` : ""}`}>
             <Download size={15} aria-hidden="true" /> PDF del día{sys ? ` (solo ${CORTO[sys]})` : ""}
           </button>
         )}
       </div>
-      {blocks.map((b, bi) => {
+      {grupo.map((b, i) => {
+        const bi = gi + i;
         const contenido = (
           <>
             {b.text ? <p className="pt-txt">{b.text}</p> : null}
@@ -49,8 +52,8 @@ export default function ReporteCard({ report, sys = "", onPhoto, onDownload, bus
         );
         return plain
           ? <div key={b.key} className={`pt-sx ${alterno(turno + bi)}`}>{contenido}</div>
-          : <div key={b.key} className={`pt-sx ${alterno(turno + bi)}`}><h3>{b.title}</h3>{contenido}</div>;
+          : <div key={b.key} className={`pt-sx ${alterno(turno + bi)}`}>{grupos.length > 1 ? null : <h3>{b.title}</h3>}{contenido}</div>;
       })}
     </article>
-  );
+  ));
 }

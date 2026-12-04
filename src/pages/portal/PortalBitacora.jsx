@@ -3,6 +3,7 @@ import { Download, ArrowLeft } from "lucide-react";
 import { usePortal } from "../../components/portal/portalContext";
 import SlideSeg from "../../components/portal/SlideSeg";
 import ReporteCard from "../../components/portal/ReporteCard";
+import { bloquesVisibles } from "../../utils/portalBitacora";
 import PortalLightbox from "../../components/portal/PortalLightbox";
 import { MESES, CORTO, FILTRO, cap, pad, normalizar, tieneApartado, textoDeBusqueda, fechaSinAnio, fechaLarga } from "../../utils/portalBitacora";
 import { descargarReporte, descargarMes, descargarProyecto } from "../../utils/portalPdf";
@@ -165,7 +166,7 @@ function Vista({ portal }) {
             {(sel || term) && <button type="button" className="pt-btn pt-ghost" onClick={() => { setSel(null); setQ(""); }}>Ver todo el mes</button>}
           </div>
           {rows.length ? rows.map((r, i) => (
-            <ReporteCard key={r.key} turno={i} report={r} sys={sys} style={{ animationDelay: `${Math.min(i, 6) * 0.05}s` }}
+            <ReporteCard key={r.key} turno={rows.slice(0, i).reduce((n, x) => n + bloquesVisibles(x, sys).length, 0)} report={r} sys={sys} style={{ animationDelay: `${Math.min(i, 6) * 0.05}s` }}
               onPhoto={(photos, idx) => setLb({ photos, idx })}
               busy={busy === `r-${r.key}`}
               onDownload={() => ejecutar(`r-${r.key}`, () => descargarReporte(r, { soloApartado: sys || null }, conProgreso))} />
