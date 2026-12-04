@@ -1,18 +1,41 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Plus, Pencil, Trash2, Eye, Search, ChevronDown, Building2 } from "lucide-react";
+import { Plus, Pencil, Trash2, Eye, Search, ChevronDown, Building2, CalendarClock } from "lucide-react";
 import { quotationService } from "../services/quotation.service";
 import { formatQuotationId, formatCurrency, formatDate } from "../utils/formatters";
 import ValidityPill from "../components/ValidityPill";
+import { useAuth } from "../context/AuthContext";
 import Swal from "sweetalert2";
 
 export default function Quotations() {
+    const { user } = useAuth();
     const [quotations, setQuotations] = useState([]);
     const [searchTerm, setSearchTerm] = useState("");
     const [loading, setLoading] = useState(true);
     // Empresas con su acordeón abierto -por defecto todo cerrado, para que
     // la lista sea ojeable aunque haya muchos clientes.
     const [expanded, setExpanded] = useState(() => new Set());
+    const [backfilling, setBackfilling] = useState(false);
+
+    // Acción de una sola vez: cotizaciones creadas antes de que existiera la
+    // vigencia real quedaron en "Sin fecha" -esto la calcula para todas
+    // usando su propio texto de Validez + fecha de creación. Solo ADMIN.
+    const handleBackfillValidUntil = async () => {
+        setBackfilling(true);
+        try {
+            const result = await quotationService.backfillValidUntil();
+            Swal.fire({
+                icon: 'success',
+                title: 'Listo',
+                text: `${result.updated} de ${result.scanned} cotizaciones actualizadas con su vigencia real.`,
+                confirmButtonColor: '#3b82f6'
+            });
+        } catch (error) {
+            Swal.fire('Error', 'No se pudo rellenar la vigencia', 'error');
+        } finally {
+            setBackfilling(false);
+        }
+    };
 
     useEffect(() => {
         const delayDebounceFn = setTimeout(() => {
@@ -97,13 +120,27 @@ export default function Quotations() {
                     <h1 className="title-xl"><span className="serif-accent">Cotizaciones</span></h1>
                     <p className="text-ink-muted text-sm">Gestiona y genera tus presupuestos</p>
                 </div>
-                <Link
-                    to="/app/quotations/new"
-                    className="btn btn-primary px-4 py-2 flex items-center gap-2 text-center justify-center"
-                >
-                    <Plus size={20} />
-                    Nueva Cotización
-                </Link>
+                <div className="flex items-center gap-2">
+                    {user?.role === 'ADMIN' && (
+                        <button
+                            type="button"
+                            onClick={handleBackfillValidUntil}
+                            disabled={backfilling}
+                            title='Calcula Vigente/Vencida para cotizaciones antiguas que digan "Sin fecha"'
+                            className={`btn btn-ghost px-3 py-2 flex items-center gap-2 text-xs ${backfilling ? 'opacity-60 cursor-not-allowed' : ''}`}
+                        >
+                            <CalendarClock size={16} />
+                            {backfilling ? 'Calculando...' : 'Rellenar vigencia antigua'}
+                        </button>
+                    )}
+                    <Link
+                        to="/app/quotations/new"
+                        className="btn btn-primary px-4 py-2 flex items-center gap-2 text-center justify-center"
+                    >
+                        <Plus size={20} />
+                        Nueva Cotización
+                    </Link>
+                </div>
             </div>
 
             {/* 2. Barra de Búsqueda (Ancho Completo como en Clientes) */}

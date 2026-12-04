@@ -1,10 +1,8 @@
 import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
 import { userService } from '../services/user.service';
 import { clientService } from '../services/client.service';
-import { quotationService } from '../services/quotation.service';
 import Swal from 'sweetalert2';
-import { Trash2, Pencil, X, ShieldCheck, User as UserIcon, Mail, Building2, CalendarClock, Activity, ChevronRight } from 'lucide-react';
+import { Trash2, Pencil, X, ShieldCheck, User as UserIcon, Mail, Building2 } from 'lucide-react';
 
 export default function AdminPage() {
     const [email, setEmail] = useState('');
@@ -15,24 +13,6 @@ export default function AdminPage() {
     const [authorizedUsers, setAuthorizedUsers] = useState([]);
     const [fetching, setFetching] = useState(true);
     const [editingEmail, setEditingEmail] = useState(null); // email en edición, o null = invitar nuevo
-    const [backfilling, setBackfilling] = useState(false);
-
-    const handleBackfillValidUntil = async () => {
-        setBackfilling(true);
-        try {
-            const result = await quotationService.backfillValidUntil();
-            Swal.fire({
-                icon: 'success',
-                title: 'Listo',
-                text: `${result.updated} de ${result.scanned} cotizaciones actualizadas con su vigencia real.`,
-                confirmButtonColor: '#3b82f6'
-            });
-        } catch (error) {
-            Swal.fire('Error', 'No se pudo rellenar la vigencia', 'error');
-        } finally {
-            setBackfilling(false);
-        }
-    };
 
     // Cargar lista de usuarios autorizados
     const fetchUsers = async () => {
@@ -134,7 +114,7 @@ export default function AdminPage() {
     return (
         <div className="max-w-4xl mx-auto space-y-8">
             <header>
-                <h1 className="title-xl">Configuración del <span className="serif-accent">Sistema</span></h1>
+                <h1 className="title-xl">Gestión de <span className="serif-accent">usuarios</span></h1>
                 <p className="text-ink-muted">Gestiona quién tiene acceso al cotizador y sus permisos.</p>
             </header>
 
@@ -276,37 +256,6 @@ export default function AdminPage() {
                 )}
             </div>
 
-            {/* Registro interno de actividad del portal del cliente (solo lectura) */}
-            <Link to="/app/admin/actividad" className="card card-hover p-6 flex items-center justify-between gap-4">
-                <div>
-                    <h2 className="text-xl font-semibold text-ink flex items-center gap-2">
-                        <Activity size={20} className="text-info" />
-                        Registro de actividad del portal
-                    </h2>
-                    <p className="text-sm text-ink-muted mt-1">Quién entró, qué descargó y qué solicitudes crearon los clientes. Solo lectura.</p>
-                </div>
-                <ChevronRight size={20} className="text-ink-muted shrink-0" />
-            </Link>
-
-            {/* Acción de una sola vez: cotizaciones creadas antes de que existiera
-                la vigencia real quedaron en "Sin fecha" -esto la calcula para
-                todas usando su propio texto de Validez + fecha de creación. */}
-            <div className="card p-6">
-                <h2 className="text-xl font-semibold text-ink flex items-center gap-2">
-                    <CalendarClock size={20} className="text-info" />
-                    Rellenar vigencia de cotizaciones antiguas
-                </h2>
-                <p className="text-sm text-ink-muted mt-1 mb-4">
-                    Calcula Vigente/Vencida para las cotizaciones que ya existían antes de este cambio, usando su propio texto de "Validez". Es seguro ejecutarlo varias veces -solo toca las que todavía digan "Sin fecha".
-                </p>
-                <button
-                    onClick={handleBackfillValidUntil}
-                    disabled={backfilling}
-                    className={`py-2 px-4 rounded-md text-white font-medium transition-all ${backfilling ? 'bg-gray-400 cursor-not-allowed' : 'bg-brand-soft hover:brightness-105 shadow-sm'}`}
-                >
-                    {backfilling ? 'Calculando...' : 'Rellenar ahora'}
-                </button>
-            </div>
         </div>
     );
 }

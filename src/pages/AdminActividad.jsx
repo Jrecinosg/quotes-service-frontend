@@ -63,7 +63,7 @@ export default function AdminActividad() {
     <div className="max-w-6xl mx-auto space-y-6">
       <div>
         <Link to="/app/admin" className="inline-flex items-center gap-1 text-sm text-ink-muted hover:text-ink">
-          <ArrowLeft size={16} /> Configuración
+          <ArrowLeft size={16} /> Gestión de usuarios
         </Link>
         <h1 className="title-xl mt-2">Registro de <span className="serif-accent">actividad</span></h1>
         <p className="text-ink-muted">

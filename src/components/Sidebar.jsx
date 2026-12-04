@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { LayoutDashboard, Users, FileText, LogOut, Settings, ClipboardList, ShieldCheck, BookOpen, Menu, X } from "lucide-react";
+import { LayoutDashboard, Users, FileText, LogOut, UserCog, Activity, ClipboardList, ShieldCheck, BookOpen, Menu, X } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import appLogo from "../assets/logo.png";
 import ThemeSwitch from "./ThemeSwitch";
@@ -23,9 +23,14 @@ export default function Sidebar() {
             // Bitácora de proyectos: interno (ADMIN/USER), nunca en el menú de CLIENT
             { path: "/app/bitacora", icon: BookOpen, label: "Bitácora" },
         ];
-    // Configuración (solo ADMIN) entra al mismo menú para compartir el indicador deslizante
+    // Gestión de usuarios y Actividad del portal (solo ADMIN) entran al mismo menú
+    // para compartir el indicador deslizante
     const allItems = user?.role === 'ADMIN'
-        ? [...menuItems, { path: "/app/admin", icon: Settings, label: "Configuración", admin: true }]
+        ? [
+            ...menuItems,
+            { path: "/app/admin", icon: UserCog, label: "Gestión de usuarios", admin: true },
+            { path: "/app/admin/actividad", icon: Activity, label: "Actividad del portal", admin: true },
+        ]
         : menuItems;
 
     const getInitial = (name) => name ? name.charAt(0).toUpperCase() : "?";
