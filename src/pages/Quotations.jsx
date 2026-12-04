@@ -179,7 +179,7 @@ export default function Quotations() {
                                         </div>
                                         <div className="min-w-0">
                                             <p className="font-semibold text-ink truncate">{client?.name || "Cliente no disponible"}</p>
-                                            <p className="text-xs text-ink-muted">{items.length} cotización{items.length === 1 ? '' : 'es'}</p>
+                                            <p className="text-xs text-ink-muted">{items.length} {items.length === 1 ? 'cotización' : 'cotizaciones'}</p>
                                         </div>
                                     </div>
                                     <ChevronDown
