@@ -20,7 +20,7 @@ export const FUENTE = { regular: "Helvetica", negrita: "Helvetica-Bold", sello: 
  * Versión del diseño del PDF guardado del reporte diario. Súbela (+1) cada vez que cambie el diseño, la letra, la
  * razón social o los técnicos: los PDF guardados con otra versión se regeneran solos en la siguiente descarga.
  */
-export const PDF_DISENO_VERSION = 2;
+export const PDF_DISENO_VERSION = 3;
 
 /**
  * Técnicos: el registro guarda el nombre corto ("Carlos"); el informe imprime el nombre completo y la función.

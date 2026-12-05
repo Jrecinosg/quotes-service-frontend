@@ -7,7 +7,7 @@
 //  - lo demás sale con nombre, cargo y línea de firma, pero sin la imagen.
 import React from "react";
 import { pdf } from "@react-pdf/renderer";
-import { DiarioDocument, MensualDocument, ProyectoDocument } from "../components/InformeFormalPDF";
+import { DiarioDocument, MensualDocument, ProyectoDocument, ajustarInforme } from "../components/InformeFormalPDF";
 import { armarDiario, armarMensual, armarProyecto, fotosInformeAutomatico } from "./informesFormales";
 import { portalService } from "../services/portal.service";
 import { resizeImage, blobToDataUrl } from "./imageResize";
@@ -15,7 +15,8 @@ import { downloadBlob, safeFilePart, todayGuatemala } from "./bitacora";
 import { PDF_DISENO_VERSION, APARTADOS } from "../config/informes";
 
 const SIN_IMAGEN_DE_FIRMA = { src: null };
-const render = (Component, data) => pdf(React.createElement(Component, { data })).toBlob();
+const dibujar = (elemento) => pdf(elemento).toBlob();
+const render = async (Component, data) => dibujar(React.createElement(Component, { data: await ajustarInforme(Component, data, dibujar) }));
 
 async function cargarFotos(lista, onProgress) {
   const photoData = new Map();

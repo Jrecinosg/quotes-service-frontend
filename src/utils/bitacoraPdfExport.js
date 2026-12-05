@@ -1,6 +1,6 @@
 import React from "react";
 import { pdf } from "@react-pdf/renderer";
-import { DiarioDocument, MensualDocument, ProyectoDocument } from "../components/InformeFormalPDF";
+import { DiarioDocument, MensualDocument, ProyectoDocument, ajustarInforme } from "../components/InformeFormalPDF";
 import { BitacoraPendientesDocument } from "../components/BitacoraPendientesPDF";
 import { bitacoraService } from "../services/bitacora.service";
 import { resizeImage, blobToDataUrl } from "./imageResize";
@@ -32,7 +32,8 @@ async function loadFirma() {
   return blob ? { src: await blobToDataUrl(blob) } : { src: null };
 }
 
-const render = (Component, data) => pdf(React.createElement(Component, { data })).toBlob();
+const dibujar = (elemento) => pdf(elemento).toBlob();
+const render = async (Component, data) => dibujar(React.createElement(Component, { data: await ajustarInforme(Component, data, dibujar) }));
 const confirmar = async (data) => confirmInternalData(scanFields(textosDeInforme(data)), "Generar así");
 const SELLO = { ...SELLO_EMISION, font: FUENTE.sello };
 

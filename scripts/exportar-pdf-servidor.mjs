@@ -22,7 +22,7 @@ const destino = path.join(backend, 'src', 'informes', 'generado', 'informesPdf.m
 
 const FUENTES = [
   'src/components/InformeFormalPDF.jsx', 'src/utils/informesFormales.js', 'src/config/informes.js',
-  'src/utils/bitacora.js', 'src/utils/bitacoraReport.js', 'src/assets/logo.png',
+  'src/utils/bitacora.js', 'src/utils/bitacoraReport.js', 'src/utils/ajusteFotos.js', 'src/assets/logo.png',
 ];
 const huella = crypto.createHash('sha256');
 // Saltos de linea normalizados: la huella no cambia si git los convierte (Windows/Linux).
@@ -33,7 +33,7 @@ const firmaFuentes = huella.digest('hex').slice(0, 16);
 console.log('Paso 1/2: empaquetando el diseño de los informes (unos segundos)');
 const entrada = path.resolve('node_modules/.cache-pdf-servidor-entrada.js');
 fs.writeFileSync(entrada, [
-  "export { DiarioDocument, MensualDocument, ProyectoDocument } from '../src/components/InformeFormalPDF.jsx';",
+  "export { DiarioDocument, MensualDocument, ProyectoDocument, ajustarInforme } from '../src/components/InformeFormalPDF.jsx';",
   "export { armarDiario, armarMensual, armarProyecto, fotosDelInforme, fotosInformeAutomatico } from '../src/utils/informesFormales.js';",
   "export { PDF_DISENO_VERSION, APARTADOS } from '../src/config/informes.js';",
 ].join('\n'));

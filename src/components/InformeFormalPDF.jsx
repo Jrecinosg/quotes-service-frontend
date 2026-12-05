@@ -2,6 +2,7 @@ import React from 'react';
 import { Page, Text, View, Document, StyleSheet, Image, Font } from '@react-pdf/renderer';
 import logo from '../assets/logo.png';
 import { EMPRESA, EMPRESA_CONTACTO, FIRMANTE, FUENTE } from '../config/informes';
+import { planearPaginas, anchoColumna } from '../utils/ajusteFotos';
 
 // INFORMES FORMALES (diseño "Formal v3" aprobado por el dueño): reporte diario, reporte mensual e informe de proyecto.
 // Tamaño carta, encabezado con código de documento, "Página X de Y" y firma de Grupo AC. Reciben datos ya armados por
@@ -231,37 +232,6 @@ const PhotoGrid = ({ photos, lead = null, tail = null }) => photoRows(photos).ma
   </View>
 ));
 
-// Bloque de un apartado: título + texto + fotos. Si el texto es largo, el texto fluye y el título exige espacio debajo.
-const LEAD_MAX_CHARS = 700;
-const Block = ({ n, title, text, photos, tail = null }) => {
-  const head = <SectionTitle n={n} title={title} />;
-  const body = <Paragraphs text={text} />;
-  const short = String(text || '').length <= LEAD_MAX_CHARS;
-  if (photos.length && short) return <View><PhotoGrid photos={photos} lead={<>{head}{body}</>} tail={tail} /></View>;
-  if (!photos.length && short) return <View wrap={false}>{head}{body}{tail}</View>;
-  return (
-    <View>
-      {head}
-      {body}
-      {photos.length > 0 && <PhotoGrid photos={photos} tail={tail} />}
-      {!photos.length && tail}
-    </View>
-  );
-};
-
-// Sección con fotos en grupos (informe final: "Antes" / "Después"). El título viaja pegado a la primera fila del primer
-// grupo; cada rótulo de grupo, a la primera fila de su grupo; la firma, a la última fila del último grupo.
-const GroupLabel = ({ text }) => (text ? <Text style={[s.para, s.bold, { marginTop: 4, marginBottom: 0, color: SOFT }]}>{text}</Text> : null);
-const GroupBlock = ({ n, title, groups, tail = null }) => (
-  <View>
-    {groups.map((g, gi) => (
-      <PhotoGrid key={g.label || gi} photos={g.photos}
-        lead={<>{gi === 0 ? <SectionTitle n={n} title={title} /> : null}<GroupLabel text={g.label} /></>}
-        tail={gi === groups.length - 1 ? tail : null} />
-    ))}
-  </View>
-);
-
 // `before`: texto que viaja pegado a la firma (la firma nunca queda sola en una hoja).
 const Signature = ({ n, firma, compact, before = null }) => (
   <View wrap={false} style={{ marginTop: compact ? 3 : 6 }}>
@@ -281,6 +251,114 @@ const Signature = ({ n, firma, compact, before = null }) => (
 
 const SealGlyphs = ({ glyphs }) => (glyphs ? <Text style={s.sealGlyphs}>{glyphs}</Text> : null);
 
+const LEAD_MAX_CHARS = 700;
+const GroupLabel = ({ text }) => (text ? <Text style={[s.para, s.bold, { marginTop: 4, marginBottom: 0, color: SOFT }]}>{text}</Text> : null);
+
+// ---- ORDEN DE TODO INFORME CON FOTOS (regla del dueño, 2026-12-04): primero TODO lo escrito (fecha por fecha o apartado
+// por apartado), la FIRMA justo después de lo escrito y de último el ANEXO FOTOGRÁFICO en el mismo orden. Las fotos nunca
+// interrumpen el texto ni van antes de la firma.
+// ---- AJUSTE HOJA POR HOJA (utils/ajusteFotos.js). data.plan = hojas ya calculadas; data.medir = pasada de medición.
+// bloques del anexo: [{ key, n, title, photos }]
+const Lead = ({ b }) => <SectionTitle n={b.n} title={b.title} />;
+
+const FittedRow = ({ photos, h }) => {
+  const w = anchoColumna(photos.length, CONTENT_W);
+  return (
+    <View style={[s.grid, photos.length === 1 ? { justifyContent: 'center' } : null]}>
+      {photos.map((p, i) => {
+        const a = aspectOf(p);
+        const iw = Math.min(w, h * a);
+        return (
+          <View key={p.number} style={{ width: w, marginRight: i < photos.length - 1 ? GAP : 0 }}>
+            <View style={[s.photoBox, { height: h }]}>
+              <Image src={p.src} style={{ width: iw, height: iw / a }} />
+            </View>
+            <Text style={s.caption}><Text style={s.bold}>{`Fig. ${p.number}.`}</Text>{p.caption ? ` ${p.caption}` : ''}</Text>
+          </View>
+        );
+      })}
+    </View>
+  );
+};
+
+const FittedBlocks = ({ bloques, plan }) => plan.flatMap((items, page) => items.map((it, i) => {
+  const b = bloques[it.blk];
+  const nueva = page > 0 && i === 0;
+  return (
+    <View key={`${page}-${i}`} wrap={false} break={nueva}>
+      {!it.count ? <Lead b={b} /> : null}
+      {it.lead === 'full' ? <Lead b={b} /> : null}
+      {it.lead === 'cont' ? <SectionTitle n={b.n} title={`${b.title} (continuación)`} /> : null}
+      {it.count ? <FittedRow photos={b.photos.slice(it.from, it.from + it.count)} h={it.h} /> : null}
+    </View>
+  );
+}));
+
+// Pasada de medición (hoja muy alta): cada pieza suelta y marcada para leer su alto real.
+const Probe = ({ bloques }) => (
+  <View>
+    {bloques.map((b, i) => (
+      <View key={b.key || i}>
+        <View medir={`lead:${i}`}><Lead b={b} /></View>
+        <View medir={`cont:${i}`}><SectionTitle n={b.n} title={`${b.title} (continuación)`} /></View>
+      </View>
+    ))}
+  </View>
+);
+
+const paginaDe = (data) => (data.medir === 'alturas' ? [612, 14400] : 'LETTER');
+
+// Texto y anexo de un informe diario o de proyecto, con la numeración de apartados ya resuelta.
+function partesDelInforme(Component, data) {
+  let n = 0;
+  let origen = [];
+  if (Component === DiarioDocument) {
+    n = data.personal.length > 0 ? 1 : 0;
+    origen = data.blocks;
+  } else if (Component === ProyectoDocument) {
+    n = (data.summary ? 1 : 0) + data.tables.length;
+    if (data.blocks?.length) origen = data.blocks;
+    else if (data.photos.length) origen = [{ key: 'F', title: '', text: '', photos: data.photos }];
+  }
+  const textos = origen.filter((b) => String(b.text || '').trim()).map((b) => ({ key: b.key || b.title, n: ++n, title: b.title, text: b.text }));
+  const grupos = origen.flatMap((b) => (b.groups?.length
+    ? b.groups.map((g) => ({ nombre: g.label, photos: g.photos }))
+    : [{ nombre: b.title === 'Trabajos realizados' ? '' : b.title, photos: b.photos || [] }])).filter((g) => g.photos?.length);
+  const anexo = grupos.map((g, i) => ({ key: `A${i}`, title: g.nombre ? `Anexo fotográfico · ${g.nombre}` : 'Anexo fotográfico', photos: g.photos }));
+  // La firma toma el número que sigue a lo escrito; el anexo se numera después de ella.
+  const firmaN = ++n;
+  return { textos, anexo: anexo.map((b) => ({ ...b, n: ++n })), firmaN };
+}
+
+// data.medir: 'alturas' (hoja muy alta, mide los títulos del anexo) | 'inicio' (hojas normales, ubica dónde empieza).
+const Cuerpo = ({ Component, data }) => {
+  const { textos, anexo, firmaN } = partesDelInforme(Component, data);
+  const signature = <Signature n={firmaN} firma={data.firma} />;
+  return (
+    <>
+      {textos.map((b, i) => {
+        // La firma viaja pegada al último texto: nunca queda sola en una hoja.
+        const tail = i === textos.length - 1 ? signature : null;
+        const corto = String(b.text).length <= LEAD_MAX_CHARS;
+        return (
+          <View key={b.key} wrap={!corto}>
+            <SectionTitle n={b.n} title={b.title} />
+            <Paragraphs text={b.text} />
+            {tail}
+          </View>
+        );
+      })}
+      {!textos.length && signature}
+      {anexo.length > 0 && (data.medir === 'alturas' ? <Probe bloques={anexo} />
+        : data.medir === 'inicio' ? <View medir="inicio" style={{ height: 1 }} />
+          : data.plan ? <FittedBlocks bloques={anexo} plan={data.plan} />
+            : anexo.map((b) => <PhotoGrid key={b.key} photos={b.photos} lead={<Lead b={b} />} />))}
+    </>
+  );
+};
+
+const MEDIDAS = { contentW: CONTENT_W, alto: 792 - 15 * PT_MM - 18 * PT_MM - 5, paddingTop: 15 * PT_MM };
+
 /**
  * REPORTE DIARIO. data = { code, issuedLine|null, clientName, workDate, extraRows: [[k,v]...], personal: [{nombre,funcion}],
  *   blocks: [{ title, color, text, photos: [{ number, src, width, height, caption }] }], firma: { src|null, fecha }, sealGlyphs? }
@@ -290,8 +368,8 @@ export const DiarioDocument = ({ data }) => {
   let n = 0;
   const rows = [[['Cliente', data.clientName], ['Fecha del trabajo', data.workDate]], ...(data.extraRows || []).filter((r) => r.length)];
   return (
-    <Document title={`Informe diario ${data.code}`} author={EMPRESA} subject="Informe diario de trabajos realizados">
-      <Page size="LETTER" style={s.page}>
+    <Document onRender={data.onRender} title={`Informe diario ${data.code}`} author={EMPRESA} subject="Informe diario de trabajos realizados">
+      <Page size={paginaDe(data)} style={s.page}>
         <Footer code={data.code} />
         <SealGlyphs glyphs={data.sealGlyphs} />
         <Header kind="Informe diario de servicio" code={data.code} />
@@ -306,13 +384,7 @@ export const DiarioDocument = ({ data }) => {
               rows={data.personal.map((p, i) => [String(i + 1), p.nombre, p.funcion])} />
           </View>
         )}
-        {data.blocks.map((b, i) => {
-          const num = ++n;
-          // La firma se pega al final del último apartado (a su última fila de fotos o a su texto).
-          const tail = i === data.blocks.length - 1 ? <Signature n={num + 1} firma={data.firma} /> : null;
-          return <Block key={b.key || b.title} n={num} title={b.title} text={b.text} photos={b.photos} tail={tail} />;
-        })}
-        {data.blocks.length === 0 && <Signature n={n + 1} firma={data.firma} />}
+        <Cuerpo Component={DiarioDocument} data={data} />
       </Page>
     </Document>
   );
@@ -360,8 +432,8 @@ export const MensualDocument = ({ data }) => {
 export const ProyectoDocument = ({ data }) => {
   let n = 0;
   return (
-    <Document title={`${data.kindLabel} ${data.code}`} author={EMPRESA} subject={data.kindLabel}>
-      <Page size="LETTER" style={s.page}>
+    <Document onRender={data.onRender} title={`${data.kindLabel} ${data.code}`} author={EMPRESA} subject={data.kindLabel}>
+      <Page size={paginaDe(data)} style={s.page}>
         <Footer code={data.code} />
         <Header kind={data.kindLabel} code={data.code} />
         <DateLine text={data.issuedLine} />
@@ -383,16 +455,47 @@ export const ProyectoDocument = ({ data }) => {
             </View>
           );
         })}
-        {/* Avance por fecha: un bloque por jornada, con su texto y sus fotos. */}
-        {data.blocks?.length ? data.blocks.map((b, i) => {
-          const num = ++n;
-          const tail = i === data.blocks.length - 1 ? <Signature n={num + 1} firma={data.firma} /> : null;
-          if (b.groups?.length) return <GroupBlock key={b.key || b.title} n={num} title={b.title} groups={b.groups} tail={tail} />;
-          return <Block key={b.title} n={num} title={b.title} text={b.text} photos={b.photos} tail={tail} />;
-        }) : data.photos.length > 0
-          ? <Block n={++n} title="Registro fotográfico" text="" photos={data.photos} tail={<Signature n={n + 1} firma={data.firma} />} />
-          : <Signature n={++n} firma={data.firma} />}
+        <Cuerpo Component={ProyectoDocument} data={data} />
       </Page>
     </Document>
   );
 };
+
+/**
+ * Datos del informe con el plan de hojas (data.plan). Hace una pasada de medición con `renderizar(elemento)` y calcula
+ * cuántas fotos van por fila y con qué alto. Si algo falla, devuelve los datos tal cual (diseño de filas fijas).
+ */
+export async function ajustarInforme(Component, data, renderizar) {
+  const { anexo } = partesDelInforme(Component, data);
+  if (!anexo.length) return data;
+  try {
+    const medir = async (modo) => {
+      let layout = null;
+      await renderizar(React.createElement(Component, { data: { ...data, medir: modo, onRender: (r) => { layout = r._INTERNAL__LAYOUT__DATA_; } } }));
+      const marcas = {};
+      const recorrer = (nodo, arriba, hoja) => {
+        const top = arriba + (nodo.box?.top || 0);
+        const id = nodo.props?.medir;
+        if (id && !marcas[id]) marcas[id] = { top, height: nodo.box.height, hoja };
+        (nodo.children || []).forEach((h) => recorrer(h, top, hoja));
+      };
+      (layout?.children || []).forEach((pagina, i) => recorrer(pagina, 0, i));
+      return marcas;
+    };
+    const marcas = await medir('alturas');
+    const { inicio } = await medir('inicio');
+    const bloques = anexo.map((b, i) => ({
+      fotos: b.photos,
+      lead: marcas[`lead:${i}`].height,
+      cont: marcas[`cont:${i}`].height,
+      tail: 0,
+    }));
+    // `inicio` sale de una pasada con hojas normales: lo ya ocupado en la hoja donde empieza el anexo.
+    const plan = planearPaginas(bloques, { alto: MEDIDAS.alto, primera: inicio.top - MEDIDAS.paddingTop, contentW: MEDIDAS.contentW });
+    return plan ? { ...data, plan } : data;
+  } catch (error) {
+    console.warn('No se pudo ajustar las fotos del informe:', error?.message || error);
+    return data;
+  }
+}
+
