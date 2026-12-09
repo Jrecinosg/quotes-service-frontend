@@ -138,7 +138,7 @@ const buildStyles = (k) => {
   condRow: { flexDirection: 'row', marginBottom: s(4), alignItems: 'flex-start' },
   condLabel: { width: 92, fontSize: s(8), fontWeight: 'bold', color: BLUE, letterSpacing: s(0.8), paddingTop: s(1.5) },
   condValue: { flex: 1, fontSize: s(10), color: INK },
-  observations: { marginTop: s(8), fontSize: s(8.5), lineHeight: 1.45, color: MUTED },
+  observations: { marginTop: s(8), fontSize: s(8.5), lineHeight: 1.45, color: MUTED, textAlign: 'justify' },
 
   // --- PIE FIJO ---
   footerFixed: {
