@@ -57,9 +57,6 @@ export const APARTADOS = {
 export const ORDEN_APARTADOS = ["VIDEOVIGILANCIA", "ALARMAS", "HIGROMETROS"];
 export const REGLA_MARCHAMOS = "Marchamos: rojo = videovigilancia · verde = alarmas · amarillo (fibra) = cualquiera de los dos · azul y blanco no se reportan.";
 
-/** Fotos de un informe de proyecto (avance o final). */
-export const MAX_FOTOS_PROYECTO = 8;
-
 /**
  * Dónde estampa el servidor la fecha de emisión del reporte diario guardado ("Guatemala, <fecha>", alineada a la
  * derecha). Medido sobre el PDF real (scripts/informes-muestra.mjs lo comprueba): x = borde derecho, y = línea base,

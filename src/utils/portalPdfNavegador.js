@@ -69,13 +69,13 @@ export async function descargarMes({ client, projects, month, soloApartado = nul
   return { empty: false };
 }
 
-/** Informe de AVANCE (o FINAL si el proyecto ya terminó), automático: avance por fecha / antes y después. */
+/** Informe de AVANCE (o FINAL si el proyecto ya terminó), con todas las fotos, por fecha. */
 export async function descargarProyecto(project, onProgress = () => {}) {
   const hoy = todayGuatemala();
   const variant = project.status === "TERMINADO" ? "final" : "avance";
-  const photoData = await cargarFotos(fotosInformeAutomatico(project, variant), onProgress);
+  const photoData = await cargarFotos(fotosInformeAutomatico(project), onProgress);
   onProgress({ step: "Generando PDF", done: photoData.size, total: photoData.size });
-  const data = armarProyecto({ project, variant, photoIds: null, photoData, issuedOn: hoy, firma: SIN_IMAGEN_DE_FIRMA });
+  const data = armarProyecto({ project, variant, photoData, issuedOn: hoy, firma: SIN_IMAGEN_DE_FIRMA });
   const blob = await render(ProyectoDocument, data);
   downloadBlob(blob, `Informe_${variant}_${safeFilePart(project.client?.name)}_${safeFilePart(project.name).slice(0, 40)}_${hoy}.pdf`);
 }

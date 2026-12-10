@@ -5,8 +5,6 @@ import { downloadInformePdf, downloadPendientesPdf } from "../utils/bitacoraPdfE
 import { entryDays, selectEntries, whatsappText, copyText, photoCounts, VARIANTS } from "../utils/bitacoraReport";
 import { bitacoraService } from "../services/bitacora.service";
 import { formatShortDate, isDaily, openPendings } from "../utils/bitacora";
-import { fotosDelInforme } from "../utils/informesFormales";
-import InformeFotosModal from "./InformeFotosModal";
 
 const toast = (title, icon = "success") => Swal.fire({ toast: true, position: "bottom-end", icon, title, showConfirmButton: false, timer: 2500 });
 
@@ -19,7 +17,6 @@ export default function BitacoraInformeMenu({ project }) {
   const [day, setDay] = useState("");
   const [busy, setBusy] = useState(null); // null | "dia" | "avance" | "final" | "pendientes"
   const [progress, setProgress] = useState("");
-  const [picker, setPicker] = useState(null); // { variant, data, photos } mientras se eligen las fotos del informe de proyecto
   const chosenDay = day || days[0] || "";
   const open = openPendings(project).length;
   const daily = isDaily(project);
@@ -63,19 +60,15 @@ export default function BitacoraInformeMenu({ project }) {
   // Texto general o de algún apartado.
   const hasText = (variant) => selectEntries(project, { variant, day: chosenDay }).some((e) => (e.body && e.body.trim()) || (e.sections || []).some((s) => s.body && s.body.trim()));
 
-  // Avance/final: primero se eligen las fotos (máx. 8) y luego se genera.
-  const download = async (variant, photoIds = null, ready = null) => {
+  // Avance/final de proyecto: salen todas las fotos marcadas para el informe, sin elegirlas.
+  const download = async (variant, ready = null) => {
     setBusy(variant);
     setProgress("Actualizando datos…");
     try {
       const data = ready || await freshProject();
       if (!data) return;
       if (!ready && !(await confirmLegacyPhotos(data, variant))) return;
-      if (!daily && variant !== "dia" && photoIds === null) {
-        setPicker({ variant, data, photos: fotosDelInforme(data, data.entries || []) });
-        return;
-      }
-      const res = await downloadInformePdf(data, { variant, day: chosenDay, photoIds: photoIds || [] }, ({ step, done, total }) => setProgress(total ? `${step} ${done}/${total}` : step));
+      const res = await downloadInformePdf(data, { variant, day: chosenDay }, ({ step, done, total }) => setProgress(total ? `${step} ${done}/${total}` : step));
       if (res.cancelled) return;
       if (res.firmaMissing) {
         await Swal.fire({ icon: "warning", title: "PDF sin la imagen de la firma", text: "La firma aún no está cargada en el servidor: el informe salió con la línea de firma vacía." });
@@ -88,7 +81,7 @@ export default function BitacoraInformeMenu({ project }) {
       }
     } catch (err) {
       const r = await Swal.fire({ title: "No se pudo generar el PDF", text: err?.name === "PhotoDecodeError" ? err.message : "Revisa tu conexión e inténtalo de nuevo.", icon: "error", showCancelButton: true, confirmButtonText: "Reintentar", cancelButtonText: "Cerrar" });
-      if (r.isConfirmed) { setBusy(null); download(variant, photoIds, ready); return; }
+      if (r.isConfirmed) { setBusy(null); download(variant, ready); return; }
     } finally {
       setBusy(null);
       setProgress("");
@@ -152,14 +145,6 @@ export default function BitacoraInformeMenu({ project }) {
         {!daily && (project.status === "TERMINADO" ? row("final") : <p className="text-xs text-ink-muted">El informe final se habilita al cerrar el proyecto.</p>)}
       </div>
       {busy && busy !== "pendientes" && <p className="text-xs text-ink-muted text-center mt-3" role="status" aria-live="polite">{progress} · no cierres la página</p>}
-      {picker && (
-        <InformeFotosModal
-          photos={picker.photos}
-          title={picker.variant === "final" ? "Fotos del informe final" : "Fotos del informe de avance"}
-          onCancel={() => setPicker(null)}
-          onConfirm={(ids) => { const p = picker; setPicker(null); download(p.variant, ids, p.data); }}
-        />
-      )}
       <div className="mt-4 pt-3 border-t border-line">
         <button type="button" className="btn btn-ghost px-3 py-2 text-sm w-full flex items-center justify-center gap-2" onClick={pendientes} disabled={open === 0 || !!busy} aria-busy={busy === "pendientes"}
           title={open === 0 ? "No hay pendientes abiertos" : undefined}>

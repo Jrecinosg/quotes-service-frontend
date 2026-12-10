@@ -7,7 +7,7 @@ import { resizeImage, blobToDataUrl } from "./imageResize";
 import { downloadBlob, safeFilePart, todayGuatemala, toIsoDay, isDaily } from "./bitacora";
 import { buildCompanies } from "./bitacoraCompras";
 import { selectEntries, photoCounts } from "./bitacoraReport";
-import { armarDiario, armarMensual, armarProyecto, fotosDelInforme, textosDeInforme } from "./informesFormales";
+import { armarDiario, armarMensual, armarProyecto, fotosInformeAutomatico, fotosDelInforme, textosDeInforme } from "./informesFormales";
 import { scanFields, confirmInternalData } from "./bitacoraDetect";
 import { FUENTE, PDF_DISENO_VERSION, SELLO_EMISION } from "../config/informes";
 
@@ -92,7 +92,7 @@ export async function downloadDiarioGuardado(project, onProgress = () => {}) {
  * INFORME de un proyecto o soporte: "dia" (formato diario con las jornadas de ese día), "avance" o "final"
  * (resumen, avance por fecha y hasta 8 fotos elegidas). Un REPORTE DIARIO usa siempre su PDF guardado.
  */
-export async function downloadInformePdf(project, { variant = "final", day, photoIds = [] } = {}, onProgress = () => {}) {
+export async function downloadInformePdf(project, { variant = "final", day } = {}, onProgress = () => {}) {
   if (isDaily(project)) return downloadDiarioGuardado(project, onProgress);
   const today = todayGuatemala();
   const firma = await loadFirma();
@@ -107,14 +107,14 @@ export async function downloadInformePdf(project, { variant = "final", day, phot
     downloadBlob(blob, `Informe_diario_${safeFilePart(project.client?.name)}_${safeFilePart(project.name).slice(0, 40)}_${day}.pdf`);
     return { cancelled: false, firmaMissing: !firma.src, ...photoCounts(project, { variant, day }) };
   }
-  const elegidas = fotosDelInforme(project, project.entries || []).filter((p) => photoIds.includes(p.id));
-  const borrador = armarProyecto({ project, variant, photoIds, photoData: new Map(elegidas.map((p) => [p.id, { src: "", width: 1, height: 1 }])), issuedOn: today, firma });
+  const wanted = fotosInformeAutomatico(project);
+  const borrador = armarProyecto({ project, variant, photoData: new Map(wanted.map((p) => [p.id, { src: "", width: 1, height: 1 }])), issuedOn: today, firma });
   if (!(await confirmar(borrador))) return { cancelled: true };
-  const photoData = await loadPhotos(elegidas, onProgress);
-  onProgress({ step: "Generando PDF", done: elegidas.length, total: elegidas.length });
-  const blob = await render(ProyectoDocument, armarProyecto({ project, variant, photoIds, photoData, issuedOn: today, firma }));
+  const photoData = await loadPhotos(wanted, onProgress);
+  onProgress({ step: "Generando PDF", done: wanted.length, total: wanted.length });
+  const blob = await render(ProyectoDocument, armarProyecto({ project, variant, photoData, issuedOn: today, firma }));
   downloadBlob(blob, `Informe_${variant === "final" ? "final" : "avance"}_${safeFilePart(project.client?.name)}_${safeFilePart(project.name).slice(0, 40)}_${today}.pdf`);
-  return { cancelled: false, firmaMissing: !firma.src, included: elegidas.length, excluded: 0, strict: true };
+  return { cancelled: false, firmaMissing: !firma.src, ...photoCounts(project, { variant: "final" }) };
 }
 
 /**

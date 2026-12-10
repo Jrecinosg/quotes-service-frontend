@@ -426,8 +426,8 @@ export const MensualDocument = ({ data }) => {
 
 /**
  * INFORME DE PROYECTO (avance o final). data = { code, kindLabel, title, lead, issuedLine, dataRows, summary,
- *   tables: [{ title, color, rows }], photos: [...] (máx. 8, elegidas por el equipo), firma,
- *   blocks?: [{ title, text, photos } | { title, groups: [{ label, photos }] }] (modo automático: avance por fecha / antes y después) }
+ *   tables: [{ title, color, rows }], photos: [], firma,
+ *   blocks?: [{ title, text, photos } | { title, groups: [{ label, photos }] }] (anexo por fecha, con todas las fotos) }
  */
 export const ProyectoDocument = ({ data }) => {
   let n = 0;

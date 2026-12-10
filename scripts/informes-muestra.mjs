@@ -113,7 +113,7 @@ const otroMes = [diarioOtro, { id: 46, kind: 'SOPORTE', name: 'Soporte mensual',
 out('Mensual_otro_cliente.pdf', await render(m.MensualDocument, m.armarMensual({ client: otro, projects: otroMes, month: '2026-12', issuedOn: '2027-01-03', firma })));
 
 console.log('Paso 3/4: informe de proyecto');
-out('Proyecto_final.pdf', await render(m.ProyectoDocument, m.armarProyecto({ project: proyecto, variant: 'final', photoIds: fotosAlpasa.slice(0, 8).map((p) => p.id), photoData, issuedOn: HOY, firma })));
+out('Proyecto_final.pdf', await render(m.ProyectoDocument, m.armarProyecto({ project: proyecto, variant: 'final', photoData, issuedOn: HOY, firma })));
 
 console.log('Paso 4/4: listo');
 fs.unlinkSync(tmp);
