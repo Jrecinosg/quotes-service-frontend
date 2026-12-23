@@ -25,7 +25,7 @@ const Ficha = ({ filas, aire }) => (
     {filas.map((celdas, i) => (
       <View key={i} style={{ flexDirection: 'row', marginTop: i ? 9 : 0 }}>
         {celdas.map(([k, v, ancho]) => (
-          <View key={k} style={{ width: ancho, paddingLeft: 10, paddingRight: 6 }}>
+          <View key={k} style={{ width: ancho, paddingLeft: 10, paddingRight: 3 }}>
             <T style={s.g}>{k}</T>
             <T style={s.b}>{v}</T>
           </View>
@@ -196,7 +196,7 @@ function bloquesProyecto(data, junto) {
 }
 
 function bloquesMensual(data, junto) {
-  const filas = [[['Cliente', data.clientName, 152], ['Período', data.period, 146], ['Empresa', EMPRESA, ANCHO - 298]]];
+  const filas = [[['Cliente', data.clientName, 150], ['Período', data.period, 146], ['Empresa', EMPRESA, ANCHO - 296]]];
   const bloques = [cabecera(data, data.title, data.subtitle, data.issuedLine, filas, junto ? 'poco' : 'medio')];
   let n = 1;
   const cols = COLS_RESUMEN(data.summaryLabel || 'Sistema');
