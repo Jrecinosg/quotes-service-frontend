@@ -2,103 +2,69 @@ import { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { confirmPasswordReset } from "firebase/auth";
 import { auth } from "../firebase";
-import { Lock, AlertCircle, CheckCircle2 } from "lucide-react";
-import logo from "../assets/logo.png";
-import Aurora from "../components/Aurora";
+import MarcoCuenta from "../components/cuenta/MarcoCuenta";
+import Mensaje from "../components/cuenta/Mensaje";
+import Titulo from "../components/cuenta/Titulo";
+
+const PEDIR_OTRO = "Pida uno nuevo en la pantalla de entrar, con «¿Olvidó su contraseña?».";
+// Cuando ya no hay nada que escribir: [figura, título, texto]
+const FINAL = {
+  listo: ["abierto", "Contraseña actualizada", "Ya puede iniciar sesión con la nueva."],
+  vencido: ["roto", "Este enlace ya venció", PEDIR_OTRO],
+  usado: ["roto", "Este enlace ya no sirve", `Ya fue usado o no es válido. ${PEDIR_OTRO}`],
+  sincodigo: ["roto", "Este enlace no es válido", PEDIR_OTRO],
+};
 
 export default function ResetPassword() {
   const [searchParams] = useSearchParams();
   const oobCode = searchParams.get("oobCode");
 
   const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
-  const [done, setDone] = useState(false);
+  const [error, setError] = useState(null); // { texto, campo }: campo si lo que falla es la contraseña escrita
+  const [final, setFinal] = useState(oobCode ? "" : "sincodigo");
   const [submitting, setSubmitting] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setError("");
-
-    if (!oobCode) {
-      setError("Este enlace no es válido. Solicita uno nuevo desde la pantalla de inicio de sesión.");
-      return;
-    }
-
+    setError(null);
     setSubmitting(true);
     try {
       await confirmPasswordReset(auth, oobCode, password);
-      setDone(true);
+      setFinal("listo");
     } catch (err) {
       console.error(err);
-      if (err.code === "auth/expired-action-code") setError("Este enlace ya expiró. Solicita uno nuevo.");
-      else if (err.code === "auth/invalid-action-code") setError("Este enlace ya fue usado o no es válido. Solicita uno nuevo.");
-      else if (err.code === "auth/weak-password") setError("La contraseña debe tener al menos 6 caracteres.");
-      else setError("Ocurrió un error. Intenta de nuevo.");
+      if (err.code === "auth/expired-action-code") setFinal("vencido");
+      else if (err.code === "auth/invalid-action-code") setFinal("usado");
+      else if (err.code === "auth/weak-password") setError({ campo: true, texto: "La contraseña debe tener al menos 6 caracteres." });
+      else setError({ texto: "Ocurrió un error. Intente de nuevo." });
     } finally {
       setSubmitting(false);
     }
   };
 
-  return (
-    <div className="relative min-h-screen flex items-center justify-center p-4 text-ink font-medium">
-      <Aurora />
-      <div className="card relative z-[1] max-w-md w-full p-8 !rounded-[1.6rem] !shadow-[var(--sh-pop)] animate-[rise_700ms_var(--spring-rise)_backwards]">
-        <div className="text-center mb-6">
-          <div className="w-16 h-16 rounded-2xl bg-white shadow-sm border border-line flex items-center justify-center mx-auto mb-3 p-2">
-            <img src={logo} alt="Grupo AC" className="w-full h-full object-contain" />
-          </div>
-          <h2 className="title-xl !text-[1.9rem]">Restablecer <span className="serif-accent">contraseña</span></h2>
-          <p className="eyebrow mt-2">Plataforma Grupo AC</p>
-        </div>
+  if (final) {
+    const [figura, titulo, texto] = FINAL[final];
+    return (
+      <MarcoCuenta figura={figura}>
+        <Titulo titulo={titulo} foco={final !== "sincodigo"}>{texto}</Titulo>
+        <Link to="/login" className="bot bot-naranja">Ir a iniciar sesión</Link>
+      </MarcoCuenta>
+    );
+  }
 
-        {done ? (
-          <div className="text-center">
-            <div className="mb-4 p-3 bg-ok/10 text-ok text-sm rounded-lg flex items-center gap-2 border border-ok/25">
-              <CheckCircle2 size={18} />
-              Tu contraseña se actualizó correctamente.
-            </div>
-            <Link
-              to="/login"
-              className="inline-block w-full btn btn-primary py-3 px-4 mt-2"
-            >
-              Ir a Iniciar Sesión
-            </Link>
-          </div>
-        ) : (
-          <>
-            {error && (
-              <div className="mb-4 p-3 bg-bad/10 text-bad text-sm rounded-lg flex items-center gap-2 border border-bad/25">
-                <AlertCircle size={16} />
-                {error}
-              </div>
-            )}
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-ink mb-1">Nueva contraseña</label>
-                <div className="relative">
-                  <Lock className="absolute left-3 top-3 text-ink-muted w-5 h-5" />
-                  <input
-                    type="password"
-                    required
-                    minLength={6}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="field pl-10 pr-4"
-                    placeholder="••••••"
-                  />
-                </div>
-              </div>
-              <button
-                type="submit"
-                disabled={submitting}
-                className="w-full btn btn-primary py-3 px-4 mt-2 disabled:opacity-60"
-              >
-                {submitting ? "Guardando..." : "Guardar nueva contraseña"}
-              </button>
-            </form>
-          </>
-        )}
-      </div>
-    </div>
+  return (
+    <MarcoCuenta figura="candado">
+      <Titulo titulo="Nueva contraseña">Escriba la contraseña con la que va a entrar de ahora en adelante.</Titulo>
+      {error && <Mensaje id="cue-error">{error.texto}</Mensaje>}
+      <form className="cue-form" onSubmit={handleSubmit}>
+        <div>
+          <label htmlFor="cue-clave">Contraseña nueva</label>
+          <input id="cue-clave" type="password" required minLength={6} autoComplete="new-password" value={password} readOnly={submitting}
+            aria-invalid={error?.campo ? "true" : undefined} aria-describedby={error ? "cue-error cue-minimo" : "cue-minimo"} onChange={(e) => setPassword(e.target.value)} />
+          <p className="cue-ayuda" id="cue-minimo">6 caracteres como mínimo.</p>
+        </div>
+        <button type="submit" className="bot bot-naranja" disabled={submitting}>{submitting ? "Guardando..." : "Guardar contraseña"}</button>
+      </form>
+    </MarcoCuenta>
   );
 }
