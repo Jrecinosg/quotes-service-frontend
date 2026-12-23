@@ -5,7 +5,7 @@ import { fechaCorta } from "../../utils/vigencia";
 
 // La puerta se abre más cuanto más alcanza el acceso: [ancho de la hoja, caída de la perspectiva]
 const HOJA = { CLIENT: [27, 3], USER: [19, 5], ADMIN: [11, 7] };
-function Puerta({ rol }) {
+export function Puerta({ rol }) {
   const [x, y] = HOJA[rol];
   return (
     <svg className="usu-puerta" viewBox="0 0 40 50" aria-hidden="true">
@@ -17,7 +17,7 @@ function Puerta({ rol }) {
   );
 }
 
-const Secciones = ({ lista, nombre }) => (
+export const Secciones = ({ lista, nombre }) => (
   <ul className={`usu-secciones ${lista.length === 3 ? "son-tres" : ""}`} aria-label={nombre}>
     {lista.map(([texto, icono]) => <li key={texto}>{createElement(icono, { "aria-hidden": true })}<span>{texto}</span></li>)}
   </ul>

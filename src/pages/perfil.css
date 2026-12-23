@@ -1,0 +1,58 @@
+/* MI PERFIL (aprobado 2026-12-22). Cabecera, ficha, puerta y secciones: solicitudes.css, garantias.css y usuarios.css.
+   Propio de aquí: el gafete, con las iniciales en cubos y la franja de la marca; se actualiza mientras se escribe. */
+.per { --alto: 520px; --franja: linear-gradient(90deg, #FF9A12, #FFC23A 50%, #FF5A14 50%, #FF8A00); --franja2: linear-gradient(90deg, #0A62FF, #19B5FF 50%, #0A47B8 50%, #0A62FF); }
+.per-zonas { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: var(--g); }
+.per .soli-ficha { min-height: var(--alto); }
+
+.per-gafete { --punta: 38px; position: relative; display: grid; grid-template-rows: minmax(0, 1fr) auto; min-height: var(--alto); overflow: hidden; border-radius: 26px; background: var(--marino); color: #fff; box-shadow: var(--carta); }
+.per-cubos { position: relative; min-height: 0; }
+.per-cubos canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.per-ranura { position: absolute; z-index: 2; left: 50%; top: 18px; width: 74px; height: 14px; margin-left: -37px; border-radius: 7px; background: var(--bg); box-shadow: 0 0 0 4px #0A1A2F; }
+.per-placa { position: relative; isolation: isolate; min-width: 0; padding: calc(var(--punta) + 26px) 32px 32px; text-align: center; }
+.per-placa i { position: absolute; z-index: -1; inset: 0; clip-path: polygon(0 0, 50% var(--punta), 100% 0, 100% 100%, 0 100%); }
+.per-placa i:nth-child(1) { top: -26px; background: var(--franja); }
+.per-placa i:nth-child(2) { top: -9px; background: var(--franja2); }
+.per-placa i:nth-child(3) { background: var(--marino); }
+.per-placa h2 { min-height: 1.12em; font-size: 26px; line-height: 1.12; text-wrap: balance; overflow-wrap: anywhere; }
+.per-placa p { margin-top: 8px; font-size: 16px; font-weight: 700; color: #FFC23A; }
+
+.per .soli-ficha > header { gap: 10px; padding: 24px var(--p) 26px; }
+.per .usu-rotulo .es-bien { font-weight: 700; color: var(--ok); }
+.per .usu-rotulo > * { white-space: nowrap; }
+.per-nombre { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; }
+.per-nombre .usu-campo { height: 50px; }
+.per-nombre .bot { min-height: 50px; }
+.per-nombre .bot:disabled { color: var(--ink2); }
+.per-correo { padding: 18px var(--p); border-bottom: 1px solid var(--line); }
+.per-correo b { display: block; margin-top: 4px; font-size: 18px; font-weight: 700; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.per-rol { padding: 20px var(--p) 0; }
+.per .usu-alcance { padding-top: 14px; }
+.per .usu-secciones { gap: 16px; padding-top: 20px; }
+.per .usu-secciones:last-child { padding-bottom: 28px; }
+.per .usu-cerrado { margin-top: 20px; padding: 16px 0 22px; }
+.per .usu-cerrado .usu-secciones { padding: 12px 0 0; }
+
+@container main (max-width: 860px) {
+  .per-zonas { --g: 28px; --p: 24px; grid-template-columns: 236px minmax(0, 1fr); }
+  .per-placa { padding-inline: 16px; }
+  .per-placa h2 { font-size: 21px; }
+}
+@container soli-ficha (max-width: 480px) {
+  .per-nombre { grid-template-columns: minmax(0, 1fr); }
+  .per .soli-ficha > header { padding-block: 20px; }
+}
+/* celular: el gafete se acuesta y la franja queda vertical */
+@container main (max-width: 640px) {
+  .per-zonas { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .per .soli-ficha { min-height: 0; }
+  .per-gafete { --punta: 18px; grid-template: minmax(130px, auto) / 136px minmax(0, 1fr); min-height: 130px; border-radius: 22px; }
+  .per-ranura { display: none; }
+  .per-cubos canvas { --res: 14px; }
+  .per-placa { display: flex; flex-direction: column; justify-content: center; padding: 14px 16px 14px calc(var(--punta) + 18px); text-align: left; }
+  .per-placa h2 { min-height: 0; font-size: 20px; }
+  .per-placa h2.es-extenso { font-size: 15.5px; line-height: 1.15; }
+  .per-placa p { margin-top: 5px; font-size: 15px; }
+  .per-placa i { clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, var(--punta) 50%); }
+  .per-placa i:nth-child(1) { top: 0; left: -18px; background: linear-gradient(#FF9A12, #FFC23A 50%, #FF5A14 50%, #FF8A00); }
+  .per-placa i:nth-child(2) { top: 0; left: -6px; background: linear-gradient(#0A62FF, #19B5FF 50%, #0A47B8 50%, #0A62FF); }
+}

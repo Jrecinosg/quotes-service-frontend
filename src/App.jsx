@@ -26,6 +26,7 @@ import PortalLayout from "./components/portal/PortalLayout";
 import PortalHome from "./pages/portal/PortalHome";
 import PortalBitacora from "./pages/portal/PortalBitacora";
 import PortalSolicitudes from "./pages/portal/PortalSolicitudes";
+import PortalPerfil from "./pages/portal/PortalPerfil";
 import AdminActividad from "./pages/AdminActividad";
 
 // (Guard): Si no hay usuario, manda Login
@@ -92,6 +93,12 @@ function RequestRoute() {
   return user?.role === 'CLIENT' ? <RequestDetails /> : <RequestStaffDetails />;
 }
 
+// Mi perfil: el CLIENT conserva su vista; el equipo ve la rediseñada.
+function ProfileRoute() {
+  const { user } = useAuth();
+  return user?.role === 'CLIENT' ? <PortalPerfil /> : <ProfilePage />;
+}
+
 export default function App() {
   return (
     <AuthProvider>
@@ -129,7 +136,7 @@ export default function App() {
           <Route path="bitacora/:id" element={<StaffRoute><BitacoraDetail /></StaffRoute>} />
           <Route path="requests" element={<RequestsRoute />} />
           <Route path="requests/:id" element={<RequestRoute />} />
-          <Route path="profile" element={<ProfilePage />} />
+          <Route path="profile" element={<ProfileRoute />} />
 
           {/* RUTA PROTEGIDA POR ROL ADMIN */}
           <Route path="admin" element={

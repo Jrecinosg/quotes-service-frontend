@@ -1,114 +1,102 @@
-import { useState } from 'react';
-import { useAuth } from '../context/AuthContext';
-import { userService } from '../services/user.service';
-import { User, Mail, Shield, Save, CheckCircle } from 'lucide-react';
-import Swal from 'sweetalert2';
+import { useLayoutEffect, useRef, useState } from "react";
+import { useAuth } from "../context/AuthContext";
+import { userService } from "../services/user.service";
+import { Puerta, Secciones } from "../components/usuarios/FichaAcceso";
+import { ACCESOS, ALCANCE, SECCIONES } from "../utils/accesos";
+import { figuraDeNombre, montarFrente } from "../utils/cubos";
+import "./solicitudes.css";
+import "./garantias.css";
+import "./usuarios.css";
+import "./perfil.css";
 
+const LARGO = 28; // desde aquí el nombre del gafete baja un tamaño en celular
+
+// Las iniciales escritas con los cubos de la marca. Cambian mientras se escribe el nombre.
+function Iniciales({ nombre }) {
+  const lienzo = useRef(null);
+  const dibujo = useRef(null);
+  const clave = figuraDeNombre(nombre).join();
+  useLayoutEffect(() => {
+    dibujo.current = montarFrente(lienzo.current, figuraDeNombre(""));
+    return () => dibujo.current.quitar();
+  }, []);
+  useLayoutEffect(() => { dibujo.current.figura(clave.split(",")); }, [clave]);
+  return <canvas ref={lienzo} aria-hidden="true" />;
+}
+
+// Mi perfil del equipo (ADMIN y USER): solo cambia el nombre; correo y rol se leen. La cuenta CLIENT usa portal/PortalPerfil.jsx.
 export default function ProfilePage() {
   const { user, setUser } = useAuth();
   const [name, setName] = useState(user?.name || "");
-  const [loading, setLoading] = useState(false);
+  const [estado, setEstado] = useState(""); // "guardando" | "guardado" | "error"
+
+  const limpio = name.trim();
+  const cambio = name !== (user?.name || "");
+  const guardando = estado === "guardando";
+  const rol = ACCESOS[user.role];
+  const { entra, noEntra } = ALCANCE[user.role];
+  const correo = user.email || "";
+  const arroba = correo.indexOf("@");
 
   const handleUpdate = async (e) => {
     e.preventDefault();
-    setLoading(true);
-
+    if (guardando || !cambio || !limpio) return;
+    setEstado("guardando");
     try {
-      await userService.updateProfileName(name);
-      
-      setUser({ ...user, name });
-
-      Swal.fire({
-        icon: 'success',
-        title: 'Perfil actualizado',
-        text: 'Tu nombre ha sido modificado correctamente.',
-        timer: 2000,
-        showConfirmButton: false
-      });
+      await userService.updateProfileName(limpio);
+      setUser({ ...user, name: limpio });
+      setName(limpio);
+      setEstado("guardado");
     } catch (error) {
       console.error("Error al actualizar el perfil:", error);
-      Swal.fire({
-        icon: 'error',
-        title: 'Error',
-        text: 'No se pudo actualizar el perfil.',
-      });
-    } finally {
-      setLoading(false);
+      setEstado("error");
     }
   };
 
+  const mal = cambio && !limpio ? "Escriba su nombre" : estado === "error" ? "No se pudo guardar" : "";
+  const aviso = mal || (guardando ? "" : cambio ? "Sin guardar" : estado === "guardado" ? "Nombre actualizado" : "");
+
   return (
-    <div className="max-w-2xl mx-auto space-y-8">
-      <header>
-        <h1 className="title-xl">Mi <span className="serif-accent">Perfil</span></h1>
-        <p className="text-ink-muted">Gestiona tu información personal en el sistema.</p>
-      </header>
+    <div className="pantalla soli gar usu per">
+      <header className="soli-cab entra"><h1 className="tit">Mi perfil</h1></header>
+      <div className="per-zonas">
+        <section className="per-gafete entra" style={{ "--i": 1 }} aria-label="Gafete">
+          <i className="per-ranura" aria-hidden="true" />
+          <div className="per-cubos"><Iniciales nombre={name} /></div>
+          <div className="per-placa">
+            <i /><i /><i />
+            <h2 className={`tit ${limpio.length > LARGO ? "es-extenso" : ""}`}>{limpio || "\u00a0"}</h2>
+            <p>{rol}</p>
+          </div>
+        </section>
 
-      <div className="card overflow-hidden">
-        <div className="p-8">
-          <form onSubmit={handleUpdate} className="space-y-6">
-            
-            {/* Campo de Nombre (Editable) */}
-            <div>
-              <label className="block text-sm font-semibold text-ink-2 mb-2">
-                Nombre Completo
-              </label>
-              <div className="relative">
-                <User className="absolute left-3 top-3 text-ink-muted w-5 h-5" />
-                <input
-                  type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  className="field w-full pl-10 pr-4 py-2.5"
-                  placeholder="Tu nombre"
-                  required
-                />
-              </div>
+        <form className="soli-ficha usu-ficha entra" style={{ "--i": 2 }} noValidate aria-label="Sus datos" onSubmit={handleUpdate}>
+          <header>
+            <div className="usu-rotulo">
+              <label htmlFor="per-nombre">Nombre completo</label>
+              <span id="per-aviso" role="status" className={mal ? "es-error" : estado === "guardado" && !cambio ? "es-bien" : undefined}>{aviso}</span>
             </div>
-
-            {/* Campo de Email (Lectura) */}
-            <div>
-              <label className="block text-sm font-semibold text-ink-2 mb-2">
-                Correo Electrónico
-              </label>
-              <div className="relative bg-surface-base rounded-lg">
-                <Mail className="absolute left-3 top-3 text-ink-muted w-5 h-5" />
-                <input
-                  type="email"
-                  value={user?.email}
-                  disabled
-                  className="bg-surface-base placeholder:text-ink-soft w-full pl-10 pr-4 py-2.5 border border-surface-border rounded-lg text-ink-muted cursor-not-allowed"
-                />
-              </div>
-              <p className="mt-1 text-xs text-ink-muted italic">El correo no puede ser modificado.</p>
+            <div className="per-nombre">
+              <input id="per-nombre" className="usu-campo" type="text" value={name} readOnly={guardando} placeholder="Su nombre" autoComplete="name" aria-required="true"
+                aria-invalid={mal ? "true" : undefined} aria-describedby="per-aviso" onChange={(e) => { setName(e.target.value); setEstado(""); }} />
+              <button type="submit" className="bot bot-naranja" disabled={guardando || !cambio || !limpio}>{guardando ? "Guardando..." : "Guardar cambios"}</button>
             </div>
-
-            {/* Campo de Rol (Lectura) */}
+          </header>
+          <div className="per-correo">
+            <p className="usu-rotulo">Correo<span>No se puede cambiar</span></p>
+            <b>{correo.slice(0, arroba)}<wbr />{correo.slice(arroba)}</b>
+          </div>
+          <p className="usu-rotulo per-rol">Rol asignado</p>
+          <div className="usu-alcance">
+            <Puerta rol={user.role} />
             <div>
-              <label className="block text-sm font-semibold text-ink-2 mb-2">
-                Rol asignado
-              </label>
-              <div className="flex items-center gap-2 text-info bg-info/10 px-4 py-2 rounded-lg w-fit border border-info/30">
-                <Shield size={18} />
-                <span className="font-bold text-sm uppercase">{user?.role}</span>
-              </div>
+              <h3 className="tit">{rol}</h3>
+              <p>{noEntra.length ? `Entra a ${entra.length} de las ${SECCIONES.length} secciones del sistema.` : `Entra a las ${SECCIONES.length} secciones del sistema.`}</p>
             </div>
-
-            <hr className="border-surface-border" />
-
-            <button
-              type="submit"
-              disabled={loading || name === user?.name}
-              className={`w-full flex items-center justify-center gap-2 py-3 rounded-lg font-bold transition-all ${
-                loading || name === user?.name
-                  ? 'bg-surface-hover text-ink-soft cursor-not-allowed'
-                  : 'bg-brand-soft text-white hover:brightness-105 shadow-md'
-              }`}
-            >
-              {loading ? 'Guardando...' : <><Save size={20} /> Guardar Cambios</>}
-            </button>
-          </form>
-        </div>
+          </div>
+          <Secciones lista={entra} nombre="Entra a" />
+          {noEntra.length > 0 && <div className="usu-cerrado"><h4>No entra a</h4><Secciones lista={noEntra} nombre="No entra a" /></div>}
+        </form>
       </div>
     </div>
   );
