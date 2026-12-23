@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { Plus, Pencil, Trash2, Eye, Search, ChevronDown, CalendarClock, Clock } from "lucide-react";
 import { quotationService } from "../services/quotation.service";
 import { formatQuotationId, formatCurrency } from "../utils/formatters";
@@ -114,7 +114,7 @@ export default function Quotations() {
     const [quotations, setQuotations] = useState(null); // null = primera carga
     const [error, setError] = useState(false);
     const [buscando, setBuscando] = useState(false);
-    const [searchTerm, setSearchTerm] = useState("");
+    const [searchTerm, setSearchTerm] = useState(useLocation().state?.buscar || ""); // "Abrir carpeta" desde Clientes
     const [expanded, setExpanded] = useState(() => new Set());
     const [completas, setCompletas] = useState(() => new Set());
     const [backfilling, setBackfilling] = useState(false);
