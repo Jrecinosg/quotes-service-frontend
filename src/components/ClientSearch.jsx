@@ -19,7 +19,7 @@ export default function ClientSearch({ onSelect, selectedClient }) {
     if (query.length > 0) {
       const filtered = allClients.filter(c =>
         c.name.toLowerCase().includes(query.toLowerCase()) ||
-        c.taxId.includes(query)
+        (c.taxId || "").includes(query)
       );
       setResults(filtered);
       setIsOpen(true);

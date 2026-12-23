@@ -1,0 +1,46 @@
+/* Ventana de crear y editar cliente: datos a la izquierda, logo a la derecha. Vive aparte de clientes.css porque también se abre desde Cotizaciones y Garantías. */
+.ventana.ficha-cliente { display: grid; grid-template-columns: minmax(0, 1fr) 336px; grid-template-rows: auto 1fr auto; width: min(940px, 100%); padding: 0; border-radius: 26px; overflow: clip; }
+.ficha-cliente form { display: contents; }
+.ficha-cliente h2 { padding: 30px 32px 0; margin-bottom: 20px; font-size: 27px; }
+.ficha-campos { display: grid; grid-template-columns: minmax(0, .7fr) minmax(0, 1fr); gap: 18px 20px; align-content: start; padding: 0 32px 24px; }
+.ficha-campos .es-todo { grid-column: 1 / -1; }
+.ficha-cliente label { margin: 0; }
+.ficha-cliente .campo-error button { min-height: 28px; font-weight: 800; text-decoration: underline; text-underline-offset: 3px; }
+.ventana.ficha-cliente form .ventana-pie { margin: 0; padding: 4px 32px 28px; align-items: center; }
+.ficha-cliente .ventana-pie .campo-error { flex: 1 1 180px; margin: 0; }
+
+.ficha-logo { grid-area: 1 / 2 / 4 / 3; display: flex; flex-direction: column; padding: 30px 32px 24px; background: var(--ca); }
+.ficha-logo h3 { margin-top: 5px; font-weight: 800; font-size: 18px; letter-spacing: -.01em; }
+.ficha-logo > p { margin-top: 4px; font-size: 14px; font-weight: 600; color: var(--ink2); }
+.ficha-cliente .ficha-placa { position: relative; display: grid; place-items: center; height: 148px; margin-top: 16px; padding: 16px 18px; border-radius: 18px; background: #fff; color: #0A1A2F; text-align: center; font-size: 15px; cursor: pointer; transition: box-shadow .2s; }
+.ficha-placa:hover, .ficha-placa.es-encima { box-shadow: 0 0 0 3px #FF8A00; }
+.ficha-placa:focus-within { outline: 3px solid #0A62FF; outline-offset: 4px; }
+.ficha-placa.es-vacia { border: 2px dashed #7088AE; }
+.ventana.ficha-cliente .ficha-placa input { position: absolute; width: 1px; height: 1px; min-height: 0; margin: 0; padding: 0; border: 0; opacity: 0; }
+.ficha-placa img { width: auto; height: auto; max-width: 100%; max-height: 112px; object-fit: contain; }
+.ficha-placa b { font-weight: 800; }
+.ficha-placa svg { display: block; width: 32px; height: 32px; margin: 0 auto 6px; color: #0A55E6; }
+.ficha-aviso { margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: #FFE7BF; color: #5B3200; font-weight: 700; font-size: 14px; line-height: 1.4; }
+.ficha-logo-acciones { display: flex; gap: 8px; margin-top: 12px; }
+.ficha-logo-acciones .bot { flex: 1; min-height: 42px; padding: 0 10px; background: var(--sup); color: var(--info); }
+.ficha-portal { margin-top: auto; padding-top: 24px; }
+.ficha-portal > b { font-size: 14.5px; font-weight: 700; }
+.ficha-portal > div { display: flex; align-items: center; height: 88px; margin-top: 10px; border-radius: 16px; overflow: hidden; background: #0A1A2F; }
+.ficha-portal > div > img { width: 94px; height: auto; margin: 0 14px; }
+.ficha-portal span { flex: 1; align-self: stretch; display: grid; place-items: center; min-width: 0; padding: 10px 14px; overflow: hidden; background: #fff; color: #0A1A2F; font: 800 14px/1.2 var(--tit); text-align: center; overflow-wrap: anywhere; }
+.ficha-portal span img { max-width: 100%; max-height: 58px; object-fit: contain; }
+
+@media (max-width: 820px) {
+  .ventana.ficha-cliente { display: block; }
+  .ficha-cliente form { display: block; }
+  .ventana.ficha-cliente form .ventana-pie { position: sticky; bottom: 0; z-index: 1; padding: 14px 32px; background: var(--sup); box-shadow: 0 -1px 0 var(--line); }
+}
+@media (max-width: 560px) {
+  .ventana.ficha-cliente { border-radius: 24px 24px 0 0; }
+  .ficha-cliente h2 { padding: 24px 20px 0; }
+  .ficha-campos { grid-template-columns: minmax(0, 1fr); padding: 0 20px 24px; }
+  .ficha-logo { padding: 24px 20px; }
+  .ventana.ficha-cliente form .ventana-pie { padding: 12px 20px; }
+  .ficha-cliente .ventana-pie .campo-error:not(:empty) { flex-basis: 100%; }
+  .ficha-cliente .ventana-pie .campo-error:empty { display: none; }
+}
