@@ -11,30 +11,38 @@ function Interruptor({ activo, alCambiar, children }) {
   );
 }
 
-const Marco = ({ x, y, w, h }) => (
-  <path d={`M${x} ${y + 7}V${y}H${x + 7}M${x + w - 7} ${y}H${x + w}V${y + 7}M${x + w} ${y + h - 7}V${y + h}H${x + w - 7}M${x + 7} ${y + h}H${x}V${y + h - 7}`} stroke="#F9A94F" strokeWidth="1.4" fill="none" />
-);
-const Silueta = ({ x, y, k = 1 }) => (
-  <g transform={`translate(${x} ${y}) scale(${k})`} fill="#E9ECF3"><circle cy="-24" r="3.2" /><path d="M-5-15q0-5 5-5t5 5l-1 9h-1L2 0H0V-6 0H-2l-1-6h-1z" /></g>
-);
+// Plano con el ángulo de cada cámara. Cono: esquina, giro inicial y final en grados, alcance.
 const CAMARAS = [
-  { nombre: "Pasillo", dibujo: <><path d="M0 0L62 34V52L0 90M160 0L98 34V52L160 90M62 34H98V52H62ZM24 13V76M136 13V76M42 23V65M118 23V65" stroke="#7C8296" strokeWidth="1" fill="none" /><path d="M0 90L62 52H98L160 90Z" fill="#2B3042" /><Silueta x={82} y={74} k={1.15} /><Marco x={71} y={40} w={22} h={38} /></>, nota: "Persona en zona" },
-  { nombre: "Parqueo", dibujo: <><path d="M0 42H160V90H0Z" fill="#2B3042" /><path d="M20 90L44 46M64 90L72 46M108 90L100 46M150 90L128 46" stroke="#7C8296" strokeWidth="1" /><path d="M72 70q1-9 6-11 10-3 20 0 5 2 6 11l2 3v9h-5v4h-6v-4H81v4h-6v-4h-5v-9z" fill="#C9CEDA" /><path d="M77 69q1-6 4-7 7-2 14 0 3 1 4 7z" fill="#1A1D2B" /><Marco x={64} y={52} w={48} h={38} /></>, nota: "Vehículo detenido" },
-  { nombre: "Bodega", dibujo: <><path d="M0 78H160V90H0Z" fill="#2B3042" /><path d="M8 14V80M52 14V80M8 34H52M8 56H52M108 14V80M152 14V80M108 34H152M108 56H152" stroke="#7C8296" strokeWidth="1.4" /><path d="M12 22h14v12H12zM30 18h16v16H30zM14 44h18v12H14zM36 40h12v16H36zM12 64h20v14H12zM112 20h18v14h-18zM136 24h12v10h-12zM112 42h12v14h-12zM128 38h20v18h-20zM116 62h28v16h-28z" fill="#5A6078" /></>, nota: "Sin novedad" },
-  { nombre: "Entrada", dibujo: <><path d="M0 76H160V90H0Z" fill="#2B3042" /><path d="M54 14H106V76H54ZM80 14V76M20 20V76M140 20V76" stroke="#7C8296" strokeWidth="1.4" fill="none" /><path d="M56 16H79V75H56Z" fill="#FFC98A" opacity=".22" /><Silueta x={94} y={80} k={1.5} /><Marco x={81} y={36} w={26} h={48} /></>, nota: "Ingreso registrado" },
+  { nombre: "Bodega", estado: "Movimiento", texto: "Cubre el pasillo y la zona de carga.", cono: [340, 20, 100, 170, 88] },
+  { nombre: "Oficinas", estado: "Sin novedad", texto: "Cubre el área de trabajo.", cono: [20, 20, 10, 80, 66] },
+  { nombre: "Recepción", estado: "Sin novedad", texto: "Cubre la puerta principal.", cono: [20, 190, 280, 350, 56] },
+  { nombre: "Parqueo", estado: "Sin novedad", texto: "Cubre el portón y los espacios de visita.", cono: [340, 190, 190, 225, 78] },
 ];
+const cono = ([x, y, a, b, r]) => {
+  const p = (g) => `${(x + r * Math.cos((g * Math.PI) / 180)).toFixed(1)} ${(y + r * Math.sin((g * Math.PI) / 180)).toFixed(1)}`;
+  return `M${x} ${y}L${p(a)}A${r} ${r} 0 0 1 ${p(b)}Z`;
+};
 
 function Video() {
   const [sel, setSel] = useState(0);
   const c = CAMARAS[sel];
   return (
     <div className="gd-video">
-      <figure><svg viewBox="0 0 160 90" role="img" aria-label={`Dibujo de la cámara ${c.nombre}: ${c.nota}`}>{c.dibujo}</svg>
-        <figcaption><b>{c.nombre}</b><span>{c.nota}</span></figcaption></figure>
-      <div className="gd-minis">
+      <div>
+        <svg className="gd-plano" viewBox="0 0 360 210" role="img" aria-label={`Plano con cuatro cámaras. Seleccionada: ${c.nombre}`}>
+          {CAMARAS.map((k, i) => <path key={k.nombre} d={cono(k.cono)} className={i === sel ? "angulo si" : "angulo"} />)}
+          <path d="M10 10H350V122M350 122H296M250 122H146M146 10V52M146 86V122M10 10V200H146V122M10 112H60M94 112H146" className="pared" />
+          <path d="M146 200H350V122" className="lindero" />
+          {CAMARAS.map((k, i) => <circle key={k.nombre} cx={k.cono[0]} cy={k.cono[1]} r="6" className={i === sel ? "lente si" : "lente"} />)}
+          <text x="136" y="102" textAnchor="end">Oficinas</text><text x="136" y="136" textAnchor="end">Recepción</text>
+          <text x="158" y="112">Bodega</text><text x="158" y="190">Parqueo</text>
+        </svg>
+        <p role="status">{c.texto}</p>
+      </div>
+      <div className="gd-camaras" role="group" aria-label="Cámaras">
         {CAMARAS.map((k, i) => (
           <button key={k.nombre} type="button" aria-pressed={i === sel} onClick={() => setSel(i)}>
-            <svg viewBox="0 0 160 90" aria-hidden="true">{k.dibujo}</svg><span>{k.nombre}</span>
+            {k.nombre}<span className={k.estado === "Movimiento" ? "aviso" : ""}>{k.estado}</span>
           </button>
         ))}
       </div>
@@ -102,11 +110,13 @@ function Enlaces() {
   return (
     <>
       <p className="gd-estado" role="status">{fibra ? "Conectados por fibra" : "Conectados por radioenlace"}</p>
-      <svg className={`gd-enlace ${fibra ? "" : "cortada"}`} viewBox="0 0 360 130" role="img" aria-label={fibra ? "La fibra lleva el tráfico y el radioenlace espera" : "La fibra está cortada y el radioenlace lleva el tráfico"}>
-        <path d="M50 96C50 126 310 126 310 96" className="via v-fibra" /><path d="M58 34Q180-12 302 34" className="via v-radio" />
-        <path d="M22 96V52H78V96ZM282 96V52H338V96ZM50 52V34M310 52V34" className="sede" />
-        <path d="M34 64h10v10H34zM56 64h10v10H56zM294 64h10v10h-10zM316 64h10v10h-10z" fill="#FFC98A" />
-        {!fibra && <path d="M172 110l16 16M188 110l-16 16" stroke="#FF7B6B" strokeWidth="4" strokeLinecap="round" />}
+      <svg className={`gd-enlace ${fibra ? "" : "cortada"}`} viewBox="0 0 400 156" role="img" aria-label={fibra ? "La fibra lleva el tráfico y el radioenlace espera" : "La fibra está cortada y el radioenlace lleva el tráfico"}>
+        <path d="M61 56V18H339V56" className="via v-radio" /><path d="M61 100V138H339V100" className="via v-fibra" />
+        <rect x="2" y="54" width="118" height="48" rx="8" className="nodo" /><rect x="280" y="54" width="118" height="48" rx="8" className="nodo" />
+        <text x="61" y="84">Sede central</text><text x="339" y="84">Sucursal</text>
+        <rect x="100" y="4" width="200" height="28" className="tapa" /><rect x="132" y="124" width="136" height="28" className="tapa" />
+        <text x="200" y="24" className={fibra ? "espera" : "uso"}>{fibra ? "Radioenlace en espera" : "Radioenlace en uso"}</text>
+        <text x="200" y="144" className={fibra ? "uso" : "corte"}>{fibra ? "Fibra en uso" : "Fibra cortada"}</text>
       </svg>
       <Interruptor activo={fibra} alCambiar={setFibra}>Fibra principal</Interruptor>
     </>
@@ -151,7 +161,7 @@ const Ia = () => (
 );
 
 export const DEMOS = {
-  video: [Video, "Toca una cámara para verla en grande."],
+  video: [Video, "Elige una cámara y mira qué zona cubre."],
   alarmas: [Alarmas, "Arma o desarma cada zona."],
   acceso: [Acceso, "Acerca un gafete a la puerta."],
   redes: [Redes, "Toca un puerto para saber qué conecta."],

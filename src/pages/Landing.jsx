@@ -85,6 +85,7 @@ export default function Landing() {
           <button type="button" className="gp-hamb" aria-expanded={menu} aria-controls="gp-menu" aria-label={menu ? "Cerrar menú" : "Abrir menú"} onClick={() => setMenu(!menu)}>{menu ? <X /> : <Menu />}</button>
         </div>
       </header>
+      {menu && <div className="gp-fondo" onClick={() => setMenu(false)} aria-hidden="true" />}
 
       <main>
         <Noche>
