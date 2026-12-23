@@ -29,7 +29,8 @@
 .gar .soli-ficha > header p span:first-child { white-space: normal; overflow-wrap: anywhere; }
 .gar .soli-ficha > header p span + span { flex: none; }
 .gar .soli-zonas .soli-ficha h2 { display: block; }
-.gar-nit { margin-left: 8px; font-style: normal; font-weight: 600; white-space: nowrap; }
+.gar .soli-ficha > header p span:has(> .gar-nit) { display: flex; flex-wrap: wrap; gap: 0 8px; } /* si no cabe baja al inicio del renglón */
+.gar-nit { font-style: normal; font-weight: 600; white-space: nowrap; }
 .gar .soli-cinta { min-height: var(--fila); }
 .gar .soli-cinta li { padding-block: 10px; }
 .gar .soli-cinta li > :is(span, small) { overflow: hidden; text-overflow: ellipsis; }
@@ -109,8 +110,8 @@
 .gar-campos > .es-cantidad input { padding: 0 4px; text-align: center; }
 .gar-campos [type="date"] { padding: 0 10px; }
 .gar-sobre { display: flex; justify-content: space-between; align-items: center; gap: 12px; height: 1.5em; font-size: 14.5px; }
-.gar-sobre .soli-enlace { position: relative; min-height: 0; white-space: nowrap; }
-.gar-sobre .soli-enlace::after { content: ""; position: absolute; inset: -12px -6px -6px; }
+.gar-sobre .soli-enlace { display: flex; align-items: flex-end; align-self: flex-end; min-height: 40px; margin: 0 -8px -5px; padding: 0 8px 5px; line-height: 1.5; white-space: nowrap; }
+.gar-compras .soli-enlace { min-height: 40px; }
 .gar-agrega { align-self: stretch; min-height: 50px; margin: 0 var(--p) 26px; }
 
 /* panel angosto y celular */
@@ -129,7 +130,7 @@
 /* la hoja se acuesta sobre lo que ampara */
 @container soli-ficha (max-width: 480px) {
   .gar .soli-ficha > header { gap: 4px; }
-  .gar-nit { display: block; margin: 0; }
+  .gar-nit { flex-basis: 100%; }
   .gar-acciones { padding-top: 12px; }
   .gar-acciones .bot { width: 42px; margin: 0; padding: 0; }
   .gar-acciones .bot span { display: none; }

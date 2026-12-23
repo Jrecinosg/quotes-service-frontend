@@ -95,8 +95,9 @@ export function FichaGarantia({ g, busca = "", pagina = false, aProveedor, onEli
 }
 
 // Un proveedor: a quién llamar y todo lo que se le ha comprado. aGarantia(id): a dónde lleva el título del proyecto.
-export function FichaProveedor({ p, garantias, busca = "", aGarantia, onEditar, onEliminar }) {
-  const equipos = equiposDe(p, garantias);
+// garantias: null si no cargaron; se dice y se ofrece reintentar en vez de mostrar que no tiene equipos.
+export function FichaProveedor({ p, garantias, busca = "", aGarantia, onEditar, onEliminar, cargando, onReintentar }) {
+  const equipos = garantias ? equiposDe(p, garantias) : [];
   const agregar = (campo, que) => <button type="button" className="soli-enlace" onClick={() => onEditar(p, campo)}>Agregar {que}</button>;
   return (
     <article className="soli-ficha" aria-label={`Proveedor ${p.name}`}>
@@ -114,9 +115,10 @@ export function FichaProveedor({ p, garantias, busca = "", aGarantia, onEditar, 
           {p.email ? <a href={`mailto:${p.email}`}><Marca texto={p.email} busca={busca} /></a> : agregar("email", "correo")}
         </div>
       </div>
-      <Acciones titulo={equipos.length ? plural(equipos.length, "equipo comprado", "equipos comprados") : "Sin equipos"} type="button" onClick={() => onEditar(p)} onEliminar={() => onEliminar(p)} />
+      <Acciones titulo={!garantias ? "Equipos comprados" : equipos.length ? plural(equipos.length, "equipo comprado", "equipos comprados") : "Sin equipos"} type="button" onClick={() => onEditar(p)} onEliminar={() => onEliminar(p)} />
       <div className="gar-compras">
-        {equipos.length === 0 && <p>Aparecerán aquí cuando lo elija en un proyecto.</p>}
+        {!garantias && <p>No se pudieron cargar. <button type="button" className="soli-enlace" disabled={cargando} onClick={onReintentar}>{cargando ? "Cargando..." : "Reintentar"}</button></p>}
+        {garantias && equipos.length === 0 && <p>Aparecerán aquí cuando lo elija en un proyecto.</p>}
         {compras(equipos, busca).map((c) => {
           const { garantia: g } = c.primero;
           return (

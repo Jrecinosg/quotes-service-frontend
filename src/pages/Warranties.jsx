@@ -52,12 +52,13 @@ function DatosGarantia({ g, h, busca }) {
   );
 }
 
+// n: cuántos equipos se le han comprado; null si las garantías no cargaron
 function DatosProveedor({ p, h, busca, n }) {
   return (
     <>
       <div className="gar-linea"><span>{p.contactName ? <Marca texto={p.contactName} busca={busca} /> : "Sin contacto"}</span><span className="es-folio">{p.phone ? <Marca texto={p.phone} busca={busca} numero /> : "Sin teléfono"}</span></div>
       <div className="gar-linea">
-        {h.texto ? <Hallado h={h} busca={busca} /> : <span>{n ? plural(n, "equipo", "equipos") : "Sin equipos"}</span>}
+        {h.texto ? <Hallado h={h} busca={busca} /> : <span>{n === null ? "" : n ? plural(n, "equipo", "equipos") : "Sin equipos"}</span>}
         <span>{p.taxId ? `NIT ${p.taxId}` : "Sin NIT"}</span>
       </div>
     </>
@@ -182,7 +183,7 @@ export default function Warranties() {
   };
 
   const pedirBorrarProveedor = (p) => {
-    const n = equiposDe(p, garantias).length;
+    const n = garantias ? equiposDe(p, garantias).length : 0; // sin garantías a la vista decide el servidor
     setVentana(n ? { tipo: "conEquipos", p, texto: `${p.name} tiene ${plural(n, "equipo", "equipos")} en garantías.` } : { tipo: "borrarProveedor", p });
   };
   const eliminarProveedor = async () => {
@@ -214,10 +215,12 @@ export default function Warranties() {
   };
 
   const editarProveedor = (p, foco) => setVentana({ tipo: "proveedor", p, foco });
-  const fichaProveedor = (p) => <FichaProveedor key={p.id} p={p} garantias={garantias || []} busca={busca} aGarantia={verGarantia} onEditar={editarProveedor} onEliminar={pedirBorrarProveedor} />;
+  const reintentar = () => { setCargando(true); traer().then(recibir); };
+  const fichaProveedor = (p) => <FichaProveedor key={p.id} p={p} garantias={garantias} busca={busca} aGarantia={verGarantia} onEditar={editarProveedor} onEliminar={pedirBorrarProveedor} cargando={cargando} onReintentar={reintentar} />;
 
-  const error = errores.garantias || (enProveedores && errores.proveedores);
-  const primeraCarga = !error && (garantias === null || (enProveedores && proveedores === null));
+  // cada vista depende solo de lo suyo: si fallan las garantías, los proveedores se pueden consultar igual
+  const error = enProveedores ? errores.proveedores : errores.garantias;
+  const primeraCarga = !error && (enProveedores ? proveedores : garantias) === null;
   const vacio = !error && !primeraCarga && (enProveedores ? proveedores : garantias).length === 0;
   const que = enProveedores ? "proveedor" : "proyecto";
   const botonNuevo = (largo) => {
@@ -252,7 +255,7 @@ export default function Warranties() {
                 <Renglon key={x.id} id={x.id} titulo={enProveedores ? x.name : x.title} busca={busca} elegido={x === actual}
                   enlace={una ? { to: enProveedores ? { search: `?${new URLSearchParams(direccion({ ver: x.id }))}` } : `${RUTA}/${x.id}`, state: { interna: true, busqueda: `?${new URLSearchParams(direccion({}))}` } } : null}
                   onElegir={una ? () => cambiar({}) /* Atrás vuelve a esta misma lista */ : () => elegir(x.id)}>
-                  {enProveedores ? <DatosProveedor p={x} h={h} busca={busca} n={equiposDe(x, garantias).length} /> : <DatosGarantia g={x} h={h} busca={busca} />}
+                  {enProveedores ? <DatosProveedor p={x} h={h} busca={busca} n={garantias && equiposDe(x, garantias).length} /> : <DatosGarantia g={x} h={h} busca={busca} />}
                 </Renglon>
               ))}
             </ul>
@@ -272,9 +275,9 @@ export default function Warranties() {
   if (error) {
     contenido = (
       <section className="soli-aviso" role="alert">
-        <h2 className="tit">No se pudieron cargar {errores.garantias ? "las garantías" : "los proveedores"}</h2>
+        <h2 className="tit">No se pudieron cargar {enProveedores ? "los proveedores" : "las garantías"}</h2>
         <p>Revise su conexión. Todo sigue guardado.</p>
-        <button type="button" className="bot bot-azul" disabled={cargando} onClick={() => { setCargando(true); traer().then(recibir); }}>{cargando ? "Cargando..." : "Reintentar"}</button>
+        <button type="button" className="bot bot-azul" disabled={cargando} onClick={reintentar}>{cargando ? "Cargando..." : "Reintentar"}</button>
       </section>
     );
   } else if (vacio) {
@@ -336,7 +339,7 @@ export default function Warranties() {
           texto={`Se borra "${ventana.g.title}" con ${plural(ventana.g.items?.length || 0, "equipo registrado", "equipos registrados")}. No se puede deshacer.`} />
       )}
       {ventana?.tipo === "borrarProveedor" && (
-        <ConfirmarBorrado titulo={`¿Eliminar a ${ventana.p.name}?`} texto="No tiene equipos registrados. No se puede deshacer." onConfirmar={eliminarProveedor} onCerrar={() => setVentana(null)} />
+        <ConfirmarBorrado titulo={`¿Eliminar a ${ventana.p.name}?`} texto={garantias ? "No tiene equipos registrados. No se puede deshacer." : "Si tiene equipos en garantías, no se borrará. No se puede deshacer."} onConfirmar={eliminarProveedor} onCerrar={() => setVentana(null)} />
       )}
       {ventana?.tipo === "conEquipos" && (
         <Ventana titulo="Este proveedor no se puede eliminar" alerta onCerrar={() => setVentana(null)}>

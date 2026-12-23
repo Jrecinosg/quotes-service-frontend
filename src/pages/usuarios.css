@@ -47,6 +47,7 @@ select.usu-campo { appearance: none; padding-right: 40px; text-overflow: ellipsi
 .usu-elige svg { position: absolute; right: 14px; bottom: 15px; color: var(--info); pointer-events: none; }
 .usu-empresa { padding: 16px var(--p) 0; }
 .usu-falta { margin-top: 4px; font-size: 14.5px; font-weight: 700; line-height: 1.4; color: var(--warn); }
+.usu-falta .soli-enlace { min-height: 40px; }
 
 /* tipo de acceso: tres opciones con su círculo, en cualquier ancho */
 .usu-tipos { display: grid; grid-template-columns: 1.06fr 1.2fr .96fr; gap: 2px; min-height: 64px; background: var(--sup); }
