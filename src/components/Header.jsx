@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Search, Bell, ChevronDown, User, LogOut, FileText, Users, Loader2 } from "lucide-react";
+import { Search, Bell, User, LogOut } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { quotationService } from "../services/quotation.service";
 import { clientService } from "../services/client.service";
@@ -21,14 +21,14 @@ function useClickOutside(ref, onOutside) {
 }
 
 function formatNow(date) {
-    const day = date.toLocaleDateString("es-GT", { weekday: "long", day: "numeric", month: "long" });
+    const day = date.toLocaleDateString("es-GT", { weekday: "long", day: "numeric", month: "long" }).replace(",", "");
     const time = date.toLocaleTimeString("es-GT", { hour: "2-digit", minute: "2-digit" });
     return { day: day.charAt(0).toUpperCase() + day.slice(1), time };
 }
 
 // Buscador global: cotizaciones (correlativo, cliente, referencia) y clientes
-// (nombre, NIT, contacto). Solo para el equipo interno -una cuenta CLIENT no
-// tiene acceso a esas rutas en el servidor.
+// (nombre, NIT, contacto). Solo para el equipo interno: esta barra no existe
+// en el portal del cliente.
 function GlobalSearch() {
     const navigate = useNavigate();
     const [term, setTerm] = useState("");
@@ -103,79 +103,48 @@ function GlobalSearch() {
     const hasResults = results.quotations.length > 0 || results.clients.length > 0;
 
     return (
-        <div ref={containerRef} className="relative w-full max-w-md">
-            <Search size={18} className="absolute left-4 top-1/2 -translate-y-1/2 text-ink-muted pointer-events-none" />
+        <div ref={containerRef} className="plat-busca" onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }}>
+            <Search aria-hidden="true" />
             <input
                 type="search"
                 value={term}
                 onChange={(e) => setTerm(e.target.value)}
                 onFocus={() => term.trim().length >= MIN_CHARS && setOpen(true)}
                 onKeyDown={handleKeyDown}
-                placeholder="Buscar cotizaciones o clientes..."
+                placeholder="Buscar cotizaciones o clientes"
                 aria-label="Buscar cotizaciones o clientes"
-                className="field !rounded-full !pl-11 !pr-4 !py-2.5 !text-sm"
             />
 
             {open && (
-                <div className="card !bg-surface animate-pop-in origin-top absolute left-0 right-0 mt-2 z-40 !shadow-[var(--sh-pop)] overflow-hidden">
+                <div className="plat-lista">
                     {loading && !hasResults ? (
-                        <div className="flex items-center gap-2 px-4 py-4 text-sm text-ink-muted">
-                            <Loader2 size={16} className="animate-spin" /> Buscando...
-                        </div>
+                        <p role="status">Buscando...</p>
                     ) : error ? (
-                        <p className="px-4 py-4 text-sm text-bad">No se pudo completar la búsqueda. Intenta de nuevo.</p>
+                        <p role="alert" className="es-rojo">No se pudo completar la búsqueda. Intente de nuevo.</p>
                     ) : !hasResults ? (
-                        <p className="px-4 py-4 text-sm text-ink-muted">Sin resultados para "{term.trim()}".</p>
+                        <p role="status">Sin resultados para «{term.trim()}».</p>
                     ) : (
-                        <div className="max-h-[70vh] overflow-y-auto py-2">
-                            {results.quotations.length > 0 && (
-                                <div>
-                                    <p className="px-4 pt-2 pb-1 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-soft">Cotizaciones</p>
-                                    {results.quotations.map((q) => (
-                                        <button
-                                            key={`q-${q.id}`}
-                                            type="button"
-                                            onClick={() => goTo(`/app/quotations/${q.id}`)}
-                                            className="w-full flex items-center gap-3 px-4 py-2.5 text-left hover:bg-surface-hover transition-colors"
-                                        >
-                                            <div className="w-8 h-8 shrink-0 rounded-full bg-info/15 flex items-center justify-center">
-                                                <FileText size={15} className="text-info" />
-                                            </div>
-                                            <div className="min-w-0 flex-1">
-                                                <p className="font-mono text-[13px] font-semibold text-info">{formatQuotationId(q.correlativo)}</p>
-                                                <p className="text-xs text-ink-muted truncate">
-                                                    {q.client?.name || "Sin cliente"}{q.projectReference ? ` · ${q.projectReference}` : ""}
-                                                </p>
-                                            </div>
-                                            <span className="text-xs font-semibold text-ink-2 shrink-0">{formatCurrency(q.total)}</span>
-                                        </button>
-                                    ))}
-                                </div>
-                            )}
-                            {results.clients.length > 0 && (
-                                <div className={results.quotations.length > 0 ? "mt-1 pt-1 border-t border-surface-border" : ""}>
-                                    <p className="px-4 pt-2 pb-1 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-soft">Clientes</p>
-                                    {results.clients.map((c) => (
-                                        <button
-                                            key={`c-${c.id}`}
-                                            type="button"
-                                            onClick={() => goTo(`/app/clients?highlight=${c.id}`)}
-                                            className="w-full flex items-center gap-3 px-4 py-2.5 text-left hover:bg-surface-hover transition-colors"
-                                        >
-                                            <div className="w-8 h-8 shrink-0 rounded-full bg-violet/15 flex items-center justify-center">
-                                                <Users size={15} className="text-violet" />
-                                            </div>
-                                            <div className="min-w-0 flex-1">
-                                                <p className="text-sm font-semibold text-ink truncate">{c.name}</p>
-                                                <p className="text-xs text-ink-muted truncate">
-                                                    {c.taxId ? `NIT ${c.taxId}` : "Sin NIT"}{c.contactName ? ` · ${c.contactName}` : ""}
-                                                </p>
-                                            </div>
-                                        </button>
-                                    ))}
-                                </div>
-                            )}
-                        </div>
+                        <>
+                            {results.quotations.length > 0 && <h3>Cotizaciones</h3>}
+                            {results.quotations.map((q) => (
+                                <button key={`q-${q.id}`} type="button" onClick={() => goTo(`/app/quotations/${q.id}`)}>
+                                    <span>
+                                        {formatQuotationId(q.correlativo)}
+                                        <small>{q.client?.name || "Sin cliente"}{q.projectReference ? `, ${q.projectReference}` : ""}</small>
+                                    </span>
+                                    <b>{formatCurrency(q.total)}</b>
+                                </button>
+                            ))}
+                            {results.clients.length > 0 && <h3>Clientes</h3>}
+                            {results.clients.map((c) => (
+                                <button key={`c-${c.id}`} type="button" onClick={() => goTo(`/app/clients?highlight=${c.id}`)}>
+                                    <span>
+                                        {c.name}
+                                        <small>{c.taxId ? `NIT ${c.taxId}` : "Sin NIT"}{c.contactName ? `, ${c.contactName}` : ""}</small>
+                                    </span>
+                                </button>
+                            ))}
+                        </>
                     )}
                 </div>
             )}
@@ -189,56 +158,24 @@ function ProfileMenu() {
     const ref = useRef(null);
     useClickOutside(ref, () => setOpen(false));
 
-    const initial = user?.name ? user.name.charAt(0).toUpperCase() : "?";
-
     return (
-        <div ref={ref} className="relative">
-            <button
-                type="button"
-                onClick={() => setOpen((v) => !v)}
-                aria-haspopup="menu"
-                aria-expanded={open}
-                className="btn btn-secondary !rounded-full !pl-1.5 !pr-3 !py-1.5 gap-3"
-            >
-                <div className="w-8 h-8 rounded-full bg-brand-soft flex items-center justify-center text-white text-sm font-bold shrink-0">
-                    {initial}
-                </div>
-                <div className="flex flex-col items-start leading-tight max-w-[160px]">
-                    <span className="text-sm font-semibold text-ink truncate max-w-full">{user?.name || "Mi cuenta"}</span>
-                    <span className="font-mono text-[10px] font-semibold text-info uppercase tracking-[0.12em]">{user?.role}</span>
-                </div>
-                <ChevronDown size={16} className={`text-ink-muted transition-transform ${open ? "rotate-180" : ""}`} />
+        <div ref={ref} className="plat-cuenta" onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }}>
+            <button type="button" className="plat-usuario" onClick={() => setOpen((v) => !v)} aria-haspopup="menu" aria-expanded={open}>
+                <i aria-hidden="true">{user?.name ? user.name.charAt(0).toUpperCase() : "?"}</i>
+                <span>{user?.name || "Mi cuenta"}</span>
             </button>
-
             {open && (
-                <div role="menu" className="animate-pop-in origin-top-right absolute right-0 mt-2 w-52 z-40 bg-surface border border-line rounded-2xl shadow-[var(--sh-pop)] py-2">
-                    <Link
-                        to="/app/profile"
-                        role="menuitem"
-                        onClick={() => setOpen(false)}
-                        className="flex items-center gap-3 px-4 py-2.5 text-sm text-ink-2 hover:bg-surface-hover hover:text-ink transition-colors"
-                    >
-                        <User size={16} /> Mi Perfil
-                    </Link>
-                    <button
-                        type="button"
-                        role="menuitem"
-                        onClick={() => { setOpen(false); logout(); }}
-                        className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-bad hover:bg-bad/10 transition-colors"
-                    >
-                        <LogOut size={16} /> Cerrar Sesión
-                    </button>
+                <div role="menu" className="plat-lista">
+                    <Link to="/app/profile" role="menuitem" onClick={() => setOpen(false)}><User aria-hidden="true" /> Mi perfil</Link>
+                    <button type="button" role="menuitem" className="es-rojo" onClick={() => { setOpen(false); logout(); }}><LogOut aria-hidden="true" /> Cerrar sesión</button>
                 </div>
             )}
         </div>
     );
 }
 
-// Encabezado superior -solo escritorio. En celular manda la barra de
-// Sidebar.jsx (logo + menú), no se duplica aquí.
+// Barra superior, solo desde tableta. En celular manda la barra de Sidebar.jsx (logo + menú).
 export default function Header() {
-    const { user } = useAuth();
-    const isClientAccount = user?.role === "CLIENT";
     const [now, setNow] = useState(() => new Date());
 
     useEffect(() => {
@@ -249,27 +186,14 @@ export default function Header() {
     const { day, time } = formatNow(now);
 
     return (
-        <header style={{ viewTransitionName: "header" }} className="hidden md:flex items-center gap-4 h-[72px] px-8 lg:px-10 border-b glass shrink-0 relative z-30">
-            <div className="flex-1 min-w-0">
-                {!isClientAccount && <GlobalSearch />}
-            </div>
-
-            <div className="hidden lg:flex flex-col items-end leading-tight">
-                <span className="text-sm font-extrabold text-ink tabular">{time}</span>
-                <span className="text-xs text-ink-muted">{day}</span>
-            </div>
-
+        <header className="plat-top" style={{ viewTransitionName: "header" }}>
+            <GlobalSearch />
+            <p className="plat-fecha"><b>{time}</b>{day}</p>
             {/* Decorativo por ahora: no hay sistema de notificaciones todavía,
                 por eso va sin punto/contador -no debe insinuar algo pendiente. */}
-            <button
-                type="button"
-                title="Notificaciones (próximamente)"
-                aria-label="Notificaciones (próximamente)"
-                className="btn btn-secondary btn-icon !w-10 !h-10 !rounded-full"
-            >
-                <Bell size={18} />
+            <button type="button" className="plat-redondo" title="Notificaciones (próximamente)" aria-label="Notificaciones (próximamente)">
+                <Bell aria-hidden="true" />
             </button>
-
             <ProfileMenu />
         </header>
     );

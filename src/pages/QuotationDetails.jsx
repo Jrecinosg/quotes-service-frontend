@@ -1,376 +1,229 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
-import { ArrowLeft, Pencil, FileText, Wallet, Plus, Trash2 } from "lucide-react";
+import { ChevronLeft, Pencil, Download, Plus, Trash2 } from "lucide-react";
 import { quotationService } from "../services/quotation.service";
 import { pdf } from '@react-pdf/renderer';
 import { QuotationDocument } from "../components/QuotationPDF";
 import PaymentModal from "../components/PaymentModal";
-import Swal from "sweetalert2";
-// Importamos los formatters
-import { formatQuotationId, formatCurrency, formatDate } from "../utils/formatters";
+import ConfirmarBorrado from "../components/plataforma/ConfirmarBorrado";
+import { useAvisos } from "../components/plataforma/avisos";
+import { formatQuotationId, formatCurrency, roundCurrency } from "../utils/formatters";
+import { claseMonto, precioOferta } from "../utils/cotizacion";
+import { fechaCorta, vigenciaDe } from "../utils/vigencia";
+import "./cotizacion.css";
 
 const PAYMENT_TYPE_LABEL = { ANTICIPO: "Anticipo", FINAL: "Pago final" };
-const PAYMENT_TYPE_STYLE = { ANTICIPO: "bg-info/15 text-info", FINAL: "bg-ok/15 text-ok" };
+const Pliegue = () => <><i className="carpeta-n" /><i className="carpeta-a" /><i className="carpeta-fondo" /></>;
+const Volver = () => <Link to="/app/quotations" className="volver"><ChevronLeft aria-hidden="true" />Volver al listado</Link>;
+
+function Cargando() {
+    const hueso = (ancho, alto) => <i key={ancho} className="hueso" style={{ width: ancho, height: alto }} />;
+    return (
+        <div className="pantalla uc" role="status" aria-label="Cargando la cotización">
+            <div className="uc-acciones"><Volver /></div>
+            <header className="carpeta uc-lomo sobre-marino"><Pliegue /><div className="uc-titulo">{hueso("180px", 14)}{hueso("min(320px, 80%)", 30)}{hueso("220px", 14)}</div><div className="carpeta-total" /></header>
+            <div className="uc-hojas">
+                <div className="papel"><div className="papel-hoja" style={{ padding: "48px 28px 30px", display: "grid", gap: 26 }}>{[70, 92, 58, 80, 66, 88].map((w) => hueso(`${w}%`, 18))}</div></div>
+                <div className="uc-lado"><div className="papel"><div className="papel-hoja uc-pagos" style={{ display: "grid", gap: 20 }}>{[40, 85, 100, 70].map((w) => hueso(`${w}%`, 18))}</div></div></div>
+            </div>
+        </div>
+    );
+}
+
+function Renglon({ item }) {
+    const discount = Number(item.discountPercent) || 0;
+    return (
+        <li>
+            <b className="tit uc-cuantos">{item.quantity}</b>
+            <div>
+                <p>{item.description}</p>
+                <small>
+                    <span className="junto">{formatCurrency(precioOferta({ listPrice: item.listPrice, discount }))} c/u</span>
+                    {discount > 0 && <span className="junto"><s>{formatCurrency(item.listPrice)}</s> <em>-{discount}%</em></span>}
+                </small>
+            </div>
+            <b className="tit junto uc-suma">{formatCurrency(item.subtotalItem)}</b>
+        </li>
+    );
+}
+
+function Pago({ p, onEliminar }) {
+    const withheld = Number(p.taxWithholdingAmount || 0);
+    const tipo = PAYMENT_TYPE_LABEL[p.type] || p.type;
+    return (
+        <li>
+            <div><b>{tipo}</b><b className="tit junto">{formatCurrency(p.amount)}</b></div>
+            <p>{fechaCorta(p.receivedDate)}</p>
+            {withheld > 0 && (
+                <>
+                    <p>Retención {formatCurrency(withheld)}{p.taxWithholdingPercent ? ` (${Number(p.taxWithholdingPercent)}%)` : ""}</p>
+                    <p>Neto {formatCurrency(Number(p.amount) - withheld)}</p>
+                </>
+            )}
+            {p.notes && <p>{p.notes}</p>}
+            <p className="uc-registro">
+                <span>Registró {p.createdBy?.name || p.createdBy?.email || "—"}</span>
+                <button type="button" className="bot-ic es-rojo" aria-label={`Eliminar ${tipo.toLowerCase()} de ${formatCurrency(p.amount)}`} title="Eliminar pago" onClick={() => onEliminar(p)}><Trash2 aria-hidden="true" /></button>
+            </p>
+        </li>
+    );
+}
+
+const Condicion = ({ titulo, texto, todo }) => (texto ? <div className={todo ? "es-todo" : ""}><dt>{titulo}</dt><dd>{texto}</dd></div> : null);
 
 export default function QuotationDetails() {
     const { id } = useParams();
     const navigate = useNavigate();
+    const { avisar, fallo } = useAvisos();
     const [quotation, setQuotation] = useState(null);
-    const [loading, setLoading] = useState(true);
     const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
+    const [porEliminar, setPorEliminar] = useState(null);
+    const [descargando, setDescargando] = useState(false);
 
-    const fetchQuotation = () => {
-        return quotationService.getById(id)
-            .then(setQuotation)
-            .catch(() => navigate("/app/quotations"))
-            .finally(() => setLoading(false));
-    };
+    const fetchQuotation = useCallback(() => quotationService.getById(id).then(setQuotation), [id]);
 
     useEffect(() => {
-        fetchQuotation();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [id, navigate]);
+        fetchQuotation().catch((e) => {
+            console.error(e);
+            fallo("No se pudo abrir la cotización", "Puede que ya no exista o que se haya cortado la conexión.");
+            navigate("/app/quotations");
+        });
+    }, [fetchQuotation, navigate, fallo]);
 
-    const payments = quotation?.payments || [];
+    // Después de guardar o borrar un pago: si falla la recarga, el cambio sí quedó hecho y hay que decirlo.
+    const recargar = () => fetchQuotation().catch((e) => {
+        console.error(e);
+        fallo("El cambio se guardó, pero no se pudo actualizar la pantalla", "Recargue la página para ver los pagos al día.");
+    });
+
     // Se cuadra con montos brutos (lo pactado) y netos (lo que de verdad
     // entró al banco despues de la retencion) por separado -para eso es
     // justo este resumen.
-    const paymentTotals = useMemo(() => {
-        const gross = payments.reduce((acc, p) => acc + Number(p.amount), 0);
-        const withheld = payments.reduce((acc, p) => acc + Number(p.taxWithholdingAmount || 0), 0);
-        return {
-            gross,
-            withheld,
-            net: gross - withheld,
-            pending: quotation ? Number(quotation.total) - gross : 0
-        };
-    }, [payments, quotation]);
+    const cuadre = useMemo(() => {
+        const payments = quotation?.payments || [];
+        const gross = roundCurrency(payments.reduce((acc, p) => acc + Number(p.amount), 0));
+        const withheld = roundCurrency(payments.reduce((acc, p) => acc + Number(p.taxWithholdingAmount || 0), 0));
+        const total = Number(quotation?.total || 0);
+        return { payments, gross, withheld, net: roundCurrency(gross - withheld), pending: roundCurrency(total - gross), avance: total > 0 ? Math.min(100, (gross / total) * 100) : 0 };
+    }, [quotation]);
 
-    const handleDeletePayment = async (payment) => {
-        const result = await Swal.fire({
-            title: '¿Eliminar este pago?',
-            text: `Se borrará el registro de ${formatCurrency(payment.amount)} del ${formatDate(payment.receivedDate)}.`,
-            icon: 'warning',
-            showCancelButton: true,
-            confirmButtonColor: '#ef4444',
-            cancelButtonColor: '#6b7280',
-            confirmButtonText: 'Sí, eliminar',
-            cancelButtonText: 'Cancelar'
-        });
-        if (!result.isConfirmed) return;
-
+    const handleDeletePayment = async () => {
         try {
-            await quotationService.deletePayment(id, payment.id);
-            fetchQuotation();
+            await quotationService.deletePayment(id, porEliminar.id);
+            setPorEliminar(null);
+            avisar("Pago eliminado");
+            recargar();
         } catch (error) {
-            Swal.fire('Error', error.response?.data?.error || 'No se pudo eliminar el pago.', 'error');
+            setPorEliminar(null);
+            fallo("No se pudo eliminar el pago", error.response?.data?.error || "El pago sigue registrado. Intente de nuevo.");
         }
     };
 
     const handleOpenPdf = async () => {
-        const blob = await pdf(<QuotationDocument quotation={quotation} />).toBlob();
-        const url = URL.createObjectURL(blob);
-        // Se fuerza la descarga (no solo abrir en pestaña) para que el archivo
-        // quede guardado con el número real de la cotización, no un nombre
-        // genérico tipo "blob".
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = `${formatQuotationId(quotation.correlativo)}.pdf`;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        URL.revokeObjectURL(url);
+        setDescargando(true);
+        try {
+            const blob = await pdf(<QuotationDocument quotation={quotation} />).toBlob();
+            const url = URL.createObjectURL(blob);
+            // Se fuerza la descarga (no solo abrir en pestaña) para que el archivo
+            // quede guardado con el número real de la cotización, no un nombre
+            // genérico tipo "blob".
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `${formatQuotationId(quotation.correlativo)}.pdf`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+        } catch (error) {
+            console.error(error);
+            fallo("No se pudo generar el PDF", "Intente de nuevo. Si continúa, avise al administrador.");
+        } finally {
+            setDescargando(false);
+        }
     };
 
-    if (loading) return <div className="p-8 text-center text-ink-muted">Cargando detalles de la cotización...</div>;
-    if (!quotation) return null;
+    if (!quotation) return <Cargando />;
+
+    const { client } = quotation;
+    const folio = formatQuotationId(quotation.correlativo);
+    const { payments, gross, withheld, net, pending, avance } = cuadre;
 
     return (
-        <div className="max-w-4xl mx-auto pb-10">
-
-            {/* Cabecera de Navegación */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
-                <button onClick={() => navigate("/app/quotations")} className="flex items-center gap-2 text-ink-muted hover:text-info transition-colors">
-                    <ArrowLeft size={20} /> Volver al listado
-                </button>
-
-                <div className="flex gap-3">
-                    <Link
-                        to={`/app/quotations/edit/${id}`}
-                        className="flex items-center gap-2 px-4 py-2 border border-surface-border rounded-lg text-ink hover:bg-surface-hover transition-all shadow-sm"
-                    >
-                        <Pencil size={18} /> Editar
-                    </Link>
-
-                    <button
-                        onClick={handleOpenPdf}
-                        className="flex items-center gap-2 px-4 py-2 bg-orange-700 text-white rounded-xl hover:brightness-110 hover:-translate-y-px active:scale-[0.98] shadow-md transition-all duration-small ease-enter font-semibold"
-                    >
-                        <FileText size={18} /> Ver PDF
-                    </button>
-                </div>
+        <div className="pantalla uc">
+            <div className="uc-acciones entra">
+                <Volver />
+                <Link to={`/app/quotations/edit/${id}`} className="bot bot-linea"><Pencil aria-hidden="true" />Editar</Link>
+                <button type="button" className="bot bot-naranja" onClick={handleOpenPdf} disabled={descargando}><Download aria-hidden="true" />{descargando ? "Preparando..." : "Descargar PDF"}</button>
             </div>
 
-            {/* --- VISTA DE SOLO LECTURA --- */}
-            <div className="card overflow-hidden">
-                
-                {/* Encabezado Documento */}
-                <div className="bg-surface-base px-4 md:px-8 py-6 border-b border-surface-border">
-                    <div className="flex justify-between items-center">
-                        <div>
-                            <h1 className="title-xl font-mono !font-semibold !tracking-tight">
-                                {formatQuotationId(quotation.correlativo)}
-                            </h1>
-                            <p className="text-ink-muted mt-1 font-medium">
-                                Emitida el {formatDate(quotation.createdAt)}
-                            </p>
-                            {quotation.projectReference && (
-                                <p className="text-sm text-accent font-semibold mt-1">
-                                    {quotation.projectReference}
+            <article>
+                <header className="carpeta uc-lomo sobre-marino entra" style={{ "--i": 1 }}>
+                    <Pliegue />
+                    <div className="uc-titulo">
+                        <p>{client.name}</p>
+                        <h1 className="tit">{quotation.projectReference || folio}</h1>
+                        <p><b>{folio}</b> registrada el {fechaCorta(quotation.createdAt)}</p>
+                    </div>
+                    <div className="carpeta-total"><b className={`tit junto${claseMonto(quotation.total)}`}>{formatCurrency(quotation.total)}</b><span>{vigenciaDe(quotation).texto}</span></div>
+                </header>
+
+                <div className="uc-hojas">
+                    <div className="papel entra" style={{ "--i": 2 }}>
+                        <div className="papel-hoja">
+                            <section className="uc-datos uc-quien" aria-label="Cliente y vendedor">
+                                <p>{client.address && <>{client.address}<br /></>}NIT {client.taxId || "C/F"}</p>
+                                <p>Elaborado por <br /><b>{quotation.elaboratedBy || "No especificado"}</b></p>
+                            </section>
+                            {quotation.projectDescription && <p className="uc-proyecto">{quotation.projectDescription}</p>}
+                            <ol className="uc-equipos" aria-label="Equipos y trabajos">{quotation.items.map((item, i) => <Renglon key={item.id ?? i} item={item} />)}</ol>
+                            <dl className="uc-totales">
+                                <div><dt>Subtotal</dt><dd>{formatCurrency(quotation.subtotal)}</dd></div>
+                                <div><dt>IVA (12%)</dt><dd>{formatCurrency(quotation.tax)}</dd></div>
+                                <div className="es-gran tit"><dt>Total</dt><dd>{formatCurrency(quotation.total)}</dd></div>
+                            </dl>
+                            <section className="uc-cond2" aria-labelledby="uc-cond">
+                                <h2 className="tit" id="uc-cond">Condiciones</h2>
+                                <dl>
+                                    <Condicion titulo="Entrega" texto={quotation.deliveryTime} />
+                                    <Condicion titulo="Forma de pago" texto={quotation.paymentMethod} />
+                                    <Condicion titulo="Validez" texto={quotation.validity || "No especificada"} />
+                                    <Condicion titulo="Garantía" texto={quotation.warranty} />
+                                    <Condicion titulo="Observaciones" texto={quotation.observations} todo />
+                                </dl>
+                            </section>
+                        </div>
+                    </div>
+
+                    {/* Pagos: solo dentro del sistema, no salen en el PDF */}
+                    <div className="uc-lado">
+                        <section className="papel entra" style={{ "--i": 3 }} aria-labelledby="uc-pagos">
+                            <div className="papel-hoja uc-pagos">
+                                <h2 className="tit" id="uc-pagos">Pagos</h2>
+                                <p className="uc-nota">Solo se ve aquí, no sale en el PDF.</p>
+                                <p className={`uc-saldo ${pending > 0 ? "" : "es-pagada"}`}>
+                                    <span>{pending > 0 ? "Saldo pendiente" : pending < 0 ? "Pagada, con saldo a favor" : "Pagada completa"}</span>
+                                    <b className={`tit junto${claseMonto(pending)}`}>{formatCurrency(Math.abs(pending))}</b>
                                 </p>
-                            )}
-                        </div>
-                        <div className="text-right">
-                            <span className="bg-ok/15 text-ok px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider">
-                                Registrada
-                            </span>
-                        </div>
+                                <div className="uc-avance" role="img" aria-label={`Recibido ${formatCurrency(gross)} de ${formatCurrency(quotation.total)}`}><i style={{ width: `${avance}%` }} /></div>
+                                <dl className="uc-resumen">
+                                    <div><dt>Recibido</dt><dd>{formatCurrency(gross)}</dd></div>
+                                    {withheld > 0 && <><div><dt>Retenido</dt><dd>{formatCurrency(withheld)}</dd></div><div><dt>Neto recibido</dt><dd>{formatCurrency(net)}</dd></div></>}
+                                </dl>
+                                {payments.length
+                                    ? <ul className="uc-lista">{payments.map((p) => <Pago key={p.id} p={p} onEliminar={setPorEliminar} />)}</ul>
+                                    : <p className="uc-sinpagos">Todavía no hay pagos de esta cotización.</p>}
+                                <button type="button" className="bot bot-suave" onClick={() => setIsPaymentModalOpen(true)}><Plus aria-hidden="true" />Registrar pago</button>
+                            </div>
+                        </section>
                     </div>
                 </div>
+            </article>
 
-                <div className="p-4 md:p-8">
-                    {/* Datos Cliente y Vendedor */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-12 mb-10">
-                        <div>
-                            <h3 className="text-xs font-bold text-ink-muted uppercase tracking-widest mb-3">Información del Cliente</h3>
-                            <p className="font-bold text-xl text-ink mb-1">{quotation.client.name}</p>
-                            <p className="text-ink-2 leading-relaxed">{quotation.client.address}</p>
-                            <p className="text-ink-muted mt-2 font-medium">NIT: {quotation.client.taxId || 'C/F'}</p>
-                        </div>
-                        <div className="md:text-right">
-                            <h3 className="text-xs font-bold text-ink-muted uppercase tracking-widest mb-3">Elaborado por</h3>
-                            <p className="text-lg font-semibold text-ink">{quotation.elaboratedBy || "No especificado"}</p>
-                            <p className="text-sm text-ink-muted italic mt-1">Representante de Ventas</p>
-                        </div>
-                    </div>
-
-                    {/* --- TABLA DE ÍTEMS ACTUALIZADA --- */}
-                    <div className="overflow-x-auto mb-8">
-                        <table className="w-full text-left min-w-[700px]">
-                            <thead className="border-b-2 border-surface-border text-ink-muted text-xs uppercase font-bold">
-                                <tr>
-                                    <th className="px-4 py-3 text-center w-16">Cant.</th>
-                                    <th className="px-4 py-3">Descripción</th>
-                                    <th className="px-4 py-3 text-right">P. Lista</th>
-                                    <th className="px-4 py-3 text-center">% Desc.</th>
-                                    <th className="px-4 py-3 text-right">P. Oferta</th>
-                                    <th className="px-4 py-3 text-right">Total</th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-surface-border">
-                                {quotation.items.map((item, i) => {
-                                    // Extraemos y calculamos los valores
-                                    const listPrice = Number(item.listPrice) || 0;
-                                    const discount = Number(item.discountPercent) || 0;
-                                    const discountedUnitPrice = listPrice * (1 - discount / 100);
-
-                                    return (
-                                        <tr key={i} className="hover:bg-surface-hover transition-colors">
-                                            <td className="px-4 py-4 text-center font-medium text-ink-2">
-                                                {item.quantity}
-                                            </td>
-                                            <td className="px-4 py-4 text-ink">
-                                                {item.description}
-                                            </td>
-                                            
-                                            {/* P. Lista (Tachado si hay descuento) */}
-                                            <td className={`px-4 py-4 text-right ${discount > 0 ? 'text-ink-muted line-through' : 'text-ink-2'}`}>
-                                                {discount > 0 ? formatCurrency(listPrice) : '-'}
-                                            </td>
-                                            
-                                            {/* % Descuento (Con un badge resaltado) */}
-                                            <td className="px-4 py-4 text-center text-ink-muted">
-                                                {discount > 0 ? (
-                                                    <span className="bg-accent/15 text-accent px-2 py-1 rounded-md text-xs font-bold">
-                                                        -{discount}%
-                                                    </span>
-                                                ) : '-'}
-                                            </td>
-                                            
-                                            {/* P. Oferta (Azul para resaltar) */}
-                                            <td className="px-4 py-4 text-right font-medium text-info">
-                                                {formatCurrency(discountedUnitPrice)}
-                                            </td>
-                                            
-                                            {/* Total de línea (subtotalItem) */}
-                                            <td className="px-4 py-4 text-right font-bold text-ink">
-                                                {formatCurrency(item.subtotalItem)}
-                                            </td>
-                                        </tr>
-                                    );
-                                })}
-                            </tbody>
-                        </table>
-                    </div>
-
-                    {/* Sección de Totales */}
-                    <div className="flex justify-end border-t border-surface-border pt-6">
-                        <div className="w-72 space-y-3">
-                            <div className="flex justify-between text-ink-muted font-medium">
-                                <span>Subtotal:</span>
-                                <span>{formatCurrency(quotation.subtotal)}</span>
-                            </div>
-                            <div className="flex justify-between text-ink-muted font-medium">
-                                <span>IVA (12%):</span>
-                                <span>{formatCurrency(quotation.tax)}</span>
-                            </div>
-                            <div className="flex justify-between text-2xl font-black text-accent border-t-2 border-accent/30 pt-3 mt-3">
-                                <span>TOTAL:</span>
-                                <span>{formatCurrency(quotation.total)}</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Condiciones Comerciales */}
-                    <div className="mt-12 bg-surface-base rounded-xl p-6 border border-surface-border">
-                        <h3 className="text-xs font-bold text-ink-muted uppercase tracking-widest mb-4">Condiciones y Observaciones</h3>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-sm">
-                            <div className="space-y-2">
-                                <p><span className="font-bold text-ink">Garantía:</span> <span className="text-ink-2">{quotation.warranty}</span></p>
-                                <p><span className="font-bold text-ink">Tiempo de Entrega:</span> <span className="text-ink-2">{quotation.deliveryTime}</span></p>
-                            </div>
-                            <div className="space-y-2 md:text-right">
-                                <p><span className="font-bold text-ink">Forma de Pago:</span> <span className="text-ink-2">{quotation.paymentMethod}</span></p>
-                                <p><span className="font-bold text-ink">Validez:</span> <span className="text-ink-2">{quotation.validity || 'No especificada'}</span></p>
-                            </div>
-                        </div>
-                        {quotation.projectDescription && (
-                            <div className="mt-4 pt-4 border-t border-surface-border">
-                                <p className="text-ink-2 text-sm whitespace-pre-line">
-                                    <span className="font-bold text-ink">Descripción del proyecto:</span> {quotation.projectDescription}
-                                </p>
-                            </div>
-                        )}
-                        {quotation.observations && (
-                            <div className="mt-4 pt-4 border-t border-surface-border">
-                                <p className="text-ink-2 text-sm italic">
-                                    <span className="font-bold not-italic text-ink">Notas:</span> {quotation.observations}
-                                </p>
-                            </div>
-                        )}
-                    </div>
-                </div>
-            </div>
-
-            {/* --- PAGOS RECIBIDOS (solo dentro del sistema, no sale en el PDF) --- */}
-            <div className="card overflow-hidden mt-6">
-                <div className="px-4 md:px-8 py-5 border-b border-surface-border flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="flex items-center gap-2">
-                        <div className="w-9 h-9 rounded-full bg-info/10 text-info flex items-center justify-center">
-                            <Wallet size={18} />
-                        </div>
-                        <div>
-                            <h2 className="font-semibold text-ink">Pagos recibidos</h2>
-                            <p className="text-xs text-ink-muted">Anticipos y pagos finales, para cuadrar contra el total cotizado</p>
-                        </div>
-                    </div>
-                    <button
-                        onClick={() => setIsPaymentModalOpen(true)}
-                        className="btn btn-primary inline-flex items-center justify-center gap-2 px-4 py-2 text-sm"
-                    >
-                        <Plus size={16} /> Registrar pago
-                    </button>
-                </div>
-
-                {/* Resumen de cuadre */}
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 px-4 md:px-8 py-5 bg-surface-base border-b border-surface-border text-sm">
-                    <div>
-                        <p className="text-xs text-ink-muted uppercase tracking-wide">Recibido (bruto)</p>
-                        <p className="font-bold text-ink">{formatCurrency(paymentTotals.gross)}</p>
-                    </div>
-                    <div>
-                        <p className="text-xs text-ink-muted uppercase tracking-wide">Retenido</p>
-                        <p className="font-bold text-ink">{formatCurrency(paymentTotals.withheld)}</p>
-                    </div>
-                    <div>
-                        <p className="text-xs text-ink-muted uppercase tracking-wide">Neto recibido</p>
-                        <p className="font-bold text-ink">{formatCurrency(paymentTotals.net)}</p>
-                    </div>
-                    <div>
-                        <p className="text-xs text-ink-muted uppercase tracking-wide">Saldo pendiente</p>
-                        <p className={`font-bold ${paymentTotals.pending > 0 ? 'text-accent' : 'text-ok'}`}>
-                            {formatCurrency(paymentTotals.pending)}
-                        </p>
-                    </div>
-                </div>
-
-                {payments.length === 0 ? (
-                    <div className="text-center py-10 text-ink-muted text-sm">
-                        Todavía no se ha registrado ningún pago para esta cotización.
-                    </div>
-                ) : (
-                    <div className="overflow-x-auto">
-                        <table className="w-full text-left min-w-[700px]">
-                            <thead className="bg-surface-base text-ink-muted text-xs uppercase font-semibold">
-                                <tr>
-                                    <th className="px-4 md:px-8 py-3">Tipo</th>
-                                    <th className="px-4 py-3">Fecha</th>
-                                    <th className="px-4 py-3 text-right">Monto</th>
-                                    <th className="px-4 py-3 text-right">Retención</th>
-                                    <th className="px-4 py-3 text-right">Neto</th>
-                                    <th className="px-4 py-3">Registrado por</th>
-                                    <th className="px-4 py-3 text-right">Acciones</th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-surface-border">
-                                {payments.map((p) => {
-                                    const withheld = Number(p.taxWithholdingAmount || 0);
-                                    const net = Number(p.amount) - withheld;
-                                    return (
-                                        <tr key={p.id} className="hover:bg-surface-hover transition-colors group">
-                                            <td className="px-4 md:px-8 py-4">
-                                                <span className={`px-2 py-1 rounded-full text-xs font-bold ${PAYMENT_TYPE_STYLE[p.type]}`}>
-                                                    {PAYMENT_TYPE_LABEL[p.type]}
-                                                </span>
-                                            </td>
-                                            <td className="px-4 py-4 text-ink-2">{formatDate(p.receivedDate)}</td>
-                                            <td className="px-4 py-4 text-right font-medium text-ink">{formatCurrency(p.amount)}</td>
-                                            <td className="px-4 py-4 text-right text-ink-muted">
-                                                {withheld > 0 ? (
-                                                    <>
-                                                        {formatCurrency(withheld)}
-                                                        {p.taxWithholdingPercent && (
-                                                            <span className="text-xs text-ink-muted"> ({Number(p.taxWithholdingPercent)}%)</span>
-                                                        )}
-                                                    </>
-                                                ) : "—"}
-                                            </td>
-                                            <td className="px-4 py-4 text-right font-bold text-ok">{formatCurrency(net)}</td>
-                                            <td className="px-4 py-4 text-ink-muted text-sm">{p.createdBy?.name || p.createdBy?.email || "—"}</td>
-                                            <td className="px-4 py-4 text-right">
-                                                <button
-                                                    onClick={() => handleDeletePayment(p)}
-                                                    className="p-2 text-ink-muted hover:bg-bad/10 hover:text-bad rounded-lg opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-all"
-                                                    title="Eliminar pago"
-                                                >
-                                                    <Trash2 size={16} />
-                                                </button>
-                                            </td>
-                                        </tr>
-                                    );
-                                })}
-                            </tbody>
-                        </table>
-                    </div>
-                )}
-            </div>
-
-            <PaymentModal
-                isOpen={isPaymentModalOpen}
-                onClose={() => setIsPaymentModalOpen(false)}
-                quotationId={id}
-                onSuccess={fetchQuotation}
-            />
+            {isPaymentModalOpen && <PaymentModal quotationId={id} pendiente={pending} onClose={() => setIsPaymentModalOpen(false)} onSuccess={recargar} />}
+            {porEliminar && (
+                <ConfirmarBorrado titulo="¿Eliminar este pago?" texto={`Se borra el registro de ${formatCurrency(porEliminar.amount)} del ${fechaCorta(porEliminar.receivedDate)}.`}
+                    onConfirmar={handleDeletePayment} onCerrar={() => setPorEliminar(null)} />
+            )}
         </div>
     );
 }

@@ -1,259 +1,252 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Plus, Pencil, Trash2, Eye, Search, ChevronDown, Building2, CalendarClock } from "lucide-react";
+import { Plus, Pencil, Trash2, Eye, Search, ChevronDown, CalendarClock, Clock } from "lucide-react";
 import { quotationService } from "../services/quotation.service";
-import { formatQuotationId, formatCurrency, formatDate } from "../utils/formatters";
-import ValidityPill from "../components/ValidityPill";
+import { formatQuotationId, formatCurrency } from "../utils/formatters";
+import { claseMonto } from "../utils/cotizacion";
+import { fechaCorta, plural, vigenciaDe } from "../utils/vigencia";
 import { useAuth } from "../context/AuthContext";
-import Swal from "sweetalert2";
+import { useAvisos } from "../components/plataforma/avisos";
+import ConfirmarBorrado from "../components/plataforma/ConfirmarBorrado";
+import "./cotizaciones.css";
+
+const POR_EMPRESA = 8;      // hojas a la vista al abrir una empresa; el resto con "Ver las demás"
+const POR_PETICION = 500;   // el servidor recorta cada página a su propio tope (hoy 300)
+const MAX_PAGINAS = 40;
+const ESPERA_MS = 400;
+
+const cuantas = (n) => plural(n, "cotización", "cotizaciones");
+const sumar = (lista) => lista.reduce((acc, q) => acc + (Number(q.total) || 0), 0);
+
+// Agrupar por empresa y sumar lo vigente solo tiene sentido con el conjunto completo: se piden todas las páginas que haya.
+const traerTodas = async (busqueda) => {
+    const todas = [];
+    for (let pagina = 1; pagina <= MAX_PAGINAS; pagina += 1) {
+        const r = await quotationService.getAll(pagina, POR_PETICION, busqueda);
+        todas.push(...(r.data || []));
+        if (pagina >= (r.totalPages || 1)) break;
+    }
+    return todas;
+};
+
+function Hoja({ q, i, onEliminar }) {
+    const { vig } = q;
+    const folio = formatQuotationId(q.correlativo);
+    const doblez = vig.estado === "sinfecha" ? 0 : Math.round(24 + vig.usada * 46);
+    return (
+        <li className={`cot-hoja vig-${vig.estado} entra`} style={{ "--i": Math.min(i, 8), "--f": `${doblez}px` }}>
+            <div className="cot-papel">
+                <i className="papel-franja" aria-hidden="true" />
+                <div className="cot-folio">
+                    <Link to={`/app/quotations/${q.id}`}>{folio}</Link>
+                    <small>{fechaCorta(q.createdAt)}</small>
+                </div>
+                <p className={`cot-ref ${q.projectReference ? "" : "es-vacia"}`}>{q.projectReference || "Sin referencia"}</p>
+                <span className="vig-texto cot-vence"><Clock aria-hidden="true" />{vig.texto}</span>
+                <b className={`cot-monto tit junto${claseMonto(q.total)}`}>{formatCurrency(q.total)}</b>
+                <div className="cot-pie">
+                    <Link to={`/app/quotations/${q.id}`} className="bot bot-suave" aria-label={`Ver ${folio}`}><Eye aria-hidden="true" />Ver</Link>
+                    <Link to={`/app/quotations/edit/${q.id}`} className="bot-ic" aria-label={`Editar ${folio}`} title="Editar"><Pencil aria-hidden="true" /></Link>
+                    <button type="button" className="bot-ic es-rojo" aria-label={`Eliminar ${folio}`} title="Eliminar" onClick={() => onEliminar(q)}><Trash2 aria-hidden="true" /></button>
+                </div>
+            </div>
+            <i className="papel-doblez" aria-hidden="true" />
+        </li>
+    );
+}
+
+function Empresa({ g, i, abierta, completa, onAbrir, onVerTodas, onEliminar }) {
+    const nombre = g.cliente?.name || "Cliente no disponible";
+    if (!abierta) {
+        return (
+            <button type="button" className="cot-cerrada entra" style={{ "--i": Math.min(i + 2, 10) }} aria-expanded="false" onClick={onAbrir}>
+                {g.lista.slice(0, 3).map((q, k) => <i key={q.id} className="cot-asoma" style={{ "--k": k }} aria-hidden="true" />)}
+                <span className="cot-frente">
+                    <span className="cot-nombre">
+                        <b className="tit">{nombre}</b>
+                        <span>
+                            {cuantas(g.lista.length)}
+                            {g.proxima?.vig.estado === "pronto" && <>, <span className="vig-texto">una {g.proxima.vig.texto.toLowerCase()}</span></>}
+                        </span>
+                    </span>
+                    <span className="cot-dinero">
+                        {g.vigentes.length ? <><b className="tit junto">{formatCurrency(g.dinero)}</b><span>vigente</span></> : <span>Sin vigentes</span>}
+                    </span>
+                    <span className="flecha"><ChevronDown aria-hidden="true" /></span>
+                </span>
+            </button>
+        );
+    }
+    const visibles = completa ? g.lista : g.lista.slice(0, POR_EMPRESA);
+    const faltan = g.lista.length - visibles.length;
+    return (
+        <section className="cot-abierta sobre-marino entra" style={{ "--i": Math.min(i + 2, 10) }} aria-label={nombre}>
+            <button type="button" className="cot-lomo" aria-expanded="true" onClick={onAbrir}>
+                <span className="cot-pliegue-n" /><span className="cot-pliegue-a" />
+                <span className="cot-dinero">
+                    <b className={`tit junto${claseMonto(g.dinero)}`}>{formatCurrency(g.dinero)}</b>
+                    <span>{g.vigentes.length ? `en ${plural(g.vigentes.length, "cotización vigente", "cotizaciones vigentes")}` : "sin cotizaciones vigentes"}</span>
+                </span>
+                <span className={`cot-nombre ${nombre.length > 34 ? "es-extenso" : ""}`}><b className="tit">{nombre}</b><span>{cuantas(g.lista.length)}</span></span>
+                <span className="flecha"><ChevronDown aria-hidden="true" /></span>
+            </button>
+            <ul className="cot-hojas">{visibles.map((q, k) => <Hoja key={q.id} q={q} i={k} onEliminar={onEliminar} />)}</ul>
+            {faltan > 0 && <button type="button" className="cot-mas" onClick={onVerTodas}>{faltan === 1 ? "Ver la otra cotización" : `Ver las demás (${faltan})`}</button>}
+        </section>
+    );
+}
+
+const Espera = () => (
+    <div className="cot-espera" role="status" aria-label="Cargando cotizaciones">
+        {[62, 44, 52, 38].map((ancho) => (
+            <div key={ancho} className="cot-cerrada es-espera">
+                {[0, 1].map((k) => <i key={k} className="cot-asoma" style={{ "--k": k }} />)}
+                <div className="cot-frente"><i className="hueso" style={{ width: `${ancho}%`, height: 22 }} /></div>
+            </div>
+        ))}
+    </div>
+);
 
 export default function Quotations() {
     const { user } = useAuth();
-    const [quotations, setQuotations] = useState([]);
+    const { avisar, fallo } = useAvisos();
+    const [quotations, setQuotations] = useState(null); // null = primera carga
+    const [error, setError] = useState(false);
+    const [buscando, setBuscando] = useState(false);
     const [searchTerm, setSearchTerm] = useState("");
-    const [loading, setLoading] = useState(true);
-    // Empresas con su acordeón abierto -por defecto todo cerrado, para que
-    // la lista sea ojeable aunque haya muchos clientes.
     const [expanded, setExpanded] = useState(() => new Set());
+    const [completas, setCompletas] = useState(() => new Set());
     const [backfilling, setBackfilling] = useState(false);
+    const [porEliminar, setPorEliminar] = useState(null);
+    const peticion = useRef(0);
+    const primera = useRef(true);
 
-    // Acción de una sola vez: cotizaciones creadas antes de que existiera la
-    // vigencia real quedaron en "Sin fecha" -esto la calcula para todas
-    // usando su propio texto de Validez + fecha de creación. Solo ADMIN.
+    const loadQuotations = useCallback(async (busqueda) => {
+        const esta = ++peticion.current;
+        setBuscando(true);
+        try {
+            const todas = await traerTodas(busqueda);
+            if (esta !== peticion.current) return; // ya se escribió otra cosa
+            setQuotations(todas);
+            setError(false);
+            // Al entrar, la primera empresa ya viene abierta
+            if (primera.current && todas.length) { primera.current = false; setExpanded(new Set([todas[0].clientId])); }
+        } catch (e) {
+            if (esta !== peticion.current) return;
+            console.error(e);
+            setError(true);
+        } finally {
+            if (esta === peticion.current) setBuscando(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        const reloj = setTimeout(() => loadQuotations(searchTerm), primera.current ? 0 : ESPERA_MS);
+        return () => clearTimeout(reloj);
+    }, [searchTerm, loadQuotations]);
+
+    // Acción de una sola vez: cotizaciones creadas antes de que existiera la vigencia real quedaron en "Sin fecha"; esto la
+    // calcula para todas usando su propio texto de Validez + fecha de creación. Solo ADMIN.
     const handleBackfillValidUntil = async () => {
         setBackfilling(true);
         try {
-            const result = await quotationService.backfillValidUntil();
-            Swal.fire({
-                icon: 'success',
-                title: 'Listo',
-                text: `${result.updated} de ${result.scanned} cotizaciones actualizadas con su vigencia real.`,
-                confirmButtonColor: '#3b82f6'
-            });
-        } catch (error) {
-            Swal.fire('Error', 'No se pudo rellenar la vigencia', 'error');
+            const r = await quotationService.backfillValidUntil();
+            avisar(`${r.updated} de ${r.scanned} cotizaciones actualizadas con su vigencia real`);
+            loadQuotations(searchTerm);
+        } catch (e) {
+            console.error(e);
+            fallo("No se pudo rellenar la vigencia", "Ninguna cotización cambió. Intente de nuevo en un momento.");
         } finally {
             setBackfilling(false);
         }
     };
 
-    useEffect(() => {
-        const delayDebounceFn = setTimeout(() => {
-            loadQuotations();
-        }, 400);
-
-        return () => clearTimeout(delayDebounceFn);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [searchTerm]);
-
-    // Se trae un lote grande de una vez (no paginado): agrupar por empresa
-    // solo tiene sentido si se ve el conjunto completo, no una pagina a la vez.
-    const loadQuotations = async () => {
-        setLoading(true);
+    const handleDelete = async () => {
+        const q = porEliminar;
         try {
-            const response = await quotationService.getAll(1, 500, searchTerm);
-            setQuotations(response.data);
-        } catch (error) {
-            console.error(error);
-        } finally {
-            setLoading(false);
+            await quotationService.delete(q.id);
+            setQuotations((prev) => prev.filter((x) => x.id !== q.id));
+            setPorEliminar(null);
+            avisar(`${formatQuotationId(q.correlativo)} eliminada`);
+        } catch (e) {
+            console.error(e);
+            setPorEliminar(null);
+            fallo("No se pudo eliminar la cotización", `${formatQuotationId(q.correlativo)} sigue guardada. Intente de nuevo.`);
         }
     };
 
-    const toggleExpanded = (clientId) => {
-        setExpanded((prev) => {
-            const next = new Set(prev);
-            if (next.has(clientId)) next.delete(clientId);
-            else next.add(clientId);
-            return next;
+    const { grupos, vigente, pronto } = useMemo(() => {
+        const ahora = new Date();
+        const lista = (quotations || []).map((q) => ({ ...q, vig: vigenciaDe(q, ahora) }));
+        const porCliente = new Map();
+        for (const q of lista) {
+            if (!porCliente.has(q.clientId)) porCliente.set(q.clientId, { id: q.clientId, cliente: q.client, lista: [] });
+            porCliente.get(q.clientId).lista.push(q);
+        }
+        const armados = [...porCliente.values()].map((g) => {
+            const vigentes = g.lista.filter((q) => q.vig.viva);
+            const proxima = vigentes.reduce((a, q) => (!a || q.vig.faltan < a.vig.faltan ? q : a), null);
+            return { ...g, vigentes, proxima, dinero: sumar(vigentes) };
         });
-    };
-
-    // Agrupadas por empresa (el backend ya las manda ordenadas por cliente).
-    // Mientras se busca algo, los grupos con resultado se muestran ya
-    // desplegados -no tiene sentido buscar una cotización puntual y encima
-    // tener que hacer clic para verla.
-    const isSearching = searchTerm.trim().length > 0;
-    const groups = useMemo(() => {
-        const byClient = [];
-        const index = new Map();
-        for (const q of quotations) {
-            const key = q.clientId;
-            if (!index.has(key)) {
-                index.set(key, byClient.length);
-                byClient.push({ client: q.client, items: [] });
-            }
-            byClient[index.get(key)].items.push(q);
-        }
-        return byClient;
+        return { grupos: armados, vigente: sumar(lista.filter((q) => q.vig.viva)), pronto: sumar(lista.filter((q) => q.vig.estado === "pronto")) };
     }, [quotations]);
 
-    const handleDelete = async (quotation) => {
-        const result = await Swal.fire({
-            title: '¿Estás seguro?',
-            text: `Vas a eliminar la cotización ${formatQuotationId(quotation.correlativo)}. Esta acción no se puede deshacer.`,
-            icon: 'warning',
-            showCancelButton: true,
-            confirmButtonColor: '#ef4444',
-            cancelButtonColor: '#3b82f6',
-            confirmButtonText: 'Sí, eliminar',
-            cancelButtonText: 'Cancelar'
-        });
+    const alternar = (setter, id) => setter((prev) => {
+        const next = new Set(prev);
+        if (next.has(id)) next.delete(id); else next.add(id);
+        return next;
+    });
 
-        if (result.isConfirmed) {
-            try {
-                await quotationService.delete(quotation.id);
-                setQuotations(prev => prev.filter(q => q.id !== quotation.id));
-                Swal.fire('¡Eliminado!', 'La cotización ha sido borrada.', 'success');
-            } catch (error) {
-                console.error(error);
-                Swal.fire('Error', 'No se pudo eliminar la cotización.', 'error');
-            }
-        }
-    };
+    // Al buscar, las empresas con resultado se muestran abiertas y completas: nadie busca para tener que hacer otro clic
+    const isSearching = searchTerm.trim().length > 0;
 
     return (
-        <div>
-            {/* 1. Cabecera (Título e Izquierda, Botón Derecha) */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+        <div className="pantalla">
+            <header className="cot-cab entra">
                 <div>
-                    <h1 className="title-xl"><span className="serif-accent">Cotizaciones</span></h1>
-                    <p className="text-ink-muted text-sm">Gestiona y genera tus presupuestos</p>
+                    <h1 className="tit">Cotizaciones</h1>
+                    <p aria-live="polite">
+                        {quotations === null
+                            ? (error ? "Sin datos por ahora" : <i className="hueso" />)
+                            : <><b>{formatCurrency(vigente)}</b> vigentes{pronto > 0 && <>, <b className="vig-texto">{formatCurrency(pronto)}</b> vencen en 7 días</>}</>}
+                    </p>
                 </div>
-                <div className="flex items-center gap-2">
-                    {user?.role === 'ADMIN' && (
-                        <button
-                            type="button"
-                            onClick={handleBackfillValidUntil}
-                            disabled={backfilling}
-                            title='Calcula Vigente/Vencida para cotizaciones antiguas que digan "Sin fecha"'
-                            className={`btn btn-ghost px-3 py-2 flex items-center gap-2 text-xs ${backfilling ? 'opacity-60 cursor-not-allowed' : ''}`}
-                        >
-                            <CalendarClock size={16} />
-                            {backfilling ? 'Calculando...' : 'Rellenar vigencia antigua'}
+                <div className="cot-acciones">
+                    {user?.role === "ADMIN" && (
+                        <button type="button" className="bot bot-texto" onClick={handleBackfillValidUntil} disabled={backfilling} title="Calcula la vigencia de cotizaciones antiguas que digan Sin fecha">
+                            <CalendarClock aria-hidden="true" />{backfilling ? "Calculando..." : "Rellenar vigencia antigua"}
                         </button>
                     )}
-                    <Link
-                        to="/app/quotations/new"
-                        className="btn btn-primary px-4 py-2 flex items-center gap-2 text-center justify-center"
-                    >
-                        <Plus size={20} />
-                        Nueva Cotización
-                    </Link>
+                    <Link to="/app/quotations/new" className="bot bot-naranja"><Plus aria-hidden="true" />Nueva cotización</Link>
                 </div>
+            </header>
+
+            <div className="cot-busca entra" style={{ "--i": 1 }}>
+                <label className="busca">
+                    <Search aria-hidden="true" />
+                    <input type="search" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder="Buscar por cliente, número o proyecto" aria-label="Buscar por cliente, número o proyecto" />
+                </label>
             </div>
 
-            {/* 2. Barra de Búsqueda (Ancho Completo como en Clientes) */}
-            <div className="card p-4 mb-6">
-                <div className="relative">
-                    <Search className="absolute left-3 top-3 text-ink-muted w-5 h-5" />
-                    <input
-                        type="text"
-                        placeholder="Buscar por cliente, correlativo o referencia de proyecto..."
-                        className="field w-full pl-10 pr-4 py-2"
-                        value={searchTerm}
-                        onChange={(e) => setSearchTerm(e.target.value)}
-                    />
-                </div>
+            <div aria-busy={buscando}>
+                {error ? (
+                    <div className="vacio" role="alert">
+                        <b className="tit">No se pudieron cargar las cotizaciones</b>Revise su conexión e intente de nuevo.<br />
+                        <button type="button" className="bot bot-azul" disabled={buscando} onClick={() => loadQuotations(searchTerm)}>{buscando ? "Cargando..." : "Reintentar"}</button>
+                    </div>
+                ) : quotations === null ? <Espera /> : grupos.length === 0 ? (
+                    isSearching
+                        ? <div className="vacio"><b className="tit">Ninguna cotización coincide</b>Pruebe con otro cliente, número o proyecto.</div>
+                        : <div className="vacio"><b className="tit">Todavía no hay cotizaciones</b>La primera se crea con el botón «Nueva cotización».</div>
+                ) : grupos.map((g, i) => (
+                    <Empresa key={g.id} g={g} i={i} abierta={isSearching || expanded.has(g.id)} completa={isSearching || completas.has(g.id)}
+                        onAbrir={() => alternar(setExpanded, g.id)} onVerTodas={() => alternar(setCompletas, g.id)} onEliminar={setPorEliminar} />
+                ))}
             </div>
 
-            {/* 3. Empresas agrupadas (acordeón) */}
-            {loading ? (
-                <div className="card text-center py-10 text-ink-muted">Cargando cotizaciones...</div>
-            ) : groups.length === 0 ? (
-                <div className="card text-center py-10 text-ink-muted">No hay cotizaciones que coincidan con la búsqueda.</div>
-            ) : (
-                <div className="space-y-3">
-                    {groups.map(({ client, items }) => {
-                        const isOpen = isSearching || expanded.has(client?.id);
-                        return (
-                            <div key={client?.id || 'sin-cliente'} className="card overflow-hidden">
-                                <button
-                                    type="button"
-                                    onClick={() => toggleExpanded(client?.id)}
-                                    className="w-full flex items-center justify-between gap-3 px-6 py-4 hover:bg-surface-hover transition-colors text-left"
-                                >
-                                    <div className="flex items-center gap-3 min-w-0">
-                                        <div className="w-9 h-9 rounded-full bg-blue-600 flex items-center justify-center text-white shrink-0">
-                                            <Building2 size={16} />
-                                        </div>
-                                        <div className="min-w-0">
-                                            <p className="font-semibold text-ink truncate">{client?.name || "Cliente no disponible"}</p>
-                                            <p className="text-xs text-ink-muted">{items.length} {items.length === 1 ? 'cotización' : 'cotizaciones'}</p>
-                                        </div>
-                                    </div>
-                                    <ChevronDown
-                                        size={20}
-                                        className={`text-ink-muted shrink-0 transition-transform ${isOpen ? 'rotate-180' : ''}`}
-                                    />
-                                </button>
-
-                                {isOpen && (
-                                    <div className="overflow-x-auto border-t border-surface-border">
-                                        <table className="w-full text-left min-w-[820px]">
-                                            <thead className="bg-surface-base text-ink-muted text-xs uppercase font-semibold">
-                                                <tr>
-                                                    <th className="px-6 py-3">Correlativo</th>
-                                                    <th className="px-6 py-3">Referencia</th>
-                                                    <th className="px-6 py-3">Fecha</th>
-                                                    <th className="px-6 py-3">Vigencia</th>
-                                                    <th className="px-6 py-3">Total</th>
-                                                    <th className="px-6 py-3 text-right">Acciones</th>
-                                                </tr>
-                                            </thead>
-                                            <tbody className="divide-y divide-surface-border">
-                                                {items.map((q) => (
-                                                    <tr key={q.id} className="hover:bg-surface-hover transition-colors group">
-                                                        <td className="px-6 py-4 text-info font-mono font-bold">
-                                                            {formatQuotationId(q.correlativo)}
-                                                        </td>
-                                                        <td className="px-6 py-4 text-ink-muted text-sm">
-                                                            {q.projectReference || "—"}
-                                                        </td>
-                                                        <td className="px-6 py-4 text-ink-muted">
-                                                            {formatDate(q.createdAt)}
-                                                        </td>
-                                                        <td className="px-6 py-4">
-                                                            <ValidityPill validUntil={q.validUntil} />
-                                                        </td>
-                                                        <td className="px-6 py-4 font-bold text-ink">
-                                                            {formatCurrency(q.total)}
-                                                        </td>
-                                                        <td className="px-6 py-4 text-right">
-                                                            <div className="flex justify-end gap-2 opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 transition-opacity duration-small">
-                                                                <Link
-                                                                    to={`/app/quotations/${q.id}`}
-                                                                    className="p-2 text-ink-muted hover:bg-surface-hover hover:text-info rounded-lg shadow-sm border border-transparent hover:border-surface-border transition-all"
-                                                                    title="Ver Detalles y PDF"
-                                                                >
-                                                                    <Eye size={18} />
-                                                                </Link>
-                                                                <Link
-                                                                    to={`/app/quotations/edit/${q.id}`}
-                                                                    className="p-2 text-ink-muted hover:bg-surface-hover hover:text-info rounded-lg shadow-sm border border-transparent hover:border-surface-border transition-all"
-                                                                    title="Editar"
-                                                                >
-                                                                    <Pencil size={18} />
-                                                                </Link>
-                                                                <button
-                                                                    onClick={() => handleDelete(q)}
-                                                                    className="p-2 text-ink-muted hover:bg-surface-hover hover:text-bad rounded-lg shadow-sm border border-transparent hover:border-surface-border transition-all"
-                                                                    title="Eliminar"
-                                                                >
-                                                                    <Trash2 size={18} />
-                                                                </button>
-                                                            </div>
-                                                        </td>
-                                                    </tr>
-                                                ))}
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                )}
-                            </div>
-                        );
-                    })}
-                </div>
+            {porEliminar && (
+                <ConfirmarBorrado titulo={`¿Eliminar ${formatQuotationId(porEliminar.correlativo)}?`} texto="Esta acción no se puede deshacer." accion="Eliminar cotización"
+                    onConfirmar={handleDelete} onCerrar={() => setPorEliminar(null)} />
             )}
         </div>
     );

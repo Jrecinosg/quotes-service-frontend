@@ -1,177 +1,123 @@
-import { useState } from "react";
-import { createPortal } from "react-dom";
-import { X, Save } from "lucide-react";
+import { useRef, useState } from "react";
 import { quotationService } from "../services/quotation.service";
-import { roundCurrency } from "../utils/formatters";
-import Swal from "sweetalert2";
+import { formatCurrency, roundCurrency } from "../utils/formatters";
+import { esDecimal2, limpio, numero } from "../utils/cotizacion";
+import { useAvisos } from "./plataforma/avisos";
+import CampoNumero from "./plataforma/CampoNumero";
+import Ventana from "./plataforma/Ventana";
 
 const todayInputValue = () => {
   const now = new Date();
   return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 };
 
-const EMPTY = {
-  type: "ANTICIPO",
-  receivedDate: "",
-  amount: "",
-  taxWithholdingPercent: "",
-  taxWithholdingAmount: "",
-  notes: ""
-};
+const TIPOS = [["ANTICIPO", "Anticipo"], ["FINAL", "Pago final"]];
+const vacioO2 = (v) => limpio(v) === "" || esDecimal2(v);
 
-export default function PaymentModal({ isOpen, onClose, quotationId, onSuccess }) {
-  const [formData, setFormData] = useState(() => ({ ...EMPTY, receivedDate: todayInputValue() }));
+// Qué falta o está mal. La retención va de 0 a 100 % y nunca puede ser mayor que el pago.
+const revisar = (f) => ({
+  amount: limpio(f.amount) === "" ? "Escriba el monto." : !esDecimal2(f.amount) || numero(f.amount) < 0.01 ? "Mayor que 0, con 2 decimales como máximo." : "",
+  receivedDate: f.receivedDate ? "" : "Falta la fecha.",
+  taxWithholdingPercent: !vacioO2(f.taxWithholdingPercent) || numero(f.taxWithholdingPercent) > 100 ? "De 0 a 100, con 2 decimales como máximo." : "",
+  taxWithholdingAmount: !vacioO2(f.taxWithholdingAmount)
+    ? "Desde 0, con 2 decimales como máximo."
+    : esDecimal2(f.amount) && numero(f.taxWithholdingAmount) > numero(f.amount) ? "No puede ser mayor que el monto." : "",
+});
+
+// Se monta al abrir, así cada pago empieza en blanco.
+export default function PaymentModal({ onClose, quotationId, pendiente, onSuccess }) {
+  const { avisar } = useAvisos();
+  const forma = useRef(null);
+  const [f, setF] = useState(() => ({ type: "ANTICIPO", receivedDate: todayInputValue(), amount: "", taxWithholdingPercent: "", taxWithholdingAmount: "", notes: "" }));
+  const [errores, setErrores] = useState({});
+  const [fallo, setFallo] = useState("");
   const [saving, setSaving] = useState(false);
 
-  // El % es solo de apoyo: calcula el monto retenido solo, pero se puede
+  const cambiar = (cambio) => {
+    const nuevo = { ...f, ...cambio };
+    setF(nuevo);
+    // lo ya señalado se quita en cuanto queda bien; no se regaña mientras se escribe
+    if (Object.values(errores).some(Boolean)) {
+      const ahora = revisar(nuevo);
+      setErrores(Object.fromEntries(Object.keys(ahora).map((k) => [k, errores[k] ? ahora[k] : ""])));
+    }
+  };
+
+  // El % es solo de apoyo: calcula el monto retenido, pero se puede
   // editar el monto a mano si el % no calza exacto (redondeos, etc).
-  const handlePercentChange = (value) => {
-    const percent = Number(value);
-    const amount = Number(formData.amount) || 0;
-    const withheld = value && amount > 0 ? roundCurrency(amount * (percent / 100)) : "";
-    setFormData({ ...formData, taxWithholdingPercent: value, taxWithholdingAmount: withheld === "" ? "" : String(withheld) });
+  const cambiarPorcentaje = (valor) => {
+    const pct = numero(valor);
+    const calcula = esDecimal2(valor) && pct > 0 && pct <= 100 && esDecimal2(f.amount) && numero(f.amount) > 0;
+    cambiar({ taxWithholdingPercent: valor, taxWithholdingAmount: calcula ? String(roundCurrency(numero(f.amount) * (pct / 100))) : "" });
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (saving) return;
+    const e2 = revisar(f);
+    setErrores(e2);
+    const malo = Object.keys(e2).find((k) => e2[k]);
+    if (malo) { forma.current.querySelector(`[name="${malo}"]`)?.focus(); return; }
     setSaving(true);
+    setFallo("");
     try {
-      const payload = {
-        type: formData.type,
-        receivedDate: formData.receivedDate,
-        amount: Number(formData.amount),
-        taxWithholdingPercent: formData.taxWithholdingPercent ? Number(formData.taxWithholdingPercent) : null,
-        taxWithholdingAmount: formData.taxWithholdingAmount ? Number(formData.taxWithholdingAmount) : null,
-        notes: formData.notes.trim()
-      };
-      const created = await quotationService.addPayment(quotationId, payload);
-      Swal.fire("¡Registrado!", "El pago quedó guardado.", "success");
-      onSuccess(created);
+      await quotationService.addPayment(quotationId, {
+        type: f.type,
+        receivedDate: f.receivedDate,
+        amount: numero(f.amount),
+        taxWithholdingPercent: limpio(f.taxWithholdingPercent) ? numero(f.taxWithholdingPercent) : null,
+        taxWithholdingAmount: limpio(f.taxWithholdingAmount) ? numero(f.taxWithholdingAmount) : null,
+        notes: f.notes.trim()
+      });
+      avisar("Pago guardado");
+      onSuccess();
       onClose();
-      setFormData({ ...EMPTY, receivedDate: todayInputValue() });
     } catch (error) {
-      Swal.fire("Error", error.response?.data?.error || "No se pudo registrar el pago.", "error");
-    } finally {
+      setFallo(error.response?.data?.error || "No se pudo registrar el pago. Lo escrito sigue aquí: intente de nuevo.");
       setSaving(false);
     }
   };
 
-  if (!isOpen) return null;
+  const atributos = (k) => ({ name: k, "aria-invalid": errores[k] ? "true" : undefined, "aria-describedby": `pago-${k}` });
+  const aviso = (k) => <div className="campo-error" id={`pago-${k}`} role="alert">{errores[k]}</div>;
 
-  return createPortal(
-    <div className="modal-overlay animate-overlay-in fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4 overflow-y-auto">
-      <div className="card w-full max-w-md max-h-[90vh] overflow-y-auto">
-
-        <div className="px-6 py-4 border-b border-line flex justify-between items-center">
-          <h2 className="text-ink font-bold text-lg">Registrar pago recibido</h2>
-          <button type="button" onClick={onClose} className="text-ink-muted hover:text-ink">
-            <X size={24} />
-          </button>
+  return (
+    <Ventana titulo="Registrar pago" ancha className="uc-pago" onCerrar={() => { if (!saving) onClose(); }}>
+      <p className="uc-pago-saldo">Saldo pendiente <b className="junto">{formatCurrency(pendiente)}</b></p>
+      <form ref={forma} onSubmit={handleSubmit} noValidate>
+        <fieldset className="selector">
+          <legend className="solo-lector">Tipo de pago</legend>
+          {TIPOS.map(([id, texto]) => (
+            <label key={id}><input type="radio" name="type" value={id} checked={f.type === id} onChange={() => cambiar({ type: id })} /><span>{texto}</span></label>
+          ))}
+        </fieldset>
+        <div className="ventana-dos">
+          <div>
+            <label>Monto acordado<CampoNumero dinero data-foco placeholder="0.00" value={f.amount} onChange={(v) => cambiar({ amount: v })} {...atributos("amount")} /></label>
+            {aviso("amount")}
+          </div>
+          <div>
+            <label>Fecha en que se recibió<input type="date" value={f.receivedDate} onChange={(e) => cambiar({ receivedDate: e.target.value })} {...atributos("receivedDate")} /></label>
+            {aviso("receivedDate")}
+          </div>
         </div>
-
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+        <div className="ventana-dos">
           <div>
-            <label className="block text-sm font-medium text-ink-2">Tipo de pago *</label>
-            <select
-              required
-              className="field mt-1 w-full"
-              value={formData.type}
-              onChange={(e) => setFormData({ ...formData, type: e.target.value })}
-            >
-              <option value="ANTICIPO">Anticipo</option>
-              <option value="FINAL">Pago final</option>
-            </select>
+            <label>% retenido <span>(opcional)</span><CampoNumero placeholder="0" value={f.taxWithholdingPercent} onChange={cambiarPorcentaje} {...atributos("taxWithholdingPercent")} /></label>
+            {aviso("taxWithholdingPercent")}
           </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-ink-2">Fecha en que se recibió *</label>
-              <input
-                type="date"
-                required
-                className="field mt-1 w-full"
-                value={formData.receivedDate}
-                onChange={(e) => setFormData({ ...formData, receivedDate: e.target.value })}
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-ink-2">Monto acordado *</label>
-              <input
-                type="number"
-                min="0.01"
-                step="0.01"
-                required
-                placeholder="Ej. 5000.00"
-                className="field mt-1 w-full"
-                value={formData.amount}
-                onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
-              />
-            </div>
-          </div>
-
-          <div className="bg-surface-base rounded-lg p-3 border border-surface-border">
-            <p className="text-xs font-semibold text-ink-muted uppercase tracking-wide mb-2">Retención de impuesto (opcional)</p>
-            <p className="text-xs text-ink-muted mb-3">Solo si el cliente retiene -algunas empresas lo hacen, otras no.</p>
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-ink-2">% Retenido</label>
-                <input
-                  type="number"
-                  min="0"
-                  max="100"
-                  step="0.01"
-                  placeholder="Ej. 5"
-                  className="field mt-1 w-full"
-                  value={formData.taxWithholdingPercent}
-                  onChange={(e) => handlePercentChange(e.target.value)}
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-ink-2">Monto retenido</label>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  placeholder="Se calcula solo"
-                  className="field mt-1 w-full"
-                  value={formData.taxWithholdingAmount}
-                  onChange={(e) => setFormData({ ...formData, taxWithholdingAmount: e.target.value })}
-                />
-              </div>
-            </div>
-          </div>
-
           <div>
-            <label className="block text-sm font-medium text-ink-2">Notas</label>
-            <input
-              type="text"
-              placeholder="Opcional -ej. número de depósito"
-              className="field mt-1 w-full"
-              value={formData.notes}
-              onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-            />
+            <label>Monto retenido<CampoNumero dinero placeholder="Se calcula solo" value={f.taxWithholdingAmount} onChange={(v) => cambiar({ taxWithholdingAmount: v })} {...atributos("taxWithholdingAmount")} /></label>
+            {aviso("taxWithholdingAmount")}
           </div>
-
-          <div className="pt-4 flex justify-end gap-3">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 text-ink bg-surface-hover rounded-lg hover:bg-surface-border"
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="btn btn-primary px-4 py-2 flex items-center gap-2"
-            >
-              <Save size={18} />
-              {saving ? "Guardando..." : "Guardar"}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>,
-    document.body
+        </div>
+        <label>Notas <span>(opcional)</span><input name="notes" placeholder="Ej. número de depósito" autoComplete="off" value={f.notes} onChange={(e) => cambiar({ notes: e.target.value })} /></label>
+        <div className="campo-error" role="alert">{fallo}</div>
+        <div className="ventana-pie">
+          <button type="button" className="bot bot-linea" disabled={saving} onClick={onClose}>Cancelar</button>
+          <button type="submit" className="bot bot-azul" disabled={saving}>{saving ? "Guardando..." : "Guardar pago"}</button>
+        </div>
+      </form>
+    </Ventana>
   );
 }

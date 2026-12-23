@@ -1,32 +1,39 @@
-import { Outlet, useLocation } from "react-router-dom";
+import { useEffect, useLayoutEffect } from "react";
+import { Outlet, useLocation, useNavigationType } from "react-router-dom";
 import Sidebar from "./Sidebar";
 import Header from "./Header";
-import Aurora from "./Aurora";
+import AvisosProvider from "./plataforma/AvisosProvider";
 
+// Marco de la plataforma del equipo: menú marino fijo a la izquierda, barra superior y contenido. La página completa se
+// desplaza (antes solo el contenido), así las barras fijas de cada pantalla tienen contra qué anclarse.
 export default function Layout() {
   const { pathname } = useLocation();
+  const tipo = useNavigationType();
+
+  // Los estilos nuevos (styles/plataforma.css) solo existen mientras el equipo está dentro.
+  useLayoutEffect(() => {
+    document.documentElement.classList.add("plataforma");
+    return () => document.documentElement.classList.remove("plataforma");
+  }, []);
+
+  // Cada pantalla abre desde arriba; con Atrás o Adelante el navegador conserva su lugar.
+  useEffect(() => { if (tipo !== "POP") window.scrollTo(0, 0); }, [pathname, tipo]);
+
   return (
-    <>
-      {/* Fondo vivo del ambiente elegido (detrás de todo, sin capturar el cursor) */}
-      <Aurora />
-      <div className="relative z-[1] flex flex-col md:flex-row h-screen overflow-hidden text-ink font-medium">
-
-        {/* Sidebar: barra+cajon en celular, fijo a la izquierda en escritorio */}
+    <AvisosProvider>
+      <div className="plat">
+        <div className="plat-luz" aria-hidden="true"><i /><i /><i /></div>
         <Sidebar />
-
-        <div className="flex-1 min-w-0 flex flex-col min-h-0">
-          {/* Encabezado (buscador, fecha, perfil) -solo escritorio */}
+        <div className="plat-der">
           <Header />
-
-          {/*SOLO esto scroll */}
-          <main className="flex-1 min-w-0 overflow-y-auto p-4 md:p-8 lg:px-10" style={{ viewTransitionName: "page" }}>
-            {/* Entrada en cascada con resorte al cambiar de pagina (una vez por pantalla; respeta prefers-reduced-motion) */}
-            <div key={pathname} className="page-stagger mx-auto w-full max-w-[1400px]">
+          <main className="plat-main" style={{ viewTransitionName: "page" }}>
+            {/* page-stagger: entrada en cascada de las pantallas que aún no se rediseñan */}
+            <div key={pathname} className="plat-wrap page-stagger">
               <Outlet />
             </div>
           </main>
         </div>
       </div>
-    </>
+    </AvisosProvider>
   );
 }

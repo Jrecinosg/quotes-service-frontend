@@ -1,0 +1,99 @@
+/* COTIZACIONES, listado "Los documentos" (aprobado 2026-12-22): cada empresa es una carpeta que se abre; cada cotización, una hoja
+   cuya esquina se dobla más conforme se consume su vigencia. El dinero vigente es el protagonista. */
+.cot-cab { display: flex; flex-wrap: wrap; gap: 14px 24px; justify-content: space-between; align-items: center; }
+.cot-cab > div:first-child { flex: 1 1 380px; }
+.cot-cab h1 { font-size: clamp(34px, 4.6cqi, 50px); }
+.cot-cab p { margin-top: 6px; font-size: 17px; font-weight: 600; color: var(--ink2); }
+.cot-cab p b { font-weight: 800; color: var(--ink); white-space: nowrap; }
+.cot-cab p .vig-texto { color: var(--warn); }
+.cot-cab p .hueso { display: inline-block; width: 260px; max-width: 70vw; height: 16px; background: var(--line2); opacity: .45; }
+.cot-acciones { display: flex; flex-wrap: wrap; gap: 8px; }
+.cot-busca { display: flex; margin: 22px 0 26px; }
+
+/* carpeta abierta */
+.cot-abierta { overflow: hidden; margin: 0 0 44px; border-radius: 28px; color: #fff; background: radial-gradient(80% 70% at 0 100%, #123F7C, transparent), var(--marino); box-shadow: var(--pop); }
+.cot-lomo { --p: 58px; position: relative; isolation: isolate; overflow: hidden; display: flex; align-items: center; width: 100%; height: 172px; padding: 0 24px 0 32px; color: #fff; text-align: left; }
+.cot-lomo:focus-visible { outline-offset: -5px; border-radius: 28px; }
+.cot-pliegue-n, .cot-pliegue-a, .cot-lomo .cot-dinero { position: absolute; z-index: -1; top: 0; bottom: 0; right: 0; clip-path: polygon(var(--p) 0, 100% 0, 100% 100%, var(--p) 100%, 0 50%); }
+.cot-pliegue-n { width: calc(47% + 46px); background: var(--cinta-n); }
+.cot-pliegue-a { width: calc(47% + 17px); background: var(--cinta-a); }
+.cot-lomo .cot-dinero { display: flex; flex-direction: column; justify-content: center; width: 47%; padding-left: calc(var(--p) + 26px); background: var(--azul); }
+.cot-lomo .cot-dinero b { display: block; font-size: clamp(25px, 4cqi, 42px); }
+.cot-lomo .cot-dinero b.es-largo { font-size: clamp(22px, 3cqi, 32px); }
+.cot-lomo .cot-dinero span { margin-top: 4px; font-weight: 700; font-size: 15px; }
+.cot-lomo .cot-nombre { width: 47%; }
+.cot-lomo .cot-nombre b { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font-size: clamp(24px, 3.7cqi, 38px); text-wrap: balance; overflow-wrap: anywhere; }
+.cot-lomo .cot-nombre.es-extenso b { font-size: clamp(21px, 2.7cqi, 28px); }
+.cot-lomo .cot-nombre span { display: block; margin-top: 8px; font-weight: 700; color: var(--marino-txt); }
+.cot-lomo .flecha { position: absolute; right: 20px; top: 20px; background: #fff; color: #0A1A2F; }
+.cot-hojas { display: grid; grid-template-columns: repeat(auto-fill, minmax(206px, 1fr)); gap: 16px; padding: 26px 24px 28px; }
+.cot-mas { display: flex; gap: 10px; align-items: center; justify-content: center; width: calc(100% - 48px); min-height: 52px; margin: -8px 24px 24px; border-radius: 14px; font-weight: 800; color: #fff; box-shadow: inset 0 0 0 1px #5C80B4; transition: background .15s; }
+.cot-mas:hover { background: var(--marino-2); }
+
+/* hoja: papel con la franja de la cotización impresa */
+.cot-hoja { position: relative; transition: transform .4s var(--reb); }
+.cot-hoja:hover { transform: translateY(-6px); }
+.cot-hoja::before { content: ""; position: absolute; inset: 30px 10px 0; border-radius: 14px; box-shadow: 0 26px 30px -14px #000A1C; }
+.cot-papel { position: relative; overflow: hidden; display: flex; flex-direction: column; height: 100%; min-height: 268px; padding: 24px 18px 12px; border-radius: 14px; background: var(--sup); color: var(--ink); clip-path: polygon(0 0, calc(100% - var(--f)) 0, 100% var(--f), 100% 100%, 0 100%); }
+.cot-hoja .papel-doblez { border-bottom-left-radius: 9px; }
+.cot-folio a { font-weight: 800; color: var(--info); white-space: nowrap; }
+.cot-folio a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.cot-folio small { display: block; font-size: 13.5px; font-weight: 600; color: var(--mute); }
+.cot-ref { margin-top: 14px; font-size: 17px; font-weight: 700; line-height: 1.3; letter-spacing: -.012em; text-wrap: pretty; overflow-wrap: anywhere; }
+.cot-ref.es-vacia { color: var(--mute); font-weight: 600; }
+.cot-vence { display: flex; gap: 7px; align-items: center; margin-top: auto; padding-top: 14px; font-size: 14px; }
+.cot-monto { margin: 3px 0 14px; font-size: 26px; }
+.cot-monto.es-largo { font-size: 21px; }
+.vig-vencida .cot-monto { color: var(--mute); }
+.cot-pie { display: flex; gap: 2px; align-items: center; padding-top: 10px; border-top: 1px solid var(--line); }
+.cot-pie .bot { flex: 1; min-height: 42px; margin-right: 6px; border-radius: 12px; }
+.cot-hoja :focus-visible { outline-color: var(--foco); }
+
+/* carpeta cerrada: asoman tantas hojas como cotizaciones (hasta 3) */
+.cot-cerrada { position: relative; isolation: isolate; display: block; width: 100%; margin: 0 0 44px; text-align: left; }
+.cot-cerrada:focus-visible { border-radius: 22px; }
+.cot-asoma { position: absolute; z-index: calc(0 - var(--k)); left: calc(26px + var(--k) * 14px); right: calc(26px + var(--k) * 14px); top: calc(-10px - var(--k) * 9px); height: 40px; border-radius: 9px 9px 0 0; background: var(--sup); box-shadow: 0 0 0 1px var(--line2); transition: transform .4s var(--reb); }
+.cot-cerrada:hover .cot-asoma { transform: translateY(calc(-5px - var(--k) * 4px)); }
+.cot-frente { --cf: linear-gradient(180deg, #C9DEFF, #B4D0FF); --cw: #6B3A00; position: relative; z-index: 1; display: flex; align-items: center; gap: 22px; min-height: 96px; padding: 14px 20px 14px 28px; border-radius: 22px; background: var(--cf); box-shadow: 0 1px 0 var(--cb) inset, 0 26px 40px -26px rgba(10, 40, 110, .75); color: var(--ink); }
+[data-theme="noche"] .cot-frente { --cf: linear-gradient(180deg, #1B3458, #152A49); --cw: #FFC36B; }
+.cot-frente .cot-nombre { flex: 1; min-width: 0; }
+.cot-frente .cot-nombre b { display: block; font-size: 22px; overflow-wrap: anywhere; }
+.cot-frente .cot-nombre span { font-size: 14.5px; font-weight: 600; color: var(--ink2); }
+.cot-frente .cot-nombre .vig-texto { color: var(--cw); font-weight: 800; }
+.cot-frente .cot-dinero { text-align: right; }
+.cot-frente .cot-dinero b { display: block; font-size: 25px; }
+.cot-frente .cot-dinero span { font-size: 14px; font-weight: 600; color: var(--ink2); }
+.cot-frente .flecha { background: var(--sup); }
+.cot-cerrada.es-espera { pointer-events: none; }
+.cot-espera .cot-frente .hueso { background: var(--sup); opacity: .6; }
+
+@container main (max-width: 860px) {
+  .cot-hojas { grid-template-columns: 1fr 1fr; }
+  .cot-lomo .cot-dinero { justify-content: flex-end; padding-bottom: 30px; }
+  .cot-lomo .cot-dinero b { font-size: 31px; }
+  .cot-lomo .cot-dinero b.es-largo { font-size: 24px; }
+  .cot-papel { min-height: 240px; }
+  .cot-monto { font-size: 30px; }
+  .cot-monto.es-largo { font-size: 25px; }
+}
+@container main (max-width: 640px) {
+  .cot-acciones { width: 100%; }
+  .cot-acciones .bot { flex: 1; }
+  .cot-lomo { height: auto; flex-direction: column; align-items: flex-start; padding: 22px 20px 0; }
+  .cot-lomo .cot-nombre, .cot-lomo .cot-dinero { width: auto; }
+  .cot-pliegue-n, .cot-pliegue-a { display: none; }
+  .cot-lomo .cot-nombre { padding-right: 50px; }
+  .cot-lomo .cot-dinero { position: relative; order: 2; align-self: stretch; margin: 18px -20px 0; padding: 16px 20px; border-top: 9px solid #FF8A00; clip-path: none; }
+  .cot-hojas { grid-template-columns: 1fr; padding: 18px; }
+  .cot-mas { width: calc(100% - 36px); margin: 0 18px 18px; }
+  .cot-papel { min-height: 220px; }
+  .cot-frente { flex-wrap: wrap; gap: 6px 14px; padding: 16px 18px; }
+  .cot-frente .cot-nombre { flex: 1 1 calc(100% - 60px); }
+  .cot-frente .cot-dinero { order: 3; display: flex; gap: 8px; align-items: baseline; text-align: left; }
+  .cot-frente .cot-nombre b { font-size: 19px; }
+  .cot-frente .cot-dinero b { font-size: 20px; }
+}
+@container main (max-width: 560px) {
+  .cot-acciones .bot { flex: 1 1 100%; }
+  .cot-acciones .bot-naranja { order: -1; }
+}

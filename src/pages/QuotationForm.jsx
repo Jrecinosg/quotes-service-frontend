@@ -1,465 +1,291 @@
-import { useState, useEffect } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { Save, Plus, Trash2, ArrowLeft, Calendar } from "lucide-react";
+import { ChevronLeft, Plus, Trash2 } from "lucide-react";
 import { quotationService } from "../services/quotation.service";
 import { useAuth } from "../context/AuthContext";
-import ClientSearch from "../components/ClientSearch";
-import Swal from "sweetalert2";
-import { formatCurrency, roundCurrency } from "../utils/formatters";
+import { useAvisos } from "../components/plataforma/avisos";
+import AreaCrece from "../components/plataforma/AreaCrece";
+import CampoCliente from "../components/plataforma/CampoCliente";
+import CampoNumero from "../components/plataforma/CampoNumero";
+import { formatCurrency, formatQuotationId } from "../utils/formatters";
+import { REGLAS, camposMalos, claseMonto, conImporte, conMiles, numero, precioOferta, renglonDe, renglonNuevo, renglonParaGuardar, totalesDe } from "../utils/cotizacion";
+import { fechaCorta } from "../utils/vigencia";
+import "./cotizacion.css";
+
+const MAX_DESCRIPCION = 5000;
+
+// Condiciones, en el orden en que se leen. Los valores por defecto son los de siempre.
+const CONDICIONES = [
+    ["deliveryTime", "Entrega"], ["paymentMethod", "Forma de pago"], ["validity", "Validez"],
+    ["elaboratedBy", "Elaborado por"], ["warranty", "Garantía"], ["observations", "Observaciones"],
+];
+const condicionesNuevas = (user) => ({
+    warranty: "ÚNICAMENTE EN EQUIPOS, 12 MESES SOBRE DESPERFECTOS DE FÁBRICA EN DISPOSITIVOS.",
+    deliveryTime: "1-2 DÍAS HÁBILES",
+    paymentMethod: "50% Anticipo - 50% Contra entrega",
+    validity: "15 días hábiles o hasta agotar existencias.",
+    elaboratedBy: user?.name || "Nombre del Vendedor",
+    observations: "No se cubre garantía por daños provocados por energía eléctrica si no cuenta con la protección adecuada, vandalismo, mal manejo de los equipos, o intervención de personal ajeno a Grupo AC. INCLUYE INSTALACIÓN DE EQUIPOS."
+});
+
+function Renglon({ it, n, unico, malos, nuevo, onCambiar, onQuitar }) {
+    const idError = `error-${it.clave}`;
+    const numerico = (campo) => ({
+        value: it[campo], onChange: (v) => onCambiar(it.clave, campo, v), "data-campo": `${campo}-${it.clave}`,
+        "aria-invalid": malos.includes(campo) ? "true" : undefined, "aria-describedby": idError,
+    });
+    return (
+        <li className={`uc-ren ${nuevo ? "es-nuevo" : ""}`}>
+            <div className="uc-caja">
+                <label className="uc-celda uc-cant"><span>Cant.</span><CampoNumero {...numerico("quantity")} aria-label={`Cantidad, renglón ${n}`} /></label>
+                <label className="uc-celda uc-que"><span>Descripción</span>
+                    <AreaCrece rows={1} sinSaltos value={it.description} onChange={(v) => onCambiar(it.clave, "description", v)} data-campo={`description-${it.clave}`} placeholder="Equipo o trabajo" aria-label={`Descripción, renglón ${n}`} />
+                </label>
+                <label className="uc-celda uc-precio"><span>Precio unitario</span><CampoNumero dinero {...numerico("listPrice")} placeholder="0.00" aria-label={`Precio unitario en quetzales, renglón ${n}`} /></label>
+                <label className="uc-celda uc-dcto"><span>% desc.</span><CampoNumero {...numerico("discount")} placeholder="0" aria-label={`Porcentaje de descuento, renglón ${n}`} /></label>
+            </div>
+            <div className="uc-importe">
+                <b className={`tit junto${claseMonto(it.subtotalItem)}`}>{formatCurrency(it.subtotalItem)}</b>
+                {numero(it.discount) > 0 && !camposMalos(it).length && <small className="junto">Oferta {formatCurrency(precioOferta(it))}</small>}
+            </div>
+            <button type="button" className="bot-ic es-rojo" disabled={unico} onClick={() => onQuitar(it.clave)} aria-label={`Quitar renglón ${n}`} title="Quitar renglón"><Trash2 aria-hidden="true" /></button>
+            <div className="campo-error" id={idError} role="alert">{malos.map((k) => REGLAS[k].texto).join(" ")}</div>
+        </li>
+    );
+}
 
 export default function QuotationForm() {
     const navigate = useNavigate();
     const { id } = useParams();
     const { user } = useAuth();
-    const [loading, setLoading] = useState(false);
+    const { avisar, fallo } = useAvisos();
 
-    // --- ESTADOS ---
+    // Al editar no se muestra el formulario hasta tener la cotización: así nunca se ve (ni se guarda) uno a medio cargar
+    const [estado, setEstado] = useState(id ? "cargando" : "listo"); // cargando | listo | error
+    const [guardando, setGuardando] = useState(false);
+    const [correlativo, setCorrelativo] = useState(null);
     const [client, setClient] = useState(null);
     // Solo para ubicar la cotizacion mas rapido dentro del modulo -nunca se
     // manda al PDF.
     const [projectReference, setProjectReference] = useState("");
     // Descripción general del proyecto: SÍ sale en el PDF (solo si se llena).
     const [projectDescription, setProjectDescription] = useState("");
+    const [items, setItems] = useState(() => [renglonNuevo()]);
+    const [terms, setTerms] = useState(() => condicionesNuevas(user));
+    // errores: { client, items, malos: { claveDeRenglon: [campos] } }. Aparecen al intentar guardar.
+    const [errores, setErrores] = useState({ malos: {} });
+    const [nuevo, setNuevo] = useState(null);
+    const forma = useRef(null);
+    const enfocar = useRef(null); // data-campo que recibe el foco tras el próximo pintado
 
-    // 2. Orden de columnas cambiado: Cantidad primero
-    const [items, setItems] = useState([
-        // Cambiamos unitPrice por listPrice y total por subtotalItem
-        { quantity: 1, description: "", listPrice: 0, discount: 0, subtotalItem: 0 }
-    ]);
+    const totals = totalesDe(items);
+    const folio = correlativo ? formatQuotationId(correlativo) : "";
 
-    const [totals, setTotals] = useState({ subtotal: 0, tax: 0, total: 0 });
+    const cargar = useCallback(() => quotationService.getById(id)
+        .then((data) => {
+            setCorrelativo(data.correlativo);
+            setClient(data.client);
+            setProjectReference(data.projectReference || "");
+            setProjectDescription(data.projectDescription || "");
+            const guardados = data.items.length ? data.items.map(renglonDe) : [renglonNuevo()];
+            setItems(guardados);
+            // un renglón antiguo que no cumple las reglas (p. ej. descuento con decimales) no suma: se señala desde el inicio
+            setErrores({ malos: Object.fromEntries(guardados.map((it) => [it.clave, camposMalos(it)]).filter(([, l]) => l.length)) });
+            setTerms(Object.fromEntries(CONDICIONES.map(([k]) => [k, data[k] || ""])));
+            setEstado("listo");
+        })
+        .catch((error) => {
+            console.error(error);
+            setEstado("error");
+        }), [id]);
 
-    // 3. Textos del Pie de Página (Con valores por defecto de tu imagen)
-    const [terms, setTerms] = useState({
-        warranty: "ÚNICAMENTE EN EQUIPOS, 12 MESES SOBRE DESPERFECTOS DE FÁBRICA EN DISPOSITIVOS.",
-        deliveryTime: "1-2 DÍAS HÁBILES",
-        paymentMethod: "50% Anticipo - 50% Contra entrega",
-        validity: "15 días hábiles o hasta agotar existencias.",
-        elaboratedBy: user?.name || "Nombre del Vendedor",
-        observations: "No se cubre garantía por daños provocados por energía eléctrica si no cuenta con la protección adecuada, vandalismo, mal manejo de los equipos, o intervención de personal ajeno a Grupo AC. INCLUYE INSTALACIÓN DE EQUIPOS."
+    useEffect(() => { if (id) cargar(); }, [id, cargar]);
+
+    useEffect(() => {
+        if (!enfocar.current) return;
+        const el = forma.current?.querySelector(`[data-campo="${enfocar.current}"]`);
+        enfocar.current = null;
+        el?.focus();
     });
 
-    // --- CÁLCULOS ---
-    useEffect(() => {
-        // Suma los subtotales de línea YA redondeados, para que el total
-        // que se muestra siempre coincida con la suma de los ítems.
-        const total = roundCurrency(
-            items.reduce((acc, item) => acc + (Number(item.subtotalItem) || 0), 0)
-        );
-        const subtotal = roundCurrency(total / 1.12);
-        const tax = roundCurrency(total - subtotal);
-        setTotals({ subtotal, tax, total });
-    }, [items]);
-
-    useEffect(() => {
-        if (id) {
-            setLoading(true);
-            quotationService.getById(id)
-                .then(data => {
-                    setClient(data.client);
-                    setProjectReference(data.projectReference || "");
-                    setProjectDescription(data.projectDescription || "");
-
-                    const formattedItems = data.items.map(i => ({
-                        quantity: Number(i.quantity),
-                        description: i.description,
-                        listPrice: Number(i.listPrice),
-                        discount: Number(i.discountPercent || 0),
-                        subtotalItem: Number(i.subtotalItem)
-                    }));
-                    setItems(formattedItems);
-
-                    setTerms({
-                        warranty: data.warranty || "",
-                        deliveryTime: data.deliveryTime || "",
-                        paymentMethod: data.paymentMethod || "",
-                        validity: data.validity || "",
-                        elaboratedBy: data.elaboratedBy || "",
-                        observations: data.observations || ""
-                    });
-                })
-                .catch(error => {
-                    console.error(error);
-                    Swal.fire("Error", "No se pudo cargar la cotización", "error");
-                })
-                .finally(() => setLoading(false));
+    // --- RENGLONES ---
+    const cambiarRenglon = (clave, campo, valor) => {
+        const cambiado = (it) => (campo === "description" ? { ...it, description: valor } : conImporte({ ...it, [campo]: valor }));
+        setItems((prev) => prev.map((it) => (it.clave === clave ? cambiado(it) : it)));
+        // lo ya señalado se quita en cuanto queda bien
+        if (REGLAS[campo] && (errores.items || (errores.malos[clave]?.includes(campo) && REGLAS[campo].vale(valor)))) {
+            setErrores((prev) => ({ ...prev, items: "", malos: { ...prev.malos, [clave]: (prev.malos[clave] || []).filter((k) => k !== campo || !REGLAS[campo].vale(valor)) } }));
         }
-    }, [id]);
-
-    // --- LÓGICA DE ÍTEMS ---
-    const handleItemChange = (index, field, value) => {
-        const newItems = [...items];
-        newItems[index][field] = value;
-
-        const qty = Number(newItems[index].quantity) || 0;
-        const price = Number(newItems[index].listPrice) || 0;
-        const disc = Number(newItems[index].discount) || 0;
-
-        const priceWithDiscount = price * (1 - disc / 100);
-        newItems[index].subtotalItem = roundCurrency(qty * priceWithDiscount);
-
-        setItems(newItems);
     };
 
-    const addItem = () => {
-        setItems([...items, { quantity: 1, description: "", listPrice: 0, discount: 0, subtotalItem: 0 }]);
+    const agregar = () => {
+        const it = renglonNuevo();
+        setItems((prev) => [...prev, it]);
+        setErrores((prev) => ({ ...prev, items: "" }));
+        setNuevo(it.clave);
+        enfocar.current = `description-${it.clave}`;
     };
 
-    const removeItem = (index) => {
+    const quitar = (clave) => {
         if (items.length === 1) return;
-        setItems(items.filter((_, i) => i !== index));
+        const i = items.findIndex((it) => it.clave === clave);
+        const quedan = items.filter((it) => it.clave !== clave);
+        setItems(quedan);
+        enfocar.current = `description-${quedan[Math.max(0, i - 1)].clave}`;
     };
 
     // --- GUARDAR ---
-    // Por defecto, al editar se genera una NUEVA cotización (nuevo correlativo): así funciona
-    // siempre. inPlace=true es solo para casos especiales (botón aparte): actualiza la misma.
-    const handleSubmit = async (e, inPlace = false) => {
-        e.preventDefault();
-        if (!client) return Swal.fire("Error", "Debes seleccionar un cliente", "error");
-        if (totals.total === 0) return Swal.fire("Error", "La cotización no puede estar vacía", "error");
+    // Al editar, lo principal es "Actualizar esta": conserva el número. "Guardar como nueva" crea otra con otro correlativo
+    // y deja intacta la original (decisión del dueño, 2026-12-22).
+    const guardar = async (misma) => {
+        if (guardando) return;
+        const malos = Object.fromEntries(items.map((it) => [it.clave, camposMalos(it)]).filter(([, l]) => l.length));
+        const hayMalos = Object.keys(malos).length > 0;
+        const e = {
+            client: client ? "" : "Elija el cliente.",
+            items: !hayMalos && totals.total === 0 ? "Falta el precio de al menos un renglón." : "",
+            malos,
+        };
+        setErrores(e);
+        if (e.client || e.items || hayMalos) {
+            const [primero] = Object.keys(malos);
+            enfocar.current = e.client ? "cliente" : hayMalos ? `${malos[primero][0]}-${primero}` : `listPrice-${items[0].clave}`;
+            return;
+        }
 
-        setLoading(true);
+        setGuardando(true);
         const payload = {
             clientId: client.id,
             projectReference: projectReference.trim(),
             projectDescription: projectDescription.trim(),
-            items: items.map(item => ({
-                quantity: item.quantity,
-                description: item.description,
-                listPrice: item.listPrice,
-                discountPercent: item.discount,
-                subtotalItem: item.subtotalItem
-            })),
+            items: items.map(renglonParaGuardar),
             subtotal: totals.subtotal,
             tax: totals.tax,
             total: totals.total,
             ...terms
         };
-
         try {
-            /*if (id) {
+            if (id && misma) {
                 await quotationService.update(id, payload);
-                Swal.fire("¡Actualizado!", "La cotización ha sido modificada", "success");
+                avisar(`${folio} actualizada, con el mismo número`);
             } else {
-                await quotationService.create(payload);
-                Swal.fire("¡Creado!", "Cotización guardada exitosamente", "success");
-            }*/
-            if (id && inPlace) {
-                await quotationService.update(id, payload);
-            } else {
-                await quotationService.create(payload);
+                const creada = await quotationService.create(payload);
+                const numeroNuevo = creada?.correlativo ? formatQuotationId(creada.correlativo) : "";
+                avisar(id
+                    ? (numeroNuevo ? `Guardada como ${numeroNuevo}. ${folio} no cambió` : `Guardada con otro número. ${folio} no cambió`)
+                    : (numeroNuevo ? `${numeroNuevo} guardada` : "Cotización guardada"));
             }
-
-            Swal.fire(
-                "¡Cotización Guardada!",
-                id && inPlace
-                    ? "Se actualizó la misma cotización (mismo correlativo)."
-                    : id ? "Se ha generado una nueva versión con un nuevo correlativo." : "Cotización creada exitosamente",
-                "success"
-            );
             navigate("/app/quotations");
         } catch (error) {
             console.error(error);
-            Swal.fire("Error", "No se pudo guardar", "error");
-        } finally {
-            setLoading(false);
+            fallo("No se pudo guardar", "Lo que escribió sigue aquí. Revise su conexión e intente de nuevo.");
+            setGuardando(false);
         }
     };
 
-    const handleKeyDown = (e) => {
-        if (e.key === 'Enter' && e.target.tagName === 'INPUT') {
-            e.preventDefault();
-        }
+    const alEnviar = (e) => {
+        e.preventDefault();
+        // la ventana "Nuevo cliente" vive dentro de este formulario en React: su envío no debe guardar la cotización
+        if (e.target === e.currentTarget) guardar(Boolean(id));
     };
 
-    // Fecha actual para mostrar en el encabezado
-    const today = new Date().toLocaleDateString();
+    // Igual que siempre: Enter dentro de un campo no envía la cotización a medias
+    const alTeclear = (e) => {
+        if (e.key === "Enter" && e.currentTarget.contains(e.target) && /^(INPUT|TEXTAREA)$/.test(e.target.tagName) && !("multilinea" in e.target.dataset)) e.preventDefault();
+    };
+
+    const titulo = id ? `Editar ${folio || "cotización"}` : "Nueva cotización";
+    const cabecera = (
+        <header className="uc-cab entra">
+            <button type="button" className="bot-ic uc-atras" onClick={() => navigate(-1)} aria-label="Volver" title="Volver"><ChevronLeft aria-hidden="true" /></button>
+            <h1 className="tit">{titulo}</h1>
+            <p>Fecha <b className="junto">{fechaCorta(new Date())}</b></p>
+        </header>
+    );
+
+    if (estado !== "listo") {
+        return (
+            <div className="pantalla uc">
+                {cabecera}
+                {estado === "error" ? (
+                    <div className="vacio" role="alert">
+                        <b className="tit">No se pudo cargar la cotización</b>Revise su conexión e intente de nuevo.<br />
+                        <button type="button" className="bot bot-azul" onClick={() => { setEstado("cargando"); cargar(); }}>Reintentar</button>
+                    </div>
+                ) : (
+                    <div className="papel" role="status" aria-label="Cargando la cotización">
+                        <div className="papel-hoja" style={{ display: "grid", gap: 26, padding: "40px 32px" }}>{[52, 84, 70, 92, 61, 78, 88].map((w) => <i key={w} className="hueso" style={{ width: `${w}%`, height: 20 }} />)}</div>
+                    </div>
+                )}
+            </div>
+        );
+    }
 
     return (
-        <div className="max-w-5xl mx-auto pb-10">
-            {/* Botón Volver */}
-            <div className="flex items-center gap-4 mb-6">
-                <button onClick={() => navigate(-1)} className="p-2 hover:bg-surface-hover rounded-full text-ink-muted">
-                    <ArrowLeft size={24} />
-                </button>
-                <h1 className="title-xl">
-                    {id ? "Editar" : "Nueva"} <span className="serif-accent">Cotización</span>
-                </h1>
-            </div>
+        <div className="pantalla uc">
+            {cabecera}
+            <form ref={forma} className="uc-forma" onSubmit={alEnviar} onKeyDown={alTeclear} noValidate>
+                <div className="papel entra" style={{ "--i": 1 }}>
+                    <div className="papel-hoja">
+                        <i className="papel-franja" aria-hidden="true" />
 
-            <form onSubmit={handleSubmit} onKeyDown={handleKeyDown} className="space-y-6">
+                        <section className="uc-datos" aria-label="Cliente y proyecto">
+                            <CampoCliente cliente={client} error={errores.client} onElegir={(c) => { setClient(c); if (c) { setErrores((prev) => ({ ...prev, client: "" })); enfocar.current = "referencia"; } }} />
+                            <label className="uc-campo">Referencia <i>(solo se ve aquí)</i>
+                                <AreaCrece rows={1} sinSaltos data-campo="referencia" placeholder="Ej. Bodega zona 4" value={projectReference} onChange={setProjectReference} />
+                            </label>
+                            <label className="uc-campo uc-desc">
+                                <span className="uc-contador">Descripción del proyecto <i className="junto">{projectDescription.length} de {MAX_DESCRIPCION}</i></span>
+                                <AreaCrece rows={3} llena data-multilinea maxLength={MAX_DESCRIPCION} placeholder="Opcional. Se imprime en el PDF antes de los equipos." value={projectDescription} onChange={setProjectDescription} />
+                            </label>
+                        </section>
 
-                {/* === SECCIÓN 1: ENCABEZADO (Estructura de la Imagen 1) === */}
-                <div className="card p-8">
-                    <div className="flex flex-col md:flex-row justify-between gap-8">
-
-                        {/* Izquierda: Datos del Cliente */}
-                        <div className="flex-1 space-y-4">
-                            <div className="flex items-center gap-2 mb-2">
-                                <label className="font-bold text-ink w-24">Fecha:</label>
-                                <span className="text-ink-2 flex items-center gap-2 bg-surface-base px-3 py-1 rounded">
-                                    <Calendar size={16} /> {today}
-                                </span>
+                        <section aria-label="Equipos y trabajos">
+                            <div className="uc-ren uc-tira" aria-hidden="true"><div className="uc-caja"><span>Cant.</span><span>Descripción</span><span>P. unitario</span><span>% desc.</span></div><span>Total</span></div>
+                            <ol className="uc-renglones">
+                                {items.map((it, i) => (
+                                    <Renglon key={it.clave} it={it} n={i + 1} unico={items.length === 1} malos={errores.malos[it.clave] || []} nuevo={it.clave === nuevo} onCambiar={cambiarRenglon} onQuitar={quitar} />
+                                ))}
+                            </ol>
+                            <div className="uc-agrega">
+                                <button type="button" onClick={agregar}><Plus aria-hidden="true" />Agregar renglón</button>
+                                <div className="campo-error" role="alert">{errores.items}</div>
                             </div>
+                        </section>
 
-                            <div className="flex flex-col gap-1">
-                                <label className="font-bold text-ink">Cliente:</label>
-                                <ClientSearch onSelect={setClient} selectedClient={client} />
-                            </div>
-
-                            {client && (
-                                <>
-                                    <div className="flex gap-2">
-                                        <label className="font-bold text-ink w-24">Dirección:</label>
-                                        <span className="text-ink-2 border-b border-surface-border flex-1">{client.address || "---"}</span>
-                                    </div>
-                                    <div className="flex gap-2">
-                                        <label className="font-bold text-ink w-24">NIT:</label>
-                                        <span className="text-ink-2 border-b border-surface-border flex-1">{client.taxId || "---"}</span>
-                                    </div>
-                                </>
-                            )}
-                        </div>
-
-                        {/* Derecha: Referencia interna del proyecto */}
-                        <div className="flex-1 flex flex-col justify-start gap-1">
-                            <label className="font-bold text-ink">Referencia de proyecto</label>
-                            <input
-                                type="text"
-                                placeholder="Ej. Bodega Zona 4 -para ubicarla más rápido"
-                                className="field w-full focus:ring-orange-500 focus:border-orange-500"
-                                value={projectReference}
-                                onChange={(e) => setProjectReference(e.target.value)}
-                            />
-                            <p className="text-xs text-ink-muted">Solo se ve aquí dentro del sistema, no sale en el PDF.</p>
-                        </div>
-                    </div>
-
-                    {/* Descripción del proyecto -sí sale en el PDF si se llena */}
-                    <div className="mt-4 flex flex-col gap-1">
-                        <label className="font-bold text-ink">Descripción del proyecto o servicio <span className="font-normal text-ink-muted">(opcional)</span></label>
-                        <textarea
-                            rows={4}
-                            maxLength={5000}
-                            placeholder="Ej. Instalación de sistema de videovigilancia en bodega de 800 m², con cableado estructurado y grabación en la nube..."
-                            className="field w-full focus:ring-orange-500 focus:border-orange-500 resize-y"
-                            value={projectDescription}
-                            onChange={(e) => setProjectDescription(e.target.value)}
-                        />
-                        <p className="text-xs text-ink-muted">Sí se imprime en el PDF, antes de la tabla de ítems. Si lo dejas vacío, el PDF no cambia. {projectDescription.length}/5000</p>
-                    </div>
-                </div>
-
-                {/* === SECCIÓN 2: TABLA DE ÍTEMS (Cantidad Primero) === */}
-                <div className="card overflow-hidden">
-                    <div className="overflow-x-auto">
-                        <table className="w-full text-left min-w-[800px]">
-                            <thead className="bg-orange-700 text-white">
-                                <tr>
-                                    <th className="px-4 py-3 w-[10%] text-center font-bold">Cantidad</th>
-                                    <th className="px-4 py-3 w-[50%] font-bold text-center">Descripción</th>
-                                    <th className="px-4 py-3 w-[15%] text-right font-bold">P. Unitario</th>
-                                    <th className="px-4 py-3 w-[10%] text-center font-bold">% Desc.</th>
-                                    <th className="px-4 py-3 w-[10%] text-right font-bold">P. Oferta</th>
-                                    <th className="px-4 py-3 w-[15%] text-right font-bold">P. Total</th>
-                                    <th className="px-4 py-3 w-[5%]"></th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-surface-border">
-                                {items.map((item, index) => {
-                                    // Calculamos el precio con descuento por unidad solo para mostrarlo
-                                    const listPrice = Number(item.listPrice) || 0;
-                                    const discount = Number(item.discount) || 0;
-                                    const discountedUnitPrice = listPrice * (1 - discount / 100);
-
+                        <section className="uc-cond" aria-labelledby="uc-condiciones">
+                            <h2 className="tit" id="uc-condiciones">Condiciones</h2>
+                            <div className="uc-cond-campos">
+                                {CONDICIONES.map(([k, texto]) => {
+                                    const larga = k === "observations";
                                     return (
-                                        <tr key={index} className="hover:bg-surface-hover">
-                                            {/* 1. Cantidad */}
-                                            <td className="p-2">
-                                                <input
-                                                    type="number" min="1"
-                                                    className="field w-full rounded text-center focus:ring-orange-500"
-                                                    value={item.quantity}
-                                                    onChange={(e) => handleItemChange(index, 'quantity', Number(e.target.value))}
-                                                />
-                                            </td>
-
-                                            {/* 2. Descripción */}
-                                            <td className="p-2">
-                                                <input
-                                                    type="text"
-                                                    className="field w-full rounded focus:ring-orange-500"
-                                                    placeholder="Descripción del producto..."
-                                                    value={item.description}
-                                                    onChange={(e) => handleItemChange(index, 'description', e.target.value)}
-                                                />
-                                            </td>
-
-                                            {/* 3. Precio Lista (El precio base) */}
-                                            <td className="p-2">
-                                                <input
-                                                    type="number" min="0" step="0.01"
-                                                    className="field w-full rounded text-right focus:ring-orange-500"
-                                                    value={item.listPrice}
-                                                    onChange={(e) => handleItemChange(index, 'listPrice', Number(e.target.value))}
-                                                />
-                                            </td>
-
-                                            {/* 4. % Descuento */}
-                                            <td className="p-2">
-                                                <input
-                                                    type="number" min="0" max="100"
-                                                    className="w-full p-2 border border-surface-border rounded text-center focus:ring-2 focus:ring-orange-500 outline-none bg-accent/10 font-bold text-accent"
-                                                    value={item.discount}
-                                                    onChange={(e) => handleItemChange(index, 'discount', Number(e.target.value))}
-                                                />
-                                            </td>
-
-                                            {/* 5. Precio Unitario Oferta (Solo lectura) */}
-                                            <td className="p-2 text-right font-medium text-info bg-info/10">
-                                                {formatCurrency(discountedUnitPrice)}
-                                            </td>
-
-                                            {/* 6. Total Calculado de la línea (SubtotalItem) */}
-                                            <td className="p-2 text-right font-bold text-ink">
-                                                {formatCurrency(item.subtotalItem)}
-                                            </td>
-
-                                            {/* 7. Botón Borrar */}
-                                            <td className="p-2 text-center">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => removeItem(index)}
-                                                    className="text-bad hover:text-bad transition-colors"
-                                                >
-                                                    <Trash2 size={18} />
-                                                </button>
-                                            </td>
-                                        </tr>
+                                        <label key={k} className="uc-campo">{texto}
+                                            <AreaCrece rows={1} sinSaltos={!larga} className={larga ? "uc-largo" : undefined} {...(larga ? { "data-multilinea": "" } : {})} value={terms[k]} onChange={(v) => setTerms((prev) => ({ ...prev, [k]: v }))} />
+                                        </label>
                                     );
                                 })}
-                            </tbody>
-                        </table>
+                            </div>
+                        </section>
                     </div>
-
-
-                    <div className="p-2 bg-surface-base border-t border-surface-border">
-                        <button
-                            type="button"
-                            onClick={addItem}
-                            className="flex items-center gap-2 text-accent hover:text-accent font-bold text-sm px-4 py-2"
-                        >
-                            <Plus size={16} /> Agregar Fila
-                        </button>
-                    </div>
+                    <i className="papel-doblez" aria-hidden="true" />
                 </div>
 
-                {/* === SECCIÓN 3: TOTALES Y PIE DE PÁGINA (Estructura de la Imagen 2) === */}
-                <div className="flex flex-col md:flex-row gap-6">
-
-                    {/* Izquierda: Términos y Condiciones (Editable) */}
-                    <div className="card flex-1 p-6 space-y-3 text-sm">
-
-                        <div className="grid grid-cols-[120px_1fr] items-center gap-2">
-                            <label className="font-bold text-ink">Garantía:</label>
-                            <input
-                                className="bg-transparent placeholder:text-ink-soft w-full p-1 border-b border-surface-border focus:border-orange-500 outline-none text-ink-2"
-                                value={terms.warranty}
-                                onChange={(e) => setTerms({ ...terms, warranty: e.target.value })}
-                            />
-                        </div>
-
-                        <div className="grid grid-cols-[120px_1fr] items-center gap-2">
-                            <label className="font-bold text-ink">Entrega:</label>
-                            <input
-                                className="bg-transparent placeholder:text-ink-soft w-full p-1 border-b border-surface-border focus:border-orange-500 outline-none text-ink-2"
-                                value={terms.deliveryTime}
-                                onChange={(e) => setTerms({ ...terms, deliveryTime: e.target.value })}
-                            />
-                        </div>
-
-                        <div className="grid grid-cols-[120px_1fr] items-center gap-2">
-                            <label className="font-bold text-ink">Forma de pago:</label>
-                            <input
-                                className="bg-transparent placeholder:text-ink-soft w-full p-1 border-b border-surface-border focus:border-orange-500 outline-none text-ink-2 italic"
-                                value={terms.paymentMethod}
-                                onChange={(e) => setTerms({ ...terms, paymentMethod: e.target.value })}
-                            />
-                        </div>
-
-                        {/* Campo de Validez en la Interfaz */}
-                        <div className="grid grid-cols-[120px_1fr] items-center gap-2">
-                            <label className="font-bold text-ink">Validez:</label>
-                            <input
-                                className="bg-transparent placeholder:text-ink-soft w-full p-1 border-b border-surface-border focus:border-orange-500 outline-none text-ink-2"
-                                value={terms.validity}
-                                onChange={(e) => setTerms({ ...terms, validity: e.target.value })}
-                            />
-                        </div>
-
-                        <div className="grid grid-cols-[120px_1fr] items-center gap-2">
-                            <label className="font-bold text-ink">Elaborado por:</label>
-                            <input
-                                className="bg-transparent placeholder:text-ink-soft w-full p-1 border-b border-surface-border focus:border-orange-500 outline-none text-info"
-                                value={terms.elaboratedBy}
-                                onChange={(e) => setTerms({ ...terms, elaboratedBy: e.target.value })}
-                            />
-                        </div>
-
-                        <div className="pt-2">
-                            <label className="font-bold text-ink block mb-1">Observaciones:</label>
-                            <textarea
-                                rows="3"
-                                className="bg-surface-base placeholder:text-ink-soft w-full p-2 border border-surface-border rounded focus:border-orange-500 outline-none text-ink-2 text-xs resize-none"
-                                value={terms.observations}
-                                onChange={(e) => setTerms({ ...terms, observations: e.target.value })}
-                            />
-                        </div>
+                <div className="carpeta uc-barra sobre-marino entra" style={{ "--i": 2 }}>
+                    <i className="carpeta-n" /><i className="carpeta-a" /><i className="carpeta-fondo" />
+                    <div className="uc-botones">
+                        {guardando ? <button type="button" className="bot bot-naranja" disabled>Guardando...</button>
+                            : id ? (
+                                <>
+                                    <button type="submit" className="bot bot-naranja es-doble"><span>Actualizar esta<small>sigue siendo {folio}</small></span></button>
+                                    <button type="button" className="bot bot-marino es-doble" onClick={() => guardar(false)}><span>Guardar como nueva<small>con otro número</small></span></button>
+                                </>
+                            ) : <button type="submit" className="bot bot-naranja">Guardar cotización</button>}
                     </div>
-
-                    {/* Derecha: Totales y Botón Guardar */}
-                    <div className="flex flex-col gap-3">
-                        <div className="card p-4">
-                            <div className="flex justify-between py-2 text-ink-2">
-                                <span>Subtotal:</span>
-                                <span>{formatCurrency(totals.subtotal)}</span>
-                            </div>
-                            <div className="flex justify-between py-2 text-ink-2 border-b border-surface-border">
-                                <span>IVA (12%):</span>
-                                <span>{formatCurrency(totals.tax)}</span>
-                            </div>
-
-                            <div className="flex justify-between items-center bg-orange-700 text-white p-3 rounded mt-2">
-                                <span className="font-bold text-lg">TOTAL</span>
-                                <span className="font-bold text-xl">{formatCurrency(totals.total)}</span>
-                            </div>
-                        </div>
-
-                        <button
-                            type="submit"
-                            disabled={loading}
-                            className="w-full bg-blue-700 hover:bg-blue-800 text-white font-bold py-4 px-4 rounded-lg flex items-center justify-center gap-2 shadow-lg transition-all"
-                        >
-                            <Save size={20} />
-                            {loading ? "Generando..." : id ? "Guardar como nueva cotización" : "Guardar Cotización"}
-                        </button>
-
-                        {id && (
-                            <button
-                                type="button"
-                                disabled={loading}
-                                onClick={(e) => handleSubmit(e, true)}
-                                className="w-full mt-3 bg-surface-card hover:bg-surface-hover border border-surface-border text-ink font-medium py-3 px-4 rounded-lg flex items-center justify-center gap-2 transition-all"
-                            >
-                                <Save size={18} />
-                                Solo actualizar esta (mismo número)
-                            </button>
-                        )}
-
+                    <div className="carpeta-total" aria-live="polite">
+                        <b className={`tit junto${claseMonto(totals.total)}`}>{formatCurrency(totals.total)}</b>
+                        <span><i className="junto">Subtotal {conMiles(totals.subtotal)}</i> <i className="junto">IVA {conMiles(totals.tax)}</i></span>
                     </div>
-
                 </div>
-
             </form>
         </div>
     );
