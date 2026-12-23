@@ -7,6 +7,11 @@ export const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 // Texto sin tildes ni mayúsculas, para comparar lo que se escribe en un buscador.
 export const sinTildes = (texto) => String(texto ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
+// Teléfono o NIT sin guiones, espacios ni paréntesis: «55000148» encuentra «5500-0148» y al revés.
+const SEPARADORES = /[\s\-().]/g;
+export const sinSeparadores = (texto) => sinTildes(texto).replace(SEPARADORES, "");
+export const coincideNumero = (valor, busca) => /\d/.test(busca) && sinSeparadores(valor).includes(sinSeparadores(busca));
+
 // "21 dic 2026", en la fecha local de quien mira (igual que formatDate).
 export const fechaCorta = (valor) => {
   const d = new Date(valor);

@@ -44,6 +44,7 @@ body:has(.soli) .aviso-breve.is-visible { transform: translate(-50%, 0); }
 
 /* renglones iguales: título hasta 2 líneas; folio, empresa y días en la tercera */
 .soli-lista { position: relative; height: 100%; overflow: hidden auto; scroll-snap-type: y proximity; scrollbar-width: none; }
+.soli-lista.se-arrastra { scroll-snap-type: none; }
 .soli-lista::-webkit-scrollbar { display: none; }
 .soli-lista li { position: relative; height: var(--fila); scroll-snap-align: start; }
 .soli-lista li:not(:last-child)::after { content: ""; position: absolute; left: 20px; right: 20px; bottom: 0; height: 1px; background: var(--raya); }

@@ -46,9 +46,9 @@ function Barra({ lista, n }) {
     const y = e.clientY;
     const desde = u.scrollTop;
     b.setPointerCapture(e.pointerId);
-    u.style.scrollSnapType = "none";
-    b.onpointermove = (m) => { u.scrollTop = desde + ((m.clientY - y) * u.scrollHeight) / u.clientHeight; };
-    b.onpointerup = b.onpointercancel = () => { b.onpointermove = null; u.style.scrollSnapType = ""; };
+    u.classList.add("se-arrastra");
+    b.onpointermove = (m) => u.scrollTo(0, desde + ((m.clientY - y) * u.scrollHeight) / u.clientHeight);
+    b.onpointerup = b.onpointercancel = () => { b.onpointermove = null; u.classList.remove("se-arrastra"); };
   };
   return <i ref={barra} className="soli-barra" aria-hidden="true" onPointerDown={arrastrar} />;
 }

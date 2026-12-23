@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { clientService } from "../../services/client.service";
-import { sinTildes } from "../../utils/vigencia";
+import { coincideNumero, sinTildes } from "../../utils/vigencia";
 import ClientModal from "../ClientModal";
 
 const MAX_VISIBLES = 40;
@@ -23,7 +23,8 @@ export default function CampoCliente({ cliente, onElegir, error }) {
   }, [cliente]);
 
   const busca = sinTildes(texto.trim());
-  const hallados = busca ? todos.filter((c) => sinTildes(`${c.name} ${c.taxId || ""}`).includes(busca)) : [];
+  const hallados = busca ? todos.filter((c) => sinTildes(`${c.name} ${c.taxId || ""}`).includes(busca) || coincideNumero(c.taxId, busca)) : [];
+  const escrito = /^[\d\s-]+k?$/i.test(texto.trim()) ? "" : texto.trim(); // un NIT no es el nombre
   const elegir = (c) => { setTexto(""); setAbierta(false); onElegir(c); };
 
   // flechas entre el campo y las opciones; Escape cierra la lista
@@ -69,7 +70,7 @@ export default function CampoCliente({ cliente, onElegir, error }) {
         </div>
       )}
       <div className="campo-error" id="error-cliente" role="alert">{error}</div>
-      <ClientModal isOpen={creando} onClose={() => setCreando(false)} onSuccess={(nuevo) => { cargar(); setCreando(false); if (nuevo) elegir(nuevo); }} />
+      <ClientModal isOpen={creando} nombreInicial={escrito} foco={escrito ? "taxId" : "name"} onClose={() => setCreando(false)} onSuccess={(nuevo) => { cargar(); setCreando(false); if (nuevo) elegir(nuevo); }} />
     </div>
   );
 }

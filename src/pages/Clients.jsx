@@ -9,7 +9,7 @@ import Ventana from "../components/plataforma/Ventana";
 import { useAvisos } from "../components/plataforma/avisos";
 import { useAuth } from "../context/AuthContext";
 import { useMedia } from "../utils/useMedia";
-import { plural, sinTildes } from "../utils/vigencia";
+import { coincideNumero, plural, sinSeparadores, sinTildes } from "../utils/vigencia";
 import "./clientes.css";
 
 const FILA = 62;            // alto fijo del renglón (igual en clientes.css): la lista muestra siempre renglones enteros
@@ -18,16 +18,26 @@ const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "
 const NECESARIOS = ["phone", "email", "taxId"];
 const BUSCABLES = [["name"], ["contactName"], ["taxId", "NIT "], ["phone"], ["email"], ["address"]];
 
+const NUMEROS = ["taxId", "phone"]; // se buscan con o sin guion
+
+const coincide = (c, k, busca) => sinTildes(c[k]).includes(busca) || (NUMEROS.includes(k) && coincideNumero(c[k], busca));
 const porNombre = (a, b) => a.name.localeCompare(b.name, "es");
 const incompleto = (c) => NECESARIOS.some((k) => !c[k]?.trim());
 const filasQueCaben = () => Math.max(6, Math.floor((window.innerHeight - ALTO_FUERA) / FILA));
 
-// Resalta lo buscado dentro del texto, sin importar tildes ni mayúsculas
-function Marca({ texto, busca }) {
+// Resalta lo buscado dentro del texto, sin importar tildes ni mayúsculas. numero: tampoco importan los guiones.
+function Marca({ texto, busca, numero = false }) {
     const plano = sinTildes(texto);
-    const i = busca && plano.length === texto.length ? plano.indexOf(busca) : -1;
+    let i = busca && plano.length === texto.length ? plano.indexOf(busca) : -1;
+    let fin = i + busca.length;
+    if (i < 0 && numero && coincideNumero(texto, busca)) {
+        const lugares = [...texto].flatMap((letra, n) => (sinSeparadores(letra) ? [n] : [])); // dónde está cada cifra en el texto original
+        const desde = sinSeparadores(texto).indexOf(sinSeparadores(busca));
+        i = lugares[desde];
+        fin = lugares[desde + sinSeparadores(busca).length - 1] + 1;
+    }
     if (i < 0) return texto;
-    return <>{texto.slice(0, i)}<mark>{texto.slice(i, i + busca.length)}</mark>{texto.slice(i + busca.length)}</>;
+    return <>{texto.slice(0, i)}<mark>{texto.slice(i, fin)}</mark>{texto.slice(fin)}</>;
 }
 
 function Copiar({ valor, que }) {
@@ -99,8 +109,8 @@ function Renglon({ c, campo, busca, elegido, una, onElegir, children }) {
                 aria-expanded={una ? elegido : undefined} aria-current={!una && elegido ? "true" : undefined}>
                 <span className="cli-nombre" title={c.name}><Marca texto={c.name} busca={busca} /></span>
                 {una && elegido ? <ChevronUp aria-hidden="true" />
-                    : otro ? <span className="cli-lado es-corto">{antes}<Marca texto={c[clave]} busca={busca} /></span>
-                        : c.phone ? <span className="cli-lado"><Marca texto={c.phone} busca={busca} /></span>
+                    : otro ? <span className="cli-lado es-corto">{antes}<Marca texto={c[clave]} busca={busca} numero={clave === "taxId"} /></span>
+                        : c.phone ? <span className="cli-lado"><Marca texto={c.phone} busca={busca} numero /></span>
                             : <span className="cli-lado es-corto">Sin teléfono</span>}
                 {!una && elegido && <i className="cli-pliegue" aria-hidden="true" />}
             </button>
@@ -162,7 +172,7 @@ export default function Clients() {
 
     const busca = sinTildes(searchTerm.trim());
     const hallados = useMemo(() => (clients || []).flatMap((c) => {
-        const campo = busca ? BUSCABLES.find(([k]) => sinTildes(c[k]).includes(busca)) : BUSCABLES[0];
+        const campo = busca ? BUSCABLES.find(([k]) => coincide(c, k, busca)) : BUSCABLES[0];
         return campo && (!porCompletar || incompleto(c)) ? [{ c, campo }] : [];
     }), [clients, busca, porCompletar]);
     const faltantes = useMemo(() => (clients || []).filter(incompleto).length, [clients]);
