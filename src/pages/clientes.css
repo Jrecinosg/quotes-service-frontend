@@ -20,8 +20,8 @@
 button.cli-renglon:hover:not(.es-elegido) { background: var(--sup2); }
 .cli-renglon:focus-visible { outline-offset: -3px; border-radius: 14px; }
 .cli-nombre { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-weight: 700; font-size: 15.5px; line-height: 1.28; letter-spacing: -.01em; overflow-wrap: anywhere; }
-.cli-lado { font-weight: 600; font-size: 15px; font-variant-numeric: tabular-nums; color: var(--ink2); white-space: nowrap; max-width: 170px; overflow: hidden; text-overflow: ellipsis; }
-.cli-lado.es-corto { font-size: 14px; line-height: 1.25; text-align: right; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+.cli-lado { font-weight: 600; font-size: 15px; font-variant-numeric: tabular-nums; color: var(--ink2); white-space: nowrap; max-width: 132px; overflow: hidden; text-overflow: ellipsis; }
+.cli-lado.es-corto { max-width: 170px; font-size: 14px; line-height: 1.25; text-align: right; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
 .cli mark { background: #FFD27A; color: #0A1A2F; border-radius: 3px; }
 .cli-renglon.es-elegido { padding-right: 36px; background: var(--sup); box-shadow: 0 0 0 1px var(--line), 0 14px 22px -18px rgba(10, 40, 110, .7); }
 .es-elegido .cli-nombre { font-weight: 800; }
@@ -108,8 +108,10 @@ button.cli-renglon:hover:not(.es-elegido) { background: var(--sup2); }
 .es-una .cli-lista li { height: auto; min-height: 62px; }
 .es-una .cli-renglon.es-elegido { height: auto; min-height: 60px; padding: 14px 20px 10px 24px; border-radius: 22px 22px 0 0; background: var(--tapa); box-shadow: none; }
 .es-una .es-elegido .cli-nombre { display: block; font-size: 18px; white-space: normal; } /* abierto: el nombre completo */
+.es-una .cli-renglon > svg { width: 22px; height: 22px; }
 .es-una .cli-ficha { margin-bottom: 20px; border-radius: 0 0 22px 22px; }
 .es-una .cli-tapa { padding: 4px 24px 16px; background: var(--tapa); box-shadow: none; }
+@container elegir (min-width: 503px) { .es-una .cli-renglon.es-elegido { padding: 14px 32px 10px; } .es-una .cli-tapa { padding: 4px 32px 16px; } } /* mismo borde que el resto de la ficha */
 @container elegir (max-width: 460px) {
   .es-una .cli-renglon { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 14px; }
   .es-una .cli-nombre { display: -webkit-box; white-space: normal; }
