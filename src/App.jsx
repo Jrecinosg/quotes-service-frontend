@@ -12,6 +12,7 @@ import QuotationForm from "./pages/QuotationForm";
 import QuotationDetails from "./pages/QuotationDetails";
 import Requests from "./pages/Requests";
 import RequestDetails from "./pages/RequestDetails";
+import RequestStaffDetails from "./pages/RequestStaffDetails";
 import Warranties from "./pages/Warranties";
 import WarrantyProjectForm from "./pages/WarrantyProjectForm";
 import WarrantyProjectDetails from "./pages/WarrantyProjectDetails";
@@ -85,6 +86,12 @@ function RequestsRoute() {
   return user?.role === 'CLIENT' ? <PortalSolicitudes /> : <Requests />;
 }
 
+// Una solicitud: el CLIENT conserva su vista del portal; el equipo ve la rediseñada.
+function RequestRoute() {
+  const { user } = useAuth();
+  return user?.role === 'CLIENT' ? <RequestDetails /> : <RequestStaffDetails />;
+}
+
 export default function App() {
   return (
     <AuthProvider>
@@ -121,7 +128,7 @@ export default function App() {
           <Route path="bitacora/pendientes" element={<StaffRoute><BitacoraPendientes /></StaffRoute>} />
           <Route path="bitacora/:id" element={<StaffRoute><BitacoraDetail /></StaffRoute>} />
           <Route path="requests" element={<RequestsRoute />} />
-          <Route path="requests/:id" element={<RequestDetails />} />
+          <Route path="requests/:id" element={<RequestRoute />} />
           <Route path="profile" element={<ProfilePage />} />
 
           {/* RUTA PROTEGIDA POR ROL ADMIN */}

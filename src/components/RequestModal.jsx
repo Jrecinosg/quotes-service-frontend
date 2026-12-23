@@ -1,118 +1,77 @@
-import { useState, useEffect } from "react";
-import { createPortal } from "react-dom";
-import { X, Send } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Send } from "lucide-react";
 import { requestService } from "../services/request.service";
 import { clientService } from "../services/client.service";
-import Swal from "sweetalert2";
+import { MAX_TEXTO, MAX_TITULO } from "../utils/solicitudes";
+import Ventana from "./plataforma/Ventana";
 
-// clients: si se pasa (colaborador creando a nombre de un cliente), muestra
-// el selector de empresa. Si se omite (cuenta CLIENT creando la suya), no.
-export default function RequestModal({ isOpen, onClose, onSuccess, forStaff = false, defaultClientId = "" }) {
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [clientId, setClientId] = useState(defaultClientId);
-  const [clients, setClients] = useState([]);
-  const [saving, setSaving] = useState(false);
+const porNombre = (a, b) => a.name.localeCompare(b.name, "es");
 
-  useEffect(() => {
-    if (forStaff && isOpen) {
-      clientService.getAll().then(setClients).catch(() => {});
-    }
-  }, [forStaff, isOpen]);
+// El equipo registra una solicitud a nombre de un cliente (el portal del cliente tiene la suya: PortalSolicitudes.jsx).
+// empresa: id del cliente ya elegido en la pantalla.
+export default function RequestModal({ empresa = "", onClose, onSuccess }) {
+  const [datos, setDatos] = useState({ clientId: String(empresa), title: "", description: "" });
+  const [clientes, setClientes] = useState(null);
+  const [sinClientes, setSinClientes] = useState(false);
+  const [errores, setErrores] = useState({});
+  const [guardando, setGuardando] = useState(false);
+  const formulario = useRef(null);
 
-  useEffect(() => {
-    setClientId(defaultClientId || "");
-  }, [defaultClientId, isOpen]);
+  const cargar = () => clientService.getAll().then((l) => { setClientes([...l].sort(porNombre)); setSinClientes(false); })
+    .catch((e) => { console.error(e); setSinClientes(true); });
+  useEffect(() => { cargar(); }, []);
 
-  const handleSubmit = async (e) => {
+  const cerrar = () => { if (!guardando) onClose(); };
+  const enviar = async (e) => {
     e.preventDefault();
-    setSaving(true);
+    if (guardando) return;
+    const malos = {};
+    if (!datos.clientId) malos.clientId = "Elija la empresa.";
+    if (!datos.title.trim()) malos.title = "Escriba un título corto.";
+    if (!datos.description.trim()) malos.description = "Cuente qué necesita el cliente.";
+    setErrores(malos);
+    const primero = Object.keys(malos)[0];
+    if (primero) { formulario.current.elements[primero].focus(); return; }
+    setGuardando(true);
     try {
-      const payload = forStaff ? { title, description, clientId } : { title, description };
-      const created = await requestService.create(payload);
-      Swal.fire("¡Enviada!", "La solicitud fue registrada.", "success");
-      setTitle("");
-      setDescription("");
-      onSuccess(created);
-      onClose();
+      onSuccess(await requestService.create({ title: datos.title.trim(), description: datos.description.trim(), clientId: datos.clientId }));
     } catch (error) {
       console.error(error);
-      Swal.fire("Error", error.response?.data?.error || "No se pudo enviar la solicitud.", "error");
-    } finally {
-      setSaving(false);
+      setGuardando(false);
+      setErrores({ general: `No se pudo enviar. ${error.response?.data?.error || "Revise su conexión e intente de nuevo; lo escrito sigue aquí."}` });
     }
   };
 
-  if (!isOpen) return null;
-
-  return createPortal(
-    <div className="modal-overlay animate-overlay-in fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4 overflow-y-auto">
-      <div className="card w-full max-w-md max-h-[90vh] overflow-y-auto animate-fade-in">
-        <div className="px-6 py-4 border-b border-line flex justify-between items-center">
-          <h2 className="text-ink font-bold text-lg">Nueva solicitud</h2>
-          <button type="button" onClick={onClose} className="text-ink-muted hover:text-ink">
-            <X size={24} />
-          </button>
+  const campo = (name) => ({
+    name, value: datos[name], "aria-invalid": errores[name] ? "true" : undefined, "aria-describedby": `soli-error-${name}`,
+    onChange: (e) => setDatos({ ...datos, [name]: e.target.value }),
+  });
+  const error = (name) => <div className="campo-error" id={`soli-error-${name}`} role="alert">{errores[name]}</div>;
+  return (
+    <Ventana titulo="Nueva solicitud" className="soli-ventana" onCerrar={cerrar}>
+      <form ref={formulario} onSubmit={enviar} noValidate>
+        <label>Empresa cliente
+          <select {...campo("clientId")} data-foco={empresa ? undefined : ""}>
+            <option value="">{clientes || sinClientes ? "Elija una empresa" : "Cargando empresas..."}</option>
+            {clientes?.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+        </label>
+        {error("clientId")}
+        {sinClientes && <div className="campo-error" role="alert">No se pudieron cargar las empresas. <button type="button" className="soli-enlace" onClick={cargar}>Reintentar</button></div>}
+        <label>Título
+          <input {...campo("title")} data-foco={empresa ? "" : undefined} placeholder="Ej. Cámara sin señal en bodega 2" autoComplete="off" maxLength={MAX_TITULO} />
+        </label>
+        {error("title")}
+        <label>Descripción
+          <textarea {...campo("description")} placeholder="Qué pasa, dónde y desde cuándo" maxLength={MAX_TEXTO} />
+        </label>
+        {error("description")}
+        <div className="ventana-pie">
+          <div className="campo-error" role="alert">{errores.general}</div>
+          <button type="button" className="bot bot-linea" disabled={guardando} onClick={cerrar}>Cancelar</button>
+          <button type="submit" className="bot bot-azul" disabled={guardando}><Send aria-hidden="true" />{guardando ? "Enviando..." : "Enviar solicitud"}</button>
         </div>
-
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
-          {forStaff && (
-            <div>
-              <label className="block text-sm font-medium text-ink-2">Empresa cliente *</label>
-              <select
-                required
-                className="field mt-1 w-full"
-                value={clientId}
-                onChange={(e) => setClientId(e.target.value)}
-              >
-                <option value="">Selecciona una empresa...</option>
-                {clients.map((c) => (
-                  <option key={c.id} value={c.id}>{c.name}</option>
-                ))}
-              </select>
-            </div>
-          )}
-
-          <div>
-            <label className="block text-sm font-medium text-ink-2">Título *</label>
-            <input
-              type="text"
-              required
-              className="field mt-1 w-full"
-              placeholder="Ej. Cámara sin señal en bodega 2"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-ink-2">Descripción *</label>
-            <textarea
-              required
-              rows={4}
-              className="field mt-1 w-full"
-              placeholder="Cuéntanos qué necesita con el mayor detalle posible."
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-            />
-          </div>
-
-          <div className="pt-4 flex justify-end gap-3">
-            <button type="button" onClick={onClose} className="px-4 py-2 text-ink bg-surface-hover rounded-md hover:bg-surface-border">
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              className="btn btn-primary px-4 py-2 flex items-center gap-2"
-            >
-              <Send size={18} />
-              {saving ? "Enviando..." : "Enviar solicitud"}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>,
-    document.body
+      </form>
+    </Ventana>
   );
 }

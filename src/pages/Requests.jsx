@@ -1,378 +1,325 @@
-import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
-import { Plus, FileDown, ClipboardList, Clock, PlayCircle, CheckCircle2, LayoutGrid, List } from "lucide-react";
-import Swal from "sweetalert2";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
+import { ChevronDown, Columns3, Download, List, Plus } from "lucide-react";
+import { pdf } from "@react-pdf/renderer";
 import { requestService } from "../services/request.service";
 import RequestModal from "../components/RequestModal";
 import RequestsBoard from "../components/RequestsBoard";
-import { useAuth } from "../context/AuthContext";
-import { formatRequestId, formatDate } from "../utils/formatters";
-import { pdf } from '@react-pdf/renderer';
 import { RequestsDocument } from "../components/RequestsPDF";
-import appLogo from "../assets/logo.png";
+import CambioEstado from "../components/solicitudes/CambioEstado";
+import FichaSolicitud from "../components/solicitudes/FichaSolicitud";
+import { ICONO } from "../components/solicitudes/iconos";
+import { useAvisos } from "../components/plataforma/avisos";
+import { useAuth } from "../context/AuthContext";
+import { formatRequestId } from "../utils/formatters";
+import { ETAPAS, NOMBRE, dia, diasDe, guardarVista, porAtencion, vistaGuardada } from "../utils/solicitudes";
+import { useDetalleSolicitud } from "../utils/useDetalleSolicitud";
+import { useMedia } from "../utils/useMedia";
+import { plural } from "../utils/vigencia";
+import "./solicitudes.css";
 
-const STATUS_LABEL = { PENDING: 'Pendiente', IN_PROGRESS: 'En proceso', DONE: 'Finalizado' };
-const STATUS_STYLE = {
-  PENDING: 'bg-warn/15 text-warn',
-  IN_PROGRESS: 'bg-info/15 text-info',
-  DONE: 'bg-ok/15 text-ok'
-};
+const MAX_SOLICITUDES = 300; // tope de una página en el servidor
+const corto = (r) => { const n = diasDe(r); return r.status === "DONE" ? dia(r.updatedAt) : n < 1 ? "Hoy" : plural(n, "día", "días"); };
+const enPalabras = (r) => { const n = diasDe(r); return r.status === "DONE" ? `Finalizado el ${dia(r.updatedAt)}` : `${NOMBRE[r.status]} ${n < 1 ? "desde hoy" : n === 1 ? "desde ayer" : `hace ${n} días`}`; };
 
-function StatTile({ label, value, icon: Icon, colorClass }) {
+// Barra de la lista: va en el espacio entre las dos zonas para no correr el borde de los renglones. Se puede arrastrar.
+function Barra({ lista, n }) {
+  const barra = useRef(null);
+  useLayoutEffect(() => {
+    const u = lista.current;
+    const b = barra.current;
+    const alto = () => Math.max(36, (u.clientHeight * u.clientHeight) / u.scrollHeight);
+    const pinta = () => {
+      b.hidden = u.scrollHeight <= u.clientHeight + 1;
+      b.style.height = `${alto()}px`;
+      b.style.transform = `translateY(${Math.round((u.scrollTop / (u.scrollHeight - u.clientHeight || 1)) * (u.clientHeight - alto()))}px)`;
+    };
+    pinta();
+    u.addEventListener("scroll", pinta, { passive: true });
+    const ojo = new ResizeObserver(pinta);
+    ojo.observe(u);
+    return () => { u.removeEventListener("scroll", pinta); ojo.disconnect(); };
+  }, [lista, n]);
+  const arrastrar = (e) => {
+    const u = lista.current;
+    const b = e.currentTarget;
+    const y = e.clientY;
+    const desde = u.scrollTop;
+    b.setPointerCapture(e.pointerId);
+    u.style.scrollSnapType = "none";
+    b.onpointermove = (m) => { u.scrollTop = desde + ((m.clientY - y) * u.scrollHeight) / u.clientHeight; };
+    b.onpointerup = b.onpointercancel = () => { b.onpointermove = null; u.style.scrollSnapType = ""; };
+  };
+  return <i ref={barra} className="soli-barra" aria-hidden="true" onPointerDown={arrastrar} />;
+}
+
+function Renglon({ r, una, elegido, busqueda, onElegir }) {
+  const Icono = ICONO[r.status];
+  const clase = `soli-renglon soli-${r.status} ${elegido ? "es-elegido" : ""}`;
+  const contenido = (
+    <>
+      <b title={r.title}>{r.title}</b>
+      <span>{formatRequestId(r.correlativo)}</span>
+      <span title={r.client?.name}>{r.client?.name}</span>
+      <em><span className="solo-lector">{enPalabras(r)}</span><i aria-hidden="true"><Icono />{corto(r)}</i></em>
+    </>
+  );
   return (
-    <div className="card p-4 flex items-center gap-3">
-      <div className={`w-11 h-11 rounded-full flex items-center justify-center shrink-0 ${colorClass}`}>
-        <Icon size={20} />
-      </div>
-      <div>
-        <p className="text-[28px] font-bold tracking-tight text-ink leading-none">{value}</p>
-        <p className="text-xs text-ink-muted mt-1">{label}</p>
-      </div>
-    </div>
+    <li>
+      {una ? <Link className={clase} data-abre={r.id} to={`/app/requests/${r.id}`} state={{ busqueda }}>{contenido}</Link>
+        : <button type="button" className={clase} data-abre={r.id} aria-current={elegido ? "true" : undefined} onClick={onElegir}>{contenido}</button>}
+    </li>
   );
 }
 
+// Solicitudes, pantalla del equipo (el CLIENT ve PortalSolicitudes.jsx): lista con la ficha al lado, o tablero por etapas.
 export default function Requests() {
   const { user } = useAuth();
-  const isClient = user?.role === 'CLIENT';
-  const isStaff = !isClient;
-
-  const [requests, setRequests] = useState([]);
+  const { avisar, fallo } = useAvisos();
+  const [requests, setRequests] = useState(null); // null = primera carga
   const [totalReal, setTotalReal] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [statusFilter, setStatusFilter] = useState("");
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [modalDefaultClientId, setModalDefaultClientId] = useState("");
-  const [downloading, setDownloading] = useState(false);
-  // Vista del personal: lista agrupada por cliente (la de siempre) o tablero por estados.
-  const [view, setView] = useState(() => (localStorage.getItem("requests-view") === "board" ? "board" : "list"));
-  const changeView = (v) => { setView(v); localStorage.setItem("requests-view", v); };
+  const [error, setError] = useState(false);
+  const [cargando, setCargando] = useState(true);
+  const [vista, setVista] = useState(vistaGuardada);
+  const [elegida, setElegida] = useState(null);
+  const [movida, setMovida] = useState(null); // la que acaba de cambiar de etapa
+  const [ventana, setVentana] = useState(null); // { tipo: nueva } | { tipo: cambio, r, estado, responder }
+  const [descargando, setDescargando] = useState(false);
+  const una = useMedia("(max-width: 787px)"); // sin espacio para la ficha al lado: la solicitud se abre en su página
+  const chico = useMedia("(max-width: 640px)");
+  const lista = useRef(null);
+  const enfocar = useRef(null); // renglón que debe recibir el foco al terminar de pintar
 
-  // Se trae todo sin filtrar una sola vez: los tarjetones de conteo
-  // necesitan ver el total real, y el filtro de estado se aplica aqui
-  // mismo en el navegador -asi no se desincroniza uno del otro.
-  const fetchRequests = async () => {
-    setLoading(true);
-    try {
-      const data = await requestService.getAll(1, isStaff ? 300 : 100, "");
-      setRequests(data.data || []);
-      setTotalReal(data.totalItems ?? (data.data || []).length);
-    } catch (error) {
-      console.error(error);
-    } finally {
-      setLoading(false);
-    }
+  // los filtros viven en la dirección: al abrir una solicitud y volver, siguen puestos
+  const { search, state } = useLocation();
+  const [params, setParams] = useSearchParams();
+  const estado = ETAPAS.includes(params.get("estado")) ? params.get("estado") : "";
+  const empresa = requests?.some((r) => String(r.clientId) === params.get("empresa")) ? params.get("empresa") : "";
+  const filtrar = (cambios) => {
+    const nuevos = Object.entries({ estado, empresa, ...cambios }).filter(([, v]) => v);
+    setParams(Object.fromEntries(nuevos), { replace: true });
+    setElegida(null);
+    if (lista.current) lista.current.scrollTop = 0;
   };
+  const cambiarVista = (v) => { setVista(v); guardarVista(v); };
 
-  useEffect(() => {
-    fetchRequests();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  // Se trae todo una sola vez; los filtros se aplican aquí para que los conteos no se desincronicen.
+  const cargar = useCallback(async () => {
+    setCargando(true);
+    try {
+      const data = await requestService.getAll(1, MAX_SOLICITUDES, "");
+      const filas = data.data || [];
+      setRequests(filas);
+      setTotalReal(data.totalItems ?? filas.length);
+      setError(false);
+    } catch (e) {
+      console.error(e);
+      setError(true);
+    } finally {
+      setCargando(false);
+    }
   }, []);
+  useEffect(() => { cargar(); }, [cargar]);
 
-  const visibleRequests = useMemo(
-    () => (statusFilter ? requests.filter((r) => r.status === statusFilter) : requests),
-    [requests, statusFilter]
-  );
+  const deEmpresa = useMemo(() => (requests || []).filter((r) => !empresa || String(r.clientId) === empresa), [requests, empresa]);
+  const visibles = useMemo(() => deEmpresa.filter((r) => !estado || r.status === estado).sort(porAtencion), [deEmpresa, estado]);
+  const actual = una || vista === "board" ? null : visibles.find((r) => r.id === elegida) || visibles[0];
 
-  const counts = useMemo(() => ({
-    total: requests.length,
-    PENDING: requests.filter((r) => r.status === 'PENDING').length,
-    IN_PROGRESS: requests.filter((r) => r.status === 'IN_PROGRESS').length,
-    DONE: requests.filter((r) => r.status === 'DONE').length,
-  }), [requests]);
+  const poner = useCallback((r) => setRequests((prev) => prev?.map((x) => (x.id === r.id ? { ...x, status: r.status, updatedAt: r.updatedAt } : x))), []);
+  const detalle = useDetalleSolicitud(actual?.id, { espera: 120, alLlegar: poner });
 
-  const handleDownloadPdf = async () => {
-    setDownloading(true);
+  // Al volver de una solicitud, su renglón queda a la vista y con el foco.
+  const volverA = useRef(state?.volverA);
+  useEffect(() => {
+    if (!requests || !volverA.current) return;
+    const id = volverA.current;
+    volverA.current = null;
+    if (!una && vista === "list") { setElegida(id); enfocar.current = id; return; }
+    const el = document.querySelector(`.soli [data-abre="${id}"]`);
+    el?.focus({ preventScroll: true });
+    el?.scrollIntoView({ block: "center" });
+  }, [requests, una, vista]);
+
+  // El renglón elegido siempre queda entero a la vista dentro de la lista.
+  useEffect(() => {
+    const boton = !una && lista.current?.querySelector(".es-elegido");
+    if (!boton) return;
+    const ul = lista.current;
+    const arriba = boton.parentElement.offsetTop;
+    const alto = boton.parentElement.offsetHeight;
+    if (arriba < ul.scrollTop) ul.scrollTop = arriba;
+    else if (arriba + alto > ul.scrollTop + ul.clientHeight) ul.scrollTop = arriba + alto - ul.clientHeight;
+    if (enfocar.current === actual?.id) { boton.focus({ preventScroll: true }); enfocar.current = null; }
+  }, [actual?.id, una]);
+
+  const alTeclear = (e) => {
+    if ((e.key !== "ArrowDown" && e.key !== "ArrowUp") || !e.target.closest(".soli-renglon")) return;
+    e.preventDefault();
+    const todos = [...lista.current.querySelectorAll(".soli-renglon")];
+    const i = todos.indexOf(e.target.closest(".soli-renglon")) + (e.key === "ArrowDown" ? 1 : -1);
+    if (!todos[i]) return;
+    if (una) todos[i].focus();
+    else { enfocar.current = visibles[i].id; setElegida(visibles[i].id); }
+  };
+
+  // Mismo paso desde la ficha y desde el tablero. Responde true si el cambio quedó hecho.
+  const pasar = (r, a) => new Promise((responder) => { setVentana({ tipo: "cambio", r, estado: a, responder }); });
+  const cambioHecho = (nuevo) => {
+    poner(nuevo);
+    detalle.cambiar((previo) => (previo.id === nuevo.id ? { ...previo, ...nuevo } : previo));
+    setMovida(nuevo.id);
+    if (vista === "list") setElegida(nuevo.id);
+    ventana.responder(true);
+    setVentana(null);
+    avisar(`${formatRequestId(nuevo.correlativo)} pasó a ${NOMBRE[nuevo.status]}. Se avisó al cliente.`);
+  };
+  const cerrarCambio = () => { ventana.responder(false); setVentana(null); };
+
+  // Lo recién creado siempre queda a la vista: si un filtro lo esconde, se quita.
+  const creada = (r) => {
+    const otraEmpresa = empresa && String(r.clientId) !== empresa;
+    setRequests((prev) => [{ ...r, createdBy: r.createdBy || { name: user?.name, email: user?.email } }, ...(prev || [])]);
+    setTotalReal((n) => n + 1);
+    filtrar({ empresa: otraEmpresa ? "" : empresa, estado: estado === "PENDING" ? estado : "" });
+    setElegida(r.id);
+    setVentana(null);
+    avisar(`${formatRequestId(r.correlativo)} registrada para ${r.client?.name}${otraEmpresa ? ". Se muestran todas las empresas" : ""}`);
+  };
+
+  // El PDF lleva lo que se ve: en la lista, empresa y estado; en el tablero, la empresa con sus tres etapas.
+  const paraPdf = vista === "list" ? deEmpresa.filter((r) => !estado || r.status === estado) : deEmpresa;
+  const descargarPdf = async () => {
+    setDescargando(true);
     try {
-      const blob = await pdf(
-        <RequestsDocument requests={visibleRequests} clientName={isClient ? user?.client?.name : 'Grupo AC'} />
-      ).toBlob();
-      const url = URL.createObjectURL(blob);
-      window.open(url, '_blank');
-    } catch (error) {
-      console.error(error);
+      const blob = await pdf(<RequestsDocument requests={paraPdf} clientName="Grupo AC" />).toBlob();
+      window.open(URL.createObjectURL(blob), "_blank");
+    } catch (e) {
+      console.error(e);
+      fallo("No se pudo generar el PDF", "Intente de nuevo.");
     } finally {
-      setDownloading(false);
+      setDescargando(false);
     }
   };
 
-  // Pasar una solicitud a otro estado desde el tablero. Es el MISMO flujo del detalle:
-  // confirmación + nota opcional, y el servidor avisa al cliente por correo (por eso se confirma siempre).
-  const handleBoardMove = async (r, status) => {
-    const result = await Swal.fire({
-      title: `¿Pasar ${formatRequestId(r.correlativo)} a "${STATUS_LABEL[status]}"?`,
-      text: "Se avisará al cliente por correo.",
-      input: "text",
-      inputLabel: "Nota para el cliente (opcional)",
-      inputPlaceholder: "Ej. Técnico agendado para mañana 9am",
-      showCancelButton: true,
-      confirmButtonText: "Confirmar",
-      cancelButtonText: "Cancelar",
-      confirmButtonColor: "#2563eb",
-    });
-    if (!result.isConfirmed) return false;
-    try {
-      await requestService.updateStatus(r.id, status, result.value || undefined);
-      setRequests((prev) => prev.map((x) => (x.id === r.id ? { ...x, status, updatedAt: new Date().toISOString() } : x)));
-      return true;
-    } catch (error) {
-      console.error(error);
-      Swal.fire("Error", "No se pudo actualizar el estado.", "error");
-      return false;
-    }
-  };
+  const primeraCarga = requests === null && !error;
+  const sinSolicitudes = requests?.length === 0 && !error;
+  const nueva = () => setVentana({ tipo: "nueva" });
+  const botonNueva = <button type="button" className="bot bot-naranja" aria-label="Nueva solicitud" onClick={nueva}><Plus aria-hidden="true" /><span>Nueva<span className="soli-largo"> solicitud</span></span></button>;
 
-  const openNewRequest = (clientId = "") => {
-    setModalDefaultClientId(clientId ? String(clientId) : "");
-    setIsModalOpen(true);
-  };
-
-  // Agrupar por empresa cliente: una lista plana mezclando a todos hace
-  // dificil dar seguimiento cuando hay varias empresas activas a la vez.
-  const groups = isStaff
-    ? Object.values(
-        visibleRequests.reduce((acc, r) => {
-          const key = r.clientId;
-          if (!acc[key]) acc[key] = { client: r.client, items: [] };
-          acc[key].items.push(r);
-          return acc;
-        }, {})
-      ).sort((a, b) => (a.client?.name || '').localeCompare(b.client?.name || ''))
-    : null;
-
-  const StatusFilterChips = () => (
-    <div className="card p-4 mb-6 flex gap-2">
-      {["", "PENDING", "IN_PROGRESS", "DONE"].map((s) => (
-        <button
-          key={s || 'ALL'}
-          onClick={() => setStatusFilter(s)}
-          className={`px-3 py-1.5 rounded-full text-sm font-medium transition-colors ${
-            statusFilter === s ? "bg-brand-soft text-white" : "bg-surface-hover text-ink-2 hover:bg-surface-border"
-          }`}
-        >
-          {s ? STATUS_LABEL[s] : "Todas"}
+  // el número de cada empresa es lo que se verá al elegirla
+  const contables = (requests || []).filter((r) => vista === "board" || !estado || r.status === estado);
+  const empresas = [...new Map((requests || []).map((r) => [r.clientId, r.client?.name || ""]))].sort((a, b) => a[1].localeCompare(b[1], "es"));
+  const campoEmpresa = (
+    <label className="soli-empresa">
+      <select aria-label="Empresa" value={empresa} disabled={primeraCarga} onChange={(e) => filtrar({ empresa: e.target.value })}>
+        <option value="">Todas las empresas{primeraCarga ? "" : ` (${contables.length})`}</option>
+        {empresas.map(([id, nombre]) => <option key={id} value={id}>{nombre} ({contables.filter((r) => r.clientId === id).length})</option>)}
+      </select>
+      <ChevronDown aria-hidden="true" />
+    </label>
+  );
+  const filtroEstado = (
+    <div className="soli-filtro" role="group" aria-label="Filtrar por estado">
+      {["", ...ETAPAS].map((e) => (
+        <button key={e || "todas"} type="button" aria-pressed={estado === e} disabled={primeraCarga} onClick={() => filtrar({ estado: e })}>
+          {e ? NOMBRE[e] : "Todas"}{e === "PENDING" && !primeraCarga && <span>{deEmpresa.filter((r) => r.status === e).length}</span>}
         </button>
       ))}
     </div>
   );
 
-  const EmptyState = () => (
-    <div className="card text-center py-14 text-ink-muted">
-      <ClipboardList className="mx-auto mb-2 text-ink-2" size={32} />
-      {isClient ? "Todavía no tienes solicitudes. Crea la primera con el botón de arriba." : "No hay solicitudes registradas."}
-    </div>
-  );
-
-  if (isClient) {
-    return (
-      <div>
-        {/* Banner de bienvenida con marca del cliente */}
-        <div className="relative overflow-hidden rounded-2xl tip-card p-6 md:p-8 mb-6 text-white shadow-lg">
-          <div className="absolute -right-10 -top-14 w-48 h-48 rounded-full bg-tint/10 pointer-events-none" />
-          <div className="absolute right-10 -bottom-16 w-32 h-32 rounded-full bg-tint/10 pointer-events-none" />
-          <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-5">
-            <div className="flex items-center gap-4">
-              <div className="flex items-center gap-2 shrink-0">
-                <div className="w-14 h-14 rounded-xl bg-surface p-2 flex items-center justify-center shadow-md">
-                  <img src={appLogo} alt="Grupo AC" className="w-full h-full object-contain" />
-                </div>
-                {user?.client?.logoBase64 && (
-                  <>
-                    <span className="text-white/50 text-xl font-light">+</span>
-                    <div className="w-14 h-14 rounded-xl bg-surface p-2 flex items-center justify-center shadow-md">
-                      <img src={user.client.logoBase64} alt={user.client.name} className="w-full h-full object-contain" />
-                    </div>
-                  </>
-                )}
-              </div>
-              <div>
-                {/* Texto blanco sobre el banner azul (antes salía azul marino sobre azul: ilegible en Claro y Cielo) */}
-                <p className="text-white/90 text-sm font-medium">Bienvenido a tu portal</p>
-                <h1 className="title-xl !text-white">{user?.client?.name || "Tu empresa"}</h1>
-                <p className="text-white/90 text-sm mt-0.5">{user?.name || user?.email}</p>
-              </div>
-            </div>
-            <div className="flex gap-3 shrink-0">
-              <button
-                onClick={handleDownloadPdf}
-                disabled={downloading || requests.length === 0}
-                className="flex items-center gap-2 px-4 py-2 bg-white/15 backdrop-blur border border-white/30 rounded-lg text-white hover:bg-white/25 disabled:opacity-50 transition-all text-sm font-medium"
-              >
-                <FileDown size={16} /> {downloading ? "Generando..." : "PDF"}
-              </button>
-              <button
-                onClick={() => openNewRequest()}
-                className="flex items-center gap-2 px-4 py-2 bg-surface text-info rounded-lg hover:bg-info/10 shadow-sm transition-all font-semibold text-sm"
-              >
-                <Plus size={18} /> Nueva solicitud
-              </button>
-            </div>
+  let contenido;
+  if (error) {
+    contenido = (
+      <section className="soli-aviso" role="alert">
+        <h2 className="tit">No se pudieron cargar las solicitudes</h2>
+        <p>Revise su conexión. Todo sigue guardado.</p>
+        <button type="button" className="bot bot-azul" disabled={cargando} onClick={cargar}>{cargando ? "Cargando..." : "Reintentar"}</button>
+      </section>
+    );
+  } else if (sinSolicitudes) {
+    contenido = (
+      <section className="soli-aviso">
+        <h2 className="tit">Todavía no hay solicitudes</h2>
+        <p>Aquí llegan las que sus clientes envían desde el portal. También puede registrar una que le pidieron por teléfono.</p>
+        <button type="button" className="bot bot-naranja" onClick={nueva}><Plus aria-hidden="true" />Nueva solicitud</button>
+      </section>
+    );
+  } else if (primeraCarga) {
+    contenido = (
+      <div className="soli-zonas" aria-busy="true" aria-label="Cargando solicitudes">
+        <section className="soli-elegir">
+          {campoEmpresa}{filtroEstado}
+          <div className="soli-marco">
+            <ul className="soli-lista">
+              {[76, 58, 82, 64, 70, 54].map((w) => <li key={w}><div className="soli-renglon es-espera"><i className="hueso" style={{ width: `${w}%`, height: 15 }} /><i className="hueso" style={{ width: "60%", height: 12 }} /></div></li>)}
+            </ul>
           </div>
-        </div>
-
-        {totalReal > requests.length && (
-          <div className="mb-4 rounded-xl border border-warn/30 bg-warn/10 px-4 py-3 text-sm text-warn">
-            Se muestran las {requests.length} solicitudes más recientes de {totalReal}. Los conteos
-            cubren solo las mostradas.
-          </div>
+        </section>
+        {!una && (
+          <article className="soli-ficha" aria-hidden="true">
+            <header><i className="hueso" style={{ width: "38%", height: 13 }} /><i className="hueso" style={{ width: "70%", height: 26 }} /></header>
+            <ol className="soli-cinta" style={{ "--columnas": "1.75fr 1fr 1fr" }}><li /><li /><li /></ol>
+            <div />
+            <div className="soli-cuerpo"><i className="hueso" style={{ width: "94%", height: 15 }} /><i className="hueso" style={{ width: "66%", height: 15 }} /></div>
+          </article>
         )}
-
-        {/* Tarjetones de conteo */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-          <StatTile label="Total" value={counts.total} icon={ClipboardList} colorClass="bg-surface-hover text-ink-2" />
-          <StatTile label="Pendiente" value={counts.PENDING} icon={Clock} colorClass="bg-warn/15 text-warn" />
-          <StatTile label="En proceso" value={counts.IN_PROGRESS} icon={PlayCircle} colorClass="bg-info/15 text-info" />
-          <StatTile label="Finalizado" value={counts.DONE} icon={CheckCircle2} colorClass="bg-ok/15 text-ok" />
-        </div>
-
-        <StatusFilterChips />
-
-        {loading ? (
-          <div className="card text-center py-10 text-ink-muted">Cargando...</div>
-        ) : requests.length === 0 ? (
-          <EmptyState />
-        ) : visibleRequests.length === 0 ? (
-          <div className="card text-center py-14 text-ink-muted">
-            No hay solicitudes con este estado.
+      </div>
+    );
+  } else if (vista === "board") {
+    contenido = (
+      <>
+        <div className="soli-tira entra" style={{ "--i": 1 }}>{campoEmpresa}<p>Arrastre una solicitud a otra etapa para cambiar su estado.</p></div>
+        <RequestsBoard requests={deEmpresa} chico={chico} onMove={pasar} />
+      </>
+    );
+  } else {
+    contenido = (
+      <div className="soli-zonas">
+        <section className="soli-elegir entra" style={{ "--i": 1 }} aria-label="Elegir solicitud" onKeyDown={alTeclear}>
+          {campoEmpresa}{filtroEstado}
+          <div className="soli-marco">
+            {visibles.length ? (
+              <>
+                <ul className="soli-lista" ref={lista}>
+                  {visibles.map((r) => <Renglon key={r.id} r={r} una={una} elegido={r === actual} busqueda={search} onElegir={() => setElegida(r.id)} />)}
+                </ul>
+                {!una && <Barra lista={lista} n={visibles.length} />}
+              </>
+            ) : <div className="soli-nada"><b className="tit">Nada en este estado</b>Pruebe con Todas o con otra empresa.</div>}
           </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {visibleRequests.map((r) => (
-              <Link
-                key={r.id}
-                to={`/app/requests/${r.id}`}
-                className="card group hover:shadow-lg hover:-translate-y-0.5 transition-all p-5 flex flex-col gap-3"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-xs text-ink-muted">{formatRequestId(r.correlativo)}</span>
-                  <span className={`px-2 py-1 rounded-full text-xs font-bold ${STATUS_STYLE[r.status]}`}>
-                    {STATUS_LABEL[r.status]}
-                  </span>
-                </div>
-                <h3 className="font-semibold text-ink group-hover:text-info transition-colors line-clamp-2">
-                  {r.title}
-                </h3>
-                <p className="text-xs text-ink-muted mt-auto pt-2 border-t border-surface-border">
-                  Actualizado {formatDate(r.updatedAt)}
-                </p>
-              </Link>
-            ))}
-          </div>
-        )}
-
-        <RequestModal
-          isOpen={isModalOpen}
-          onClose={() => setIsModalOpen(false)}
-          onSuccess={fetchRequests}
-          forStaff={false}
-          defaultClientId=""
-        />
+        </section>
+        {!una && (actual
+          ? <FichaSolicitud key={actual.id} r={actual} notas={detalle.dato?.notes || null} errorNotas={detalle.error} onReintentar={detalle.recargar}
+              seMueve={movida === actual.id} onPasar={pasar} onNota={(nota) => detalle.cambiar((previo) => ({ ...previo, notes: [...(previo.notes || []), nota] }))} />
+          : <div className="soli-hueco">Aquí se abre la solicitud que elija.</div>)}
       </div>
     );
   }
 
   return (
-    <div>
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
-        <div>
-          <h1 className="title-xl">Solicitudes de <span className="serif-accent">clientes</span></h1>
-          <p className="text-ink-muted text-sm">Da seguimiento a los pendientes de cada cliente</p>
-        </div>
-        <div className="flex gap-3 flex-wrap">
-          <div className="seg" role="group" aria-label="Vista de solicitudes">
-            <button type="button" aria-pressed={view === "list"} onClick={() => changeView("list")}
-              className={`seg-item flex items-center gap-1.5`}>
-              <List size={15} /> Lista
+    <div className={`pantalla soli ${una ? "es-una" : ""}`}>
+      <header className="soli-cab entra">
+        <h1 className="tit">Solicitudes</h1>
+        {!error && !sinSolicitudes && (
+          <span className="soli-botones">
+            <span className="soli-vista" role="group" aria-label="Vista de solicitudes">
+              <button type="button" aria-pressed={vista === "list"} onClick={() => cambiarVista("list")}><List aria-hidden="true" />Lista</button>
+              <button type="button" aria-pressed={vista === "board"} onClick={() => cambiarVista("board")}><Columns3 aria-hidden="true" />Tablero</button>
+            </span>
+            <button type="button" className="bot bot-texto soli-pdf" aria-label="Descargar PDF" title="Descargar PDF" disabled={descargando || !paraPdf.length} onClick={descargarPdf}>
+              <Download aria-hidden="true" /><span className="soli-largo">{descargando ? "Generando..." : "PDF"}</span>
             </button>
-            <button type="button" aria-pressed={view === "board"} onClick={() => changeView("board")}
-              className={`seg-item flex items-center gap-1.5`}>
-              <LayoutGrid size={15} /> Tablero
-            </button>
-          </div>
-          <button
-            onClick={handleDownloadPdf}
-            disabled={downloading || requests.length === 0}
-            className="flex items-center gap-2 px-4 py-2 border border-surface-border rounded-lg text-ink hover:bg-surface-hover disabled:opacity-50 transition-all"
-          >
-            <FileDown size={18} /> {downloading ? "Generando..." : "Descargar PDF"}
-          </button>
-          <button
-            onClick={() => openNewRequest()}
-            className="btn btn-primary px-4 py-2 flex items-center gap-2"
-          >
-            <Plus size={20} /> Nueva solicitud
-          </button>
-        </div>
-      </div>
-
-      {view === "list" && <StatusFilterChips />}
-
-      {loading ? (
-        <div className="card text-center py-10 text-ink-muted">Cargando...</div>
-      ) : requests.length === 0 ? (
-        <EmptyState />
-      ) : view === "board" ? (
-        <RequestsBoard requests={requests} onMove={handleBoardMove} />
-      ) : (
-        <div className="space-y-6">
-          {groups.map(({ client, items }) => (
-            <div key={client?.id} className="card overflow-hidden">
-              <div className="px-6 py-4 border-b border-surface-border flex items-center justify-between bg-surface-base">
-                <div>
-                  <h2 className="font-semibold text-ink">{client?.name}</h2>
-                  <p className="text-xs text-ink-muted">{items.length} solicitud{items.length === 1 ? '' : 'es'}</p>
-                </div>
-                <button
-                  onClick={() => openNewRequest(client?.id)}
-                  className="flex items-center gap-1 text-sm text-info hover:text-info font-medium"
-                >
-                  <Plus size={16} /> Nueva para este cliente
-                </button>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left min-w-[600px]">
-                  <thead className="bg-surface-base text-ink-muted text-xs uppercase font-semibold">
-                    <tr>
-                      <th className="px-6 py-3">Folio</th>
-                      <th className="px-6 py-3">Título</th>
-                      <th className="px-6 py-3">Creado por</th>
-                      <th className="px-6 py-3">Estado</th>
-                      <th className="px-6 py-3">Última actualización</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-surface-border">
-                    {items.map((r) => (
-                      <tr key={r.id} className="hover:bg-surface-hover transition-colors">
-                        <td className="px-6 py-4">
-                          <Link to={`/app/requests/${r.id}`} className="font-bold text-info hover:underline">
-                            {formatRequestId(r.correlativo)}
-                          </Link>
-                        </td>
-                        <td className="px-6 py-4 text-ink">{r.title}</td>
-                        <td className="px-6 py-4 text-ink-muted text-sm">{r.createdBy?.name || r.createdBy?.email || '—'}</td>
-                        <td className="px-6 py-4">
-                          <span className={`px-2 py-1 rounded-full text-xs font-bold ${STATUS_STYLE[r.status]}`}>
-                            {STATUS_LABEL[r.status]}
-                          </span>
-                        </td>
-                        <td className="px-6 py-4 text-ink-muted">{formatDate(r.updatedAt)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          ))}
-        </div>
+            {botonNueva}
+          </span>
+        )}
+      </header>
+      {!error && requests && totalReal > requests.length && (
+        <p className="soli-tope">Se muestran las {requests.length} más recientes de {totalReal}. Puede haber pendientes más antiguas que no aparecen aquí.</p>
       )}
-
-      <RequestModal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        onSuccess={fetchRequests}
-        forStaff={isStaff}
-        defaultClientId={modalDefaultClientId}
-      />
+      {contenido}
+      {ventana?.tipo === "nueva" && <RequestModal empresa={empresa} onClose={() => setVentana(null)} onSuccess={creada} />}
+      {ventana?.tipo === "cambio" && <CambioEstado r={ventana.r} estado={ventana.estado} onHecho={cambioHecho} onCerrar={cerrarCambio} />}
     </div>
   );
 }

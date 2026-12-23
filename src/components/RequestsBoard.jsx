@@ -1,62 +1,59 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
-import { ChevronLeft, ChevronRight, GripVertical, Clock, PlayCircle, CheckCircle2 } from "lucide-react";
-import { formatRequestId, formatDate } from "../utils/formatters";
+import { ChevronDown, Undo2 } from "lucide-react";
+import { formatRequestId } from "../utils/formatters";
+import { ETAPAS, NOMBRE, dia, diasDe, porAtencion } from "../utils/solicitudes";
 
-// Tablero por estados (Kanban). Solo presentación + arrastrar y soltar: el cambio de estado
-// real (confirmación, nota, correo al cliente) lo hace `onMove`, que es el mismo flujo del detalle.
-const COLUMNS = [
-  { status: "PENDING", label: "Pendiente", icon: Clock, tone: "text-warn", bar: "bg-amber-400" },
-  { status: "IN_PROGRESS", label: "En proceso", icon: PlayCircle, tone: "text-info", bar: "bg-blue-400" },
-  { status: "DONE", label: "Finalizado", icon: CheckCircle2, tone: "text-ok", bar: "bg-green-400" },
-];
-const LABEL = Object.fromEntries(COLUMNS.map((c) => [c.status, c.label]));
+// Tablero por etapas. Solo presentación + arrastrar y soltar: el cambio de estado real (confirmación, nota, correo al
+// cliente) lo hace `onMove`, que es el mismo flujo de la ficha y responde true si el cambio quedó hecho.
 const MOVE_PX = 6; // movimiento mínimo para que cuente como arrastre (y no como clic)
+const VACIO = { PENDING: "Nada pendiente", IN_PROGRESS: "Nada en proceso", DONE: "Nada finalizado" };
+const hace = (n) => (n < 1 ? "De hoy" : n === 1 ? "De ayer" : `Hace ${n} días`);
 
-function CardBody({ r, showMove, onMove }) {
-  const idx = COLUMNS.findIndex((c) => c.status === r.status);
-  const prev = COLUMNS[idx - 1];
-  const next = COLUMNS[idx + 1];
-  return (
-    <>
-      <div className="flex items-start justify-between gap-2">
-        <Link to={`/app/requests/${r.id}`} className="text-[13px] font-bold text-info hover:underline">
-          {formatRequestId(r.correlativo)}
-        </Link>
-        <GripVertical size={16} className="text-ink-soft shrink-0 mt-0.5" aria-hidden="true" />
-      </div>
-      <p className="mt-1 text-sm font-medium text-ink leading-snug line-clamp-2">{r.title}</p>
-      <p className="mt-2 text-xs text-ink-muted truncate">{r.client?.name}</p>
-      <div className="mt-2 flex items-center justify-between gap-2">
-        <span className="text-[11px] text-ink-soft truncate">{formatDate(r.updatedAt)}</span>
-        {showMove && (
-          <span className="flex gap-1 shrink-0">
-            <button
-              type="button"
-              disabled={!prev}
-              onClick={() => onMove(r, prev.status)}
-              aria-label={prev ? `Mover ${formatRequestId(r.correlativo)} a ${prev.label}` : "Sin estado anterior"}
-              className="btn btn-icon !w-7 !h-7 disabled:opacity-25"
-            >
-              <ChevronLeft size={15} />
-            </button>
-            <button
-              type="button"
-              disabled={!next}
-              onClick={() => onMove(r, next.status)}
-              aria-label={next ? `Mover ${formatRequestId(r.correlativo)} a ${next.label}` : "Sin estado siguiente"}
-              className="btn btn-icon !w-7 !h-7 disabled:opacity-25"
-            >
-              <ChevronRight size={15} />
-            </button>
-          </span>
-        )}
-      </div>
-    </>
-  );
+function Abrir({ r }) {
+  const { search } = window.location;
+  return <Link className="soli-titulo" draggable={false} data-abre={r.id} to={`/app/requests/${r.id}`} state={{ busqueda: search }} title={r.title}>{r.title}</Link>;
 }
 
-export default function RequestsBoard({ requests, onMove }) {
+function Devolver({ r, a, onMove }) {
+  const texto = `Devolver ${formatRequestId(r.correlativo)} a ${NOMBRE[a]}`;
+  return <button type="button" className="bot-ic" aria-label={texto} title={`Devolver a ${NOMBRE[a]}`} onClick={() => onMove(r, a)}><Undo2 aria-hidden="true" /></button>;
+}
+
+// Pendiente y en proceso: hoja completa, con la esquina más doblada mientras más espera. Finalizado: un renglón.
+function Contenido({ r, onMove }) {
+  if (r.status === "DONE") {
+    return (
+      <>
+        <div>
+          <Abrir r={r} />
+          <small>{formatRequestId(r.correlativo)}, {dia(r.updatedAt)}<br />{r.client?.name}</small>
+        </div>
+        <Devolver r={r} a="IN_PROGRESS" onMove={onMove} />
+      </>
+    );
+  }
+  const pendiente = r.status === "PENDING";
+  return (
+    <div className="soli-papel">
+      <div className="soli-folio">{formatRequestId(r.correlativo)}<b>{hace(diasDe(r))}</b></div>
+      <div className="soli-que">
+        <Abrir r={r} />
+        <small title={r.client?.name}>{r.client?.name}</small>
+      </div>
+      <div className="soli-pie">
+        <button type="button" className="soli-pasar" onClick={() => onMove(r, pendiente ? "IN_PROGRESS" : "DONE")}>{pendiente ? "Marcar en proceso" : "Marcar finalizado"}</button>
+        {!pendiente && <Devolver r={r} a="PENDING" onMove={onMove} />}
+      </div>
+      <i className="soli-doblez" aria-hidden="true" />
+    </div>
+  );
+}
+const clase = (r) => (r.status === "DONE" ? "soli-hecha" : "soli-hoja");
+const doblez = (r) => ({ "--f": `${Math.round(18 + Math.min(1, diasDe(r) / 14) * 14)}px` });
+
+export default function RequestsBoard({ requests, chico, onMove }) {
   const [drag, setDrag] = useState(null); // { r, w, h }: tarjeta que se está llevando
   const [over, setOver] = useState(null); // columna bajo el cursor
   const ghostRef = useRef(null);
@@ -65,13 +62,12 @@ export default function RequestsBoard({ requests, onMove }) {
   const onMoveRef = useRef(onMove);
   useEffect(() => { onMoveRef.current = onMove; });
 
-  const byStatus = useMemo(() => {
-    const map = { PENDING: [], IN_PROGRESS: [], DONE: [] };
-    [...requests]
-      .sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt))
-      .forEach((r) => map[r.status]?.push(r));
-    return map;
+  const porEtapa = useMemo(() => {
+    const mapa = { PENDING: [], IN_PROGRESS: [], DONE: [] };
+    [...requests].sort(porAtencion).forEach((r) => mapa[r.status]?.push(r));
+    return mapa;
   }, [requests]);
+  const [todas, setTodas] = useState(false); // las finalizadas empiezan recortadas
 
   const place = (x, y) => {
     const p = pend.current;
@@ -121,7 +117,7 @@ export default function RequestsBoard({ requests, onMove }) {
   }, []);
 
   const start = (e, r) => {
-    if (e.button !== 0 || e.pointerType === "touch") return; // en táctil se usan las flechas de la tarjeta
+    if (e.button !== 0 || e.pointerType === "touch") return; // en táctil se usan los botones de la tarjeta
     if (e.target.closest("a, button")) return;
     const rect = e.currentTarget.getBoundingClientRect();
     pend.current = { r, sx: e.clientX, sy: e.clientY, ox: e.clientX - rect.left, oy: e.clientY - rect.top, rect, dragging: false };
@@ -145,61 +141,47 @@ export default function RequestsBoard({ requests, onMove }) {
     if (drag && p && ghostRef.current) ghostRef.current.style.transform = `translate(${p.rect.left}px, ${p.rect.top}px)`;
   }, [drag]);
 
-  return (
-    <div className="grid gap-4 md:grid-cols-3 items-start">
-      {COLUMNS.map(({ status, label, icon: Icon, tone, bar }) => {
-        const items = byStatus[status];
-        const isOver = over === status && drag && drag.r.status !== status;
-        return (
-          <section
-            key={status}
-            data-col={status}
-            aria-label={`${label}: ${items.length}`}
-            className={`card p-3 min-h-[200px] transition-[box-shadow,border-color] duration-300 ${isOver ? "!border-info/70 shadow-[0_0_0_3px_rgba(0,123,255,0.18)]" : ""}`}
-          >
-            <header className="flex items-center justify-between px-1 pb-3">
-              <span className={`flex items-center gap-2 text-sm font-semibold ${tone}`}>
-                <span className={`w-1.5 h-4 rounded-full ${bar}`} aria-hidden="true" />
-                <Icon size={16} /> {label}
-              </span>
-              <span className="text-xs font-bold text-ink-2 bg-tint/5 rounded-full px-2 py-0.5 tabular">{items.length}</span>
-            </header>
-            <div className="space-y-2.5">
-              {items.map((r, i) => {
-                const lifted = drag?.r.id === r.id;
-                return (
-                  <article
-                    key={r.id}
-                    onPointerDown={(e) => start(e, r)}
-                    style={{ "--i": Math.min(i, 8) }}
-                    className={`stagger-item rounded-xl border p-3 cursor-grab touch-pan-y transition-[opacity,box-shadow,border-color] duration-200 ${
-                      lifted
-                        ? "opacity-30 border-dashed border-info/60 bg-transparent"
-                        : "border-line bg-tint/[0.04] hover:border-info/40 hover:shadow-[0_8px_20px_-10px_rgba(0,123,255,0.5)]"
-                    }`}
-                  >
-                    <CardBody r={r} showMove onMove={onMove} />
-                  </article>
-                );
-              })}
-              {items.length === 0 && (
-                <p className="rounded-xl border border-dashed border-line py-8 text-center text-xs text-ink-soft">
-                  {isOver ? "Suelta aquí" : "Sin solicitudes"}
-                </p>
-              )}
-            </div>
-          </section>
-        );
-      })}
+  const tope = chico ? 4 : 6;
+  const etapa = (e) => <>{NOMBRE[e]}<span>{porEtapa[e].length}</span></>;
+  const esDestino = (e) => over === e && drag && drag.r.status !== e;
+  const irA = (e) => document.getElementById(`soli-etapa-${e}`)?.scrollIntoView({ block: "start" });
 
-      {drag && (
-        <div ref={ghostRef} className="fixed left-0 top-0 z-[60] pointer-events-none" style={{ width: drag.w }}>
-          <div className="board-ghost rounded-xl border border-info/70 bg-surface p-3 shadow-[var(--sh-pop)]">
-            <CardBody r={drag.r} showMove={false} />
-            <p className="sr-only">Moviendo a {over ? LABEL[over] : "…"}</p>
-          </div>
-        </div>
-      )}
+  return (
+    <div className="soli-tablero">
+      <ol className="soli-cinta entra" style={{ "--i": 1 }}>
+        {ETAPAS.map((e, i) => (
+          <li key={e} data-col={e} className={`soli-${e} ${i ? "" : "es-actual"}`}>
+            {chico ? <button type="button" className="tit" onClick={() => irA(e)}>{etapa(e)}</button> : <h2 className="tit">{etapa(e)}</h2>}
+          </li>
+        ))}
+      </ol>
+      <div className="soli-columnas">
+        {ETAPAS.map((e) => {
+          const items = porEtapa[e];
+          const visibles = e === "DONE" && !todas ? items.slice(0, tope) : items;
+          return (
+            <section key={e} id={`soli-etapa-${e}`} data-col={e} aria-label={`${NOMBRE[e]}: ${items.length}`} className={esDestino(e) ? "es-destino" : undefined}>
+              {chico && <h2 className="tit">{etapa(e)}</h2>}
+              <ul className={e === "DONE" ? "es-hechas" : undefined}>
+                {visibles.map((r, i) => (
+                  <li key={r.id} className={`${clase(r)} soli-${e} entra ${drag?.r.id === r.id ? "es-ida" : ""}`} style={{ "--i": Math.min(i, 8) + 2, ...doblez(r) }} onPointerDown={(ev) => start(ev, r)}>
+                    <Contenido r={r} onMove={onMove} />
+                  </li>
+                ))}
+                {!items.length && <li className="soli-nadie">{esDestino(e) ? "Suelte aquí" : VACIO[e]}</li>}
+              </ul>
+              {e === "DONE" && items.length > tope && (
+                <button type="button" className="soli-mas" aria-expanded={todas} onClick={() => setTodas(!todas)}>{todas ? "Ver menos" : `Ver las otras ${items.length - tope}`}<ChevronDown aria-hidden="true" /></button>
+              )}
+            </section>
+          );
+        })}
+      </div>
+
+      {drag && createPortal(
+        <div ref={ghostRef} className={`pantalla soli soli-fantasma ${clase(drag.r)} soli-${drag.r.status}`} style={{ width: drag.w, ...doblez(drag.r) }} aria-hidden="true">
+          <Contenido r={drag.r} onMove={() => {}} />
+        </div>, document.body)}
     </div>
   );
 }
