@@ -337,24 +337,12 @@
 }
 
 /* =====================================================================
-   PORTADA PÚBLICA: conserva exactamente su aspecto original (oscuro), sin
-   importar el ambiente elegido para el portal.
+   PORTADA PÚBLICA: tiene su propio aspecto (src/components/portada/portada.css),
+   sin importar el ambiente elegido para el portal.
    ===================================================================== */
-html:has(.gac-landing) { color-scheme: dark; background: #060F1C; }
+html:has(.gac-landing) { background: #12141F; }
 .gac-landing { font-feature-settings: "cv11", "ss01"; }
-html:has(.gac-landing) * { scrollbar-color: rgba(255, 255, 255, 0.14) transparent; }
-.gac-landing .btn-primary {
-  background: linear-gradient(100deg, #0a62ff 0%, #1f8cff 55%, #2bb8ff 100%);
-  background-size: 170% 100%; background-position: 0% 50%; color: var(--ink);
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.25) inset, 0 8px 18px -10px rgba(0, 123, 255, 0.7);
-}
-.gac-landing .btn-primary::before { background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, 0.32) 50%, transparent 70%); }
-.gac-landing .btn-primary:hover:not(:disabled) { background-position: 100% 50%; box-shadow: 0 1px 0 rgba(255, 255, 255, 0.3) inset, 0 14px 26px -12px rgba(0, 123, 255, 0.85); }
-.gac-landing .btn-secondary {
-  background: rgba(255, 255, 255, 0.05); color: var(--ink); border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.05) inset;
-}
-.gac-landing .btn-secondary:hover:not(:disabled) { background: rgba(255, 255, 255, 0.1); border-color: rgba(255, 255, 255, 0.24); color: var(--ink); box-shadow: 0 1px 0 rgba(255, 255, 255, 0.05) inset; }
+html:has(.gac-landing) { scrollbar-color: rgba(255, 255, 255, 0.3) #12141F; }
 
 /* Anillo de foco con contraste >=3:1 sobre fondos claros (Cielo); en Noche se mantiene el cian */
 [data-theme="cielo"] { --ring: #0A4FD6; }
