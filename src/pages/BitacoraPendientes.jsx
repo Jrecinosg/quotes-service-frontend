@@ -1,385 +1,360 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
-import { ChevronRight, AlertCircle, FileText, Plus, Lock, ListChecks, Download } from "lucide-react";
-import Swal from "sweetalert2";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { AlertTriangle, CalendarCheck, Check, ChevronLeft, FileText, LifeBuoy, Lock, Plus, Users } from "lucide-react";
+import { Casilla, DatosPendiente } from "../components/BitacoraPendings";
+import { BotonPdf, Elegir, LogoCliente } from "../components/BitacoraPiezas";
+import { useAvisos } from "../components/plataforma/avisos";
+import { preguntar } from "../components/plataforma/preguntar";
+import { useAuth } from "../context/AuthContext";
 import { bitacoraService } from "../services/bitacora.service";
-import { KindChip, OriginChip } from "../components/BitacoraChips";
-import { formatShortDate, groupPendings, isDone, isOverdue, ORIGINS, todayGuatemala } from "../utils/bitacora";
+import { ORIGINS, formatShortDate, groupPendings, isDone, isOverdue, toIsoDay } from "../utils/bitacora";
+import { memoriaDe, pedirLogos } from "../utils/bitacoraMemoria";
 import { downloadPendientesPdf, downloadPendientesTodosPdf } from "../utils/bitacoraPdfExport";
+import { MESES, mayuscula, partes } from "../utils/bitacoraVista";
+import { plural } from "../utils/vigencia";
+import "./bitacora.css";
+import "./bitacora-detalle.css";
+import "./bitacora-pendientes.css";
 
-const STATUS = [
-  { key: "abiertos", label: "Abiertos" },
-  { key: "hechos", label: "Hechos" },
-  { key: "todos", label: "Todos" },
-];
-
+const ESTADOS = [["abiertos", "Abiertos"], ["hechos", "Hechos"], ["todos", "Todos"]];
 const PAGE_SIZE = 200; // pendientes por página en pantalla; "Ver más" trae la siguiente
+const SOLO = "Solo los ve el equipo. Nunca salen en el informe al cliente.";
+const VACIO = { text: "", origin: "CLIENTE", clientId: "", projectId: "", assignee: "", dueDate: "" };
+const FALLO_PDF = ["No se pudo generar el PDF", "No se descargó nada. Revise su conexión e intente de nuevo."];
 
-const toast = (title) => Swal.fire({ toast: true, position: "bottom-end", icon: "success", title, showConfirmButton: false, timer: 2500 });
+const nombreTrabajo = (p) => `${p.kind === "SOPORTE" ? "Soporte: " : p.kind === "DIARIO" ? `Diario ${formatShortDate(p.startDate)}: ` : ""}${p.name}`;
 
-/**
- * Pantalla "Pendientes" de la Bitácora: por cliente y, dentro, por proyecto / soporte / sueltos.
- * Filtros: cliente -> proyecto (o sueltos), estado y origen. Crear pendientes con origen, responsable,
- * fecha límite y proyecto opcional. PDF para el personal con los filtros activos (cliente obligatorio).
- */
+function Limite({ p }) {
+  if (isDone(p)) return <div className="bit-limite es-nada">Hecho</div>;
+  if (!p.dueDate) return <div className="bit-limite es-nada">Sin fecha límite</div>;
+  const { dia, mes, semana } = partes(toIsoDay(p.dueDate));
+  const vencido = isOverdue(p);
+  return <div className={`bit-limite ${vencido ? "es-vencido" : ""}`}><b><span className="tit">{dia}</span> {MESES[mes].slice(0, 3)}</b>{vencido ? `Venció el ${semana.slice(0, 3)}` : mayuscula(semana)}</div>;
+}
+
+// Pendientes de todas las empresas: a la izquierda los clientes con lo que tienen abierto, a la derecha sus pendientes por proyecto,
+// soporte o sueltos. PDF de un cliente, de todos o de los elegidos a mano (se conservan al cambiar filtros y al usar "Ver más").
 export default function BitacoraPendientes() {
+  const { user } = useAuth();
+  const { avisar, fallo } = useAvisos();
+  const [params, setParams] = useSearchParams();
   const [clients, setClients] = useState([]);
-  const [projects, setProjects] = useState([]);
-  const [clientId, setClientId] = useState("");
+  const [logos, setLogos] = useState({});
+  const [projects, setProjects] = useState([]); // los del cliente elegido (en el filtro o en el formulario)
+  const [clientId, setClientId] = useState(params.get("cliente") || "");
   const [projectId, setProjectId] = useState(""); // "" todos | "none" sueltos | id
   const [status, setStatus] = useState("abiertos");
   const [origin, setOrigin] = useState("");
-  const [pendings, setPendings] = useState([]);
-  const [total, setTotal] = useState(0);
-  const [hasMore, setHasMore] = useState(false);
-  const [loadingMore, setLoadingMore] = useState(false);
-  // Selección para el PDF: id -> pendiente (se conserva al cambiar filtros, al usar "Ver más" y entre empresas).
-  const [selected, setSelected] = useState(() => new Map());
-  const [pdfMsg, setPdfMsg] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [abiertas, setAbiertas] = useState(null); // todo lo abierto: para las cuentas por cliente y para responder al instante
+  const [pagina, setPagina] = useState({ items: [], total: 0, hasMore: false, de: "" }); // de: con qué filtros se pidió
   const [error, setError] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [selected, setSelected] = useState(() => new Map());
+  const [reuniendo, setReuniendo] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [form, setForm] = useState({ text: "", origin: "CLIENTE", projectId: "", assignee: "", dueDate: "" });
+  const [alta, setAlta] = useState(false);
+  const [form, setForm] = useState(VACIO);
+  const campo = useRef(null);
 
-  useEffect(() => { bitacoraService.getClients().then(setClients).catch(() => setError(true)); }, []);
+  const filtros = `${clientId}|${projectId}|${status}|${origin}`;
+  const cargando = pagina.de !== filtros;
+  const vigente = useRef(filtros);
+  useEffect(() => { vigente.current = filtros; }, [filtros]);
 
   useEffect(() => {
-    let alive = true;
-    if (!clientId) { setProjects([]); return undefined; }
-    bitacoraService.getProjects({ clientId }).then((list) => { if (alive) setProjects(list); }).catch(() => { if (alive) setProjects([]); });
-    return () => { alive = false; };
-  }, [clientId]);
+    memoriaDe(user?.uid);
+    let vivo = true;
+    bitacoraService.getClients().then((l) => { if (vivo) setClients(l); }).catch(() => { if (vivo) setError(true); });
+    pedirLogos().then((l) => { if (vivo) setLogos(l); });
+    return () => { vivo = false; };
+  }, [user?.uid]);
 
+  const formClient = clientId || form.clientId;
+  useEffect(() => {
+    if (!formClient) return undefined;
+    let vivo = true;
+    bitacoraService.getProjects({ clientId: formClient }).then((l) => { if (vivo) setProjects(l); }).catch(() => { if (vivo) setProjects([]); });
+    return () => { vivo = false; };
+  }, [formClient]);
+  const trabajos = projects.filter((p) => String(p.client?.id ?? p.clientId) === String(formClient));
+
+  const contar = useCallback(() => bitacoraService.getAllPendings({ status: "abiertos" }).then(setAbiertas).catch((e) => console.error(e)), []);
   // `keep`: recarga conservando lo ya mostrado (tras marcar un pendiente no se pierde el "Ver más").
   const load = useCallback(async (keep = 0) => {
-    setLoading(true);
-    setError(false);
     try {
       const page = await bitacoraService.getPendings({ clientId, projectId, status, origin, limit: Math.min(1000, Math.max(PAGE_SIZE, keep)) });
-      setPendings(page.items);
-      setTotal(page.total);
-      setHasMore(page.hasMore);
-    } catch (err) {
-      console.error(err);
-      setError(true);
-    } finally {
-      setLoading(false);
+      if (vigente.current !== filtros) return; // ya se eligió otra cosa
+      setPagina({ ...page, de: filtros });
+      setError(false);
+    } catch (e) {
+      console.error(e);
+      if (vigente.current === filtros) setError(true);
     }
-  }, [clientId, projectId, status, origin]);
+  }, [clientId, projectId, status, origin, filtros]);
+  useEffect(() => { Promise.resolve().then(contar); }, [contar]);
+  useEffect(() => { Promise.resolve().then(() => load()); }, [load]);
 
-  useEffect(() => { load(); }, [load]);
+  // Mientras llega lo que se eligió, lo abierto ya está en memoria: se muestra eso en el mismo instante.
+  const provisional = cargando && status === "abiertos" && abiertas
+    ? abiertas.filter((p) => (!clientId || String(p.clientId) === clientId) && (!projectId || (projectId === "none" ? !p.project : String(p.project?.id) === projectId)) && (!origin || p.origin === origin)) : null;
+  const esperando = cargando && !provisional;
+  const pendings = useMemo(() => provisional || (cargando ? [] : pagina.items), [provisional, cargando, pagina]);
+  const total = provisional ? provisional.length : pagina.total;
+  const hasMore = !cargando && pagina.hasMore;
 
   const loadMore = async () => {
     setLoadingMore(true);
     try {
       const page = await bitacoraService.getPendings({ clientId, projectId, status, origin, limit: PAGE_SIZE, offset: pendings.length });
-      setPendings((prev) => [...prev, ...page.items]);
-      setTotal(page.total);
-      setHasMore(page.hasMore);
-    } catch {
-      Swal.fire("Error", "No se pudieron cargar más pendientes.", "error");
+      if (vigente.current === filtros) setPagina((p) => ({ ...page, items: [...p.items, ...page.items], de: filtros }));
+    } catch (e) {
+      console.error(e);
+      fallo("No se pudieron cargar más pendientes", "Revise su conexión e intente de nuevo.");
     } finally {
       setLoadingMore(false);
     }
   };
 
-  const clientName = useMemo(() => new Map(clients.map((c) => [String(c.id), c.name])), [clients]);
-  const byClient = useMemo(() => {
-    const map = new Map();
+  const nombres = useMemo(() => new Map(clients.map((c) => [String(c.id), c.name])), [clients]);
+  const companyOf = useCallback((p) => nombres.get(String(p.clientId)) || p.client?.name || "Empresa", [nombres]);
+  const grupos = useMemo(() => {
+    const mapa = new Map();
     pendings.forEach((p) => {
       const key = String(p.clientId ?? clientId ?? "");
-      if (!map.has(key)) map.set(key, []);
-      map.get(key).push(p);
+      if (!mapa.has(key)) mapa.set(key, []);
+      mapa.get(key).push(p);
     });
-    return [...map.entries()]
-      .map(([key, list]) => ({ key, name: clientName.get(key) || "Cliente", groups: groupPendings(list) }))
-      .sort((a, b) => a.name.localeCompare(b.name, "es"));
-  }, [pendings, clientName, clientId]);
+    return [...mapa].map(([key, items]) => ({ key, name: nombres.get(key) || items[0].client?.name || "Cliente", items, grupos: groupPendings(items) })).sort((a, b) => a.name.localeCompare(b.name, "es"));
+  }, [pendings, nombres, clientId]);
 
-  const companyOf = useCallback((p) => clientName.get(String(p.clientId)) || p.client?.name || "Empresa", [clientName]);
+  const cuentas = useMemo(() => clients.map((c) => {
+    const l = (abiertas || []).filter((p) => p.clientId === c.id);
+    return { ...c, abiertos: l.length, vencidos: l.filter((p) => isOverdue(p)).length };
+  }).sort((a, b) => a.name.localeCompare(b.name, "es")), [clients, abiertas]);
+  const conAbiertos = cuentas.filter((c) => c.abiertos || String(c.id) === clientId);
+  const sinAbiertos = cuentas.filter((c) => !c.abiertos && String(c.id) !== clientId);
+  const vencidosTodos = (abiertas || []).filter((p) => isOverdue(p)).length;
 
-  const toggleSel = (p) => setSelected((prev) => {
-    const next = new Map(prev);
-    if (next.has(p.id)) next.delete(p.id); else next.set(p.id, p);
-    return next;
+  const elegirCliente = (v) => {
+    setClientId(v);
+    setProjectId("");
+    setForm((f) => ({ ...f, clientId: "", projectId: "" }));
+    setParams(v ? { cliente: v } : {}, { replace: true });
+    if (window.scrollY > 200) window.scrollTo(0, 0);
+  };
+
+  /* ---------- elegidos para el PDF ---------- */
+  const alternar = (p) => setSelected((prev) => { const m = new Map(prev); if (m.has(p.id)) m.delete(p.id); else m.set(p.id, p); return m; });
+  const agregarVarios = (l) => setSelected((prev) => { const m = new Map(prev); l.forEach((p) => m.set(p.id, p)); return m; });
+  const quitarVarios = (l) => setSelected((prev) => { const m = new Map(prev); l.forEach((p) => m.delete(p.id)); return m; });
+  // "Elegir esta empresa": si hay más páginas sin cargar, trae TODAS las de esa empresa con los filtros actuales.
+  const alternarEmpresa = async (c, estaban) => {
+    if (estaban) { quitarVarios(c.items); return; }
+    if (!hasMore) { agregarVarios(c.items); return; }
+    setReuniendo(true);
+    try {
+      agregarVarios(await bitacoraService.getAllPendings({ clientId: c.key, projectId, status, origin }));
+    } catch (e) {
+      console.error(e);
+      fallo("No se pudieron elegir todos", "No se cargaron todos los pendientes de la empresa. Intente de nuevo.");
+    } finally {
+      setReuniendo(false);
+    }
+  };
+
+  const conAviso = async (generar) => {
+    try { return await generar(); } catch (e) { console.error(e); fallo(...FALLO_PDF); return false; }
+  };
+  const bajarTodos = () => conAviso(async () => {
+    const todos = await bitacoraService.getAllPendings({ status: "abiertos" });
+    await downloadPendientesTodosPdf({ pendings: todos, companyName: companyOf });
+    avisar(`PDF descargado: ${plural(todos.length, "pendiente", "pendientes")}`);
+    return true;
   });
-  const addMany = (list) => setSelected((prev) => { const next = new Map(prev); list.forEach((p) => next.set(p.id, p)); return next; });
-  const removeMany = (list) => setSelected((prev) => { const next = new Map(prev); list.forEach((p) => next.delete(p.id)); return next; });
-  const clearSel = () => setSelected(new Map());
-  const selectVisible = () => addMany(pendings);
-
-  // "Seleccionar toda la empresa": si hay más páginas sin cargar, trae TODAS las de esa empresa con los filtros actuales.
-  const toggleCompany = async (key, items, checked) => {
-    if (!checked) { removeMany(items); return; }
-    if (!hasMore) { addMany(items); return; }
-    setPdfMsg("Reuniendo los pendientes de la empresa…");
-    try {
-      addMany(await bitacoraService.getAllPendings({ clientId: key, projectId, status, origin }));
-    } catch {
-      Swal.fire("Error", "No se pudieron cargar todos los pendientes de la empresa.", "error");
-    } finally {
-      setPdfMsg("");
-    }
-  };
-
-  const downloadAll = async () => {
-    setBusy(true);
-    setPdfMsg("Reuniendo todos los pendientes abiertos…");
-    try {
-      const all = await bitacoraService.getAllPendings({ status: "abiertos" });
-      setPdfMsg("Generando PDF…");
-      await downloadPendientesTodosPdf({ pendings: all, companyName: companyOf });
-      toast(`PDF descargado: ${all.length} pendientes`);
-    } catch {
-      Swal.fire("No se pudo generar el PDF", "No se descargó nada. Revisa tu conexión e inténtalo de nuevo.", "error");
-    } finally {
-      setBusy(false);
-      setPdfMsg("");
-    }
-  };
-
-  const downloadSelected = async () => {
-    if (selected.size === 0) return;
-    setBusy(true);
-    try {
-      const loaded = new Map(pendings.map((p) => [p.id, p]));
-      const ids = [...selected.keys()];
-      let fresh = loaded;
-      // Si alguno elegido ya no está cargado en pantalla, se vuelve a pedir TODO al servidor (nunca se descarta en silencio).
-      if (ids.some((id) => !loaded.has(id))) {
-        setPdfMsg("Reuniendo los pendientes elegidos…");
-        const everything = await bitacoraService.getAllPendings({ status: "todos" });
-        fresh = new Map(everything.map((p) => [p.id, p]));
-      }
-      const chosen = ids.filter((id) => fresh.has(id)).map((id) => fresh.get(id));
-      const missing = ids.filter((id) => !fresh.has(id)).map((id) => selected.get(id));
-      if (missing.length) {
-        const list = missing.slice(0, 8).map((p) => `<li>${String(p.text).replace(/&/g, "&amp;").replace(/</g, "&lt;")}</li>`).join("");
-        const r = await Swal.fire({
-          icon: "warning",
-          title: `${missing.length} ${missing.length === 1 ? "pendiente ya no existe" : "pendientes ya no existen"}`,
-          html: `<p>No se encontraron en el servidor (¿se eliminaron?):</p><ul style="text-align:left;padding-left:18px">${list}</ul>`,
-          showCancelButton: true,
-          confirmButtonText: chosen.length ? "Generar sin ellos" : "Cerrar",
-          cancelButtonText: "Cancelar",
-          reverseButtons: true,
-        });
-        if (!r.isConfirmed || chosen.length === 0) return;
-      }
-      setPdfMsg("Generando PDF…");
-      await downloadPendientesTodosPdf({ pendings: chosen, companyName: companyOf, selectionCount: chosen.length });
-      toast(`PDF descargado: ${chosen.length} seleccionados`);
-    } catch {
-      Swal.fire("No se pudo generar el PDF", "No se descargó nada. Revisa tu conexión e inténtalo de nuevo.", "error");
-    } finally {
-      setBusy(false);
-      setPdfMsg("");
-    }
-  };
-
-  const run = async (fn, fallback, done) => {
-    setBusy(true);
-    try { await fn(); await load(pendings.length); if (done) toast(done); } catch (err) { Swal.fire("Error", err.response?.data?.error || fallback, "error"); } finally { setBusy(false); }
-  };
-
-  const toggle = (p) => run(() => (isDone(p) ? bitacoraService.updatePending(p.id, { done: false }) : bitacoraService.resolvePending(p.id)), "No se pudo actualizar el pendiente.");
-
-  const add = (e) => {
-    e.preventDefault();
-    if (!clientId || !form.text.trim()) return;
-    run(async () => {
-      await bitacoraService.createPendingV2({
-        clientId: Number(clientId),
-        projectId: form.projectId ? Number(form.projectId) : null,
-        origin: form.origin,
-        text: form.text.trim(),
-        ...(form.assignee.trim() ? { assignee: form.assignee.trim() } : {}),
-        ...(form.dueDate ? { dueDate: form.dueDate } : {}),
+  const bajarCliente = () => conAviso(async () => {
+    const trabajo = projectId === "none" ? "Pendientes sin proyecto" : trabajos.find((p) => String(p.id) === projectId)?.name || "";
+    // El PDF trae TODAS las páginas de la lista filtrada (nunca sale incompleto aunque en pantalla haya "Ver más").
+    const todos = hasMore || cargando ? await bitacoraService.getAllPendings({ clientId, projectId, status, origin }) : pendings;
+    await downloadPendientesPdf({ clientName: nombres.get(clientId), filterLabel: trabajo, pendings: todos, includeDone: status !== "abiertos" });
+    avisar("Pendientes descargados");
+    return true;
+  });
+  const bajarElegidos = () => conAviso(async () => {
+    const enPantalla = new Map(pendings.map((p) => [p.id, p]));
+    const ids = [...selected.keys()];
+    let alDia = enPantalla;
+    // Si alguno elegido ya no está cargado en pantalla, se vuelve a pedir TODO al servidor (nunca se descarta en silencio).
+    if (ids.some((id) => !enPantalla.has(id))) alDia = new Map((await bitacoraService.getAllPendings({ status: "todos" })).map((p) => [p.id, p]));
+    const elegidos = ids.filter((id) => alDia.has(id)).map((id) => alDia.get(id));
+    const faltan = ids.filter((id) => !alDia.has(id)).map((id) => selected.get(id));
+    if (faltan.length) {
+      const seguir = await preguntar({
+        titulo: `${faltan.length} ${faltan.length === 1 ? "pendiente ya no existe" : "pendientes ya no existen"}`,
+        contenido: <><p style={{ marginBottom: 12 }}>No se encontraron en el servidor (quizá se eliminaron):</p><ul className="bit-hallazgos">{faltan.slice(0, 8).map((p) => <li key={p.id}>{p.text}</li>)}</ul></>,
+        si: elegidos.length ? "Generar sin ellos" : "Quitarlos",
       });
-      setForm((f) => ({ ...f, text: "", assignee: "", dueDate: "" }));
-    }, "No se pudo agregar el pendiente.", "Pendiente agregado");
-  };
+      if (!seguir) return false;
+      if (!elegidos.length) { setSelected(new Map()); return false; }
+    }
+    await downloadPendientesTodosPdf({ pendings: elegidos, companyName: companyOf, selectionCount: elegidos.length });
+    avisar(`PDF descargado: ${plural(elegidos.length, "elegido", "elegidos")}`);
+    return true;
+  });
 
-  const pdf = async () => {
+  /* ---------- marcar y agregar ---------- */
+  const hacer = async (accion, titulo, bien) => {
     setBusy(true);
     try {
-      const proj = projectId === "none" ? "Pendientes sin proyecto" : projects.find((p) => String(p.id) === projectId)?.name || "";
-      // El PDF trae TODAS las páginas de la lista filtrada (nunca sale incompleto aunque en pantalla haya "Ver más").
-      const all = hasMore ? await bitacoraService.getAllPendings({ clientId, projectId, status, origin }) : pendings;
-      await downloadPendientesPdf({ clientName: clientName.get(clientId), filterLabel: proj, pendings: all, includeDone: status !== "abiertos" });
-      toast("Pendientes descargados");
-    } catch {
-      Swal.fire("No se pudo generar el PDF", "Inténtalo de nuevo.", "error");
+      await accion();
+      await Promise.all([load(pendings.length), contar()]);
+      avisar(bien);
+      return true;
+    } catch (e) {
+      console.error(e);
+      fallo(titulo, e.response?.data?.error || "Revise su conexión e intente de nuevo.");
+      return false;
     } finally {
       setBusy(false);
     }
   };
+  const marcar = (p) => (isDone(p)
+    ? hacer(() => bitacoraService.updatePending(p.id, { done: false }), "No se pudo reabrir el pendiente", "Pendiente abierto de nuevo")
+    : hacer(() => bitacoraService.resolvePending(p.id), "No se pudo marcar el pendiente", "Pendiente marcado como hecho"));
+  const agregar = async (e) => {
+    e.preventDefault();
+    if (!formClient || !form.text.trim() || busy) return;
+    const bien = await hacer(() => bitacoraService.createPendingV2({
+      clientId: Number(formClient),
+      projectId: form.projectId ? Number(form.projectId) : null,
+      origin: form.origin,
+      text: form.text.trim(),
+      ...(form.assignee.trim() ? { assignee: form.assignee.trim() } : {}),
+      ...(form.dueDate ? { dueDate: form.dueDate } : {}),
+    }), "No se pudo agregar el pendiente", "Pendiente agregado");
+    if (bien) { setForm((f) => ({ ...f, text: "", assignee: "", dueDate: "" })); campo.current?.focus({ preventScroll: true }); }
+  };
+  const abrirAlta = () => {
+    setAlta((v) => !v);
+    if (!alta) requestAnimationFrame(() => { window.scrollTo(0, 0); campo.current?.focus({ preventScroll: true }); });
+  };
+  const poner = (c) => setForm((f) => ({ ...f, ...c }));
+
+  const renglonCliente = (v, icono, nombre, abiertos, vencidos) => (
+    <li key={v || "todos"}>
+      <button type="button" className="bit-cliente" aria-pressed={clientId === v} onClick={() => elegirCliente(v)}>
+        {icono}<span><b>{nombre}</b>{abiertas && <small>{abiertos ? plural(abiertos, "abierto", "abiertos") : "Sin abiertos"}{vencidos > 0 && <em>{plural(vencidos, "vencido", "vencidos")}</em>}</small>}</span>
+      </button>
+    </li>
+  );
 
   return (
-    <div className="max-w-6xl mx-auto pb-10">
-      <nav aria-label="Migas" className="flex items-center gap-1 text-sm text-ink-muted mb-3">
-        <Link to="/app/bitacora" className="hover:text-ink">Bitácora</Link>
-        <ChevronRight size={14} aria-hidden="true" />
-        <span className="text-ink-2">Pendientes</span>
-      </nav>
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
-        <div>
-          <h1 className="title-xl">Pendientes por <span className="serif-accent">cliente</span></h1>
-          <p className="text-ink-muted text-sm flex items-center gap-1.5"><Lock size={13} aria-hidden="true" /> Solo equipo · nunca sale en el informe al cliente</p>
-        </div>
-        <div className="flex flex-col sm:flex-row gap-2">
-          <button type="button" className="btn btn-secondary px-4 py-2 flex items-center justify-center gap-2" onClick={pdf} disabled={!clientId || busy || pendings.length === 0}
-            title={!clientId ? "Elige un cliente para descargar solo su PDF" : pendings.length === 0 ? "No hay pendientes con estos filtros" : undefined}>
-            <FileText size={18} /> PDF de este cliente
-          </button>
-          <button type="button" className="btn btn-secondary px-4 py-2 flex items-center justify-center gap-2" onClick={downloadAll} disabled={busy} aria-busy={busy && !!pdfMsg}>
-            <Download size={18} /> Descargar todos (PDF)
-          </button>
-        </div>
-      </div>
+    <div className="pantalla bit bit-uno">
+      <header className="bit-encabezado">
+        <Link className="bit-atras" to="/app/bitacora" aria-label="Volver a la Bitácora" title="Volver a la Bitácora"><ChevronLeft aria-hidden="true" /></Link>
+        <h1 className="tit">Pendientes</h1>
+        <BotonPdf className="bot-linea" bajar={bajarTodos}>Descargar todos (PDF)</BotonPdf>
+        <button type="button" className="bot bot-naranja" aria-expanded={alta} onClick={abrirAlta}><Plus aria-hidden="true" />Nuevo pendiente</button>
+      </header>
+      <div className="bit-pendientes">
+        <nav className="bit-clientes" aria-label="Clientes">
+          <ul>
+            {renglonCliente("", <Users aria-hidden="true" />, "Todos los clientes", abiertas?.length, vencidosTodos)}
+            {conAbiertos.map((c) => renglonCliente(String(c.id), <LogoCliente nombre={c.name} logo={logos[c.id]} />, c.name, c.abiertos, c.vencidos))}
+          </ul>
+          {abiertas && sinAbiertos.length > 0 && <Elegir rotulo="Otro cliente, sin pendientes abiertos" valor="" onCambiar={elegirCliente} opciones={[["", "Otro cliente"], ...sinAbiertos.map((c) => [c.id, c.name])]} />}
+          <p className="bit-solo"><Lock aria-hidden="true" />{SOLO}</p>
+        </nav>
 
-      <div className="flex flex-wrap gap-3 mb-6">
-        <select className="field h-11 w-full sm:w-60" aria-label="Cliente" value={clientId} onChange={(e) => { setClientId(e.target.value); setProjectId(""); setForm((f) => ({ ...f, projectId: "" })); }}>
-          <option value="">Todos los clientes</option>
-          {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
-        <select className="field h-11 w-full sm:w-72" aria-label="Proyecto, soporte o sueltos" value={projectId} onChange={(e) => setProjectId(e.target.value)} disabled={!clientId}>
-          <option value="">{clientId ? "Todos (proyectos, soportes y sueltos)" : "Elige primero un cliente"}</option>
-          <option value="none">Sueltos (sin proyecto)</option>
-          {projects.map((p) => <option key={p.id} value={p.id}>{p.kind === "SOPORTE" ? "Soporte · " : p.kind === "DIARIO" ? `Diario ${formatShortDate(p.startDate)} · ` : ""}{p.name}</option>)}
-        </select>
-        <div className="seg self-start" role="group" aria-label="Estado">
-          {STATUS.map((s) => <button key={s.key} type="button" className="seg-item" aria-pressed={status === s.key} onClick={() => setStatus(s.key)}>{s.label}</button>)}
-        </div>
-        <select className="field h-11 w-full sm:w-44" aria-label="Origen" value={origin} onChange={(e) => setOrigin(e.target.value)}>
-          <option value="">Todos los orígenes</option>
-          {Object.entries(ORIGINS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-        </select>
-      </div>
+        <div className="bit-pendientes-zona">
+          <div className="bit-filtros">
+            <Elegir className="es-clientes" rotulo="Cliente" valor={clientId} onCambiar={elegirCliente} opciones={[["", `Todos los clientes${abiertas ? ` (${plural(abiertas.length, "abierto", "abiertos")})` : ""}`], ...cuentas.map((c) => [c.id, `${c.name}${c.abiertos ? ` (${c.abiertos})` : ""}`])]} />
+            <div className="bit-subrayados" role="group" aria-label="Estado">{ESTADOS.map(([k, nombre]) => <button key={k} type="button" aria-pressed={status === k} onClick={() => setStatus(k)}>{nombre}</button>)}</div>
+            {clientId && <Elegir rotulo="Proyecto, soporte o sueltos" valor={projectId} onCambiar={setProjectId} opciones={[["", "Todos sus trabajos"], ["none", "Sueltos (sin proyecto)"], ...trabajos.map((p) => [p.id, nombreTrabajo(p)])]} />}
+            <Elegir rotulo="Origen" valor={origin} onCambiar={setOrigin} opciones={[["", "Cualquier origen"], ...Object.entries(ORIGINS)]} />
+            {pendings.length > 0 && <button type="button" className="bit-enlace" onClick={() => agregarVarios(pendings)}>Elegir todo lo visible para PDF</button>}
+          </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <section className="lg:col-span-8" aria-label="Lista de pendientes">
-          {loading ? (
-            <div className="space-y-3" aria-busy="true" aria-label="Cargando pendientes">{[0, 1, 2].map((i) => <div key={i} className="skeleton h-20 rounded-2xl" />)}</div>
-          ) : error ? (
-            <div className="card p-10 text-center">
-              <AlertCircle className="mx-auto mb-2 text-bad" size={32} />
-              <p className="text-ink font-semibold">No se pudieron cargar los pendientes</p>
-              <button type="button" className="btn btn-primary px-4 py-2 mt-4" onClick={() => load()}>Reintentar</button>
-            </div>
-          ) : pendings.length === 0 ? (
-            <div className="card p-12 text-center">
-              <ListChecks className="mx-auto mb-3 text-ink-muted" size={36} />
-              <p className="text-ink font-medium">No hay pendientes con estos filtros</p>
-              <p className="text-sm text-ink-muted mt-1">Agrega uno desde el formulario o cambia el filtro.</p>
-            </div>
-          ) : (
-            <div className="space-y-8">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs text-ink-muted tabular-nums" role="status">Mostrando {pendings.length} de {total}</p>
-                <div className="flex gap-3 text-xs">
-                  <button type="button" className="text-info hover:text-ink underline-offset-2 hover:underline min-h-[32px]" onClick={selectVisible}>Seleccionar todos los visibles</button>
-                  <button type="button" className="text-info hover:text-ink underline-offset-2 hover:underline min-h-[32px] disabled:opacity-40 disabled:no-underline" onClick={clearSel} disabled={selected.size === 0}>Limpiar selección</button>
-                </div>
+          {alta && (
+            <form className="bit-alta es-general" onSubmit={agregar}>
+              <input ref={campo} className="bit-campo" placeholder="Qué falta hacer" aria-label="Nuevo pendiente" maxLength={1000} autoComplete="off" value={form.text} onChange={(e) => poner({ text: e.target.value })} />
+              <div className="bit-alta-mas">
+                {!clientId && <Elegir className="es-medio" rotulo="Cliente" valor={form.clientId} onCambiar={(v) => poner({ clientId: v, projectId: "" })} opciones={[["", "Elija el cliente"], ...clients.map((c) => [c.id, c.name])]} />}
+                <Elegir className="es-medio" rotulo="Proyecto o soporte (opcional)" valor={form.projectId} disabled={!formClient} onCambiar={(v) => poner({ projectId: v })} opciones={[["", formClient ? "Sin proyecto (del cliente)" : "Elija primero el cliente"], ...trabajos.map((p) => [p.id, nombreTrabajo(p)])]} />
+                <Elegir className={clientId ? "es-medio" : ""} rotulo="Origen del pendiente" valor={form.origin} onCambiar={(v) => poner({ origin: v })} opciones={Object.entries(ORIGINS).map(([k, v]) => [k, `Origen: ${v}`])} />
+                <input className={`bit-campo ${clientId ? "es-medio" : ""}`} placeholder="Responsable" aria-label="Responsable" maxLength={120} autoComplete="off" value={form.assignee} onChange={(e) => poner({ assignee: e.target.value })} />
+                <input className={`bit-campo ${clientId ? "es-medio" : ""}`} type="date" aria-label="Fecha límite" title="Fecha límite" value={form.dueDate} onChange={(e) => poner({ dueDate: e.target.value })} />
+                <button type="submit" className="bot bot-azul" disabled={busy || !formClient || !form.text.trim()}><Plus aria-hidden="true" />Agregar pendiente</button>
               </div>
-              {byClient.map((c) => (
-                <div key={c.key}>
-                  {(() => {
-                    const items = c.groups.flatMap((g) => g.pendings);
-                    const all = items.length > 0 && items.every((p) => selected.has(p.id));
-                    return (
-                      <div className="flex items-center gap-3 mb-3">
-                        <h2 className="text-ink font-semibold text-base">{c.name}</h2>
-                        <label className="flex items-center gap-2 text-xs text-ink-muted min-h-[32px] cursor-pointer">
-                          <input type="checkbox" className="w-4 h-4 accent-[#0A62FF]" checked={all} disabled={busy || !!pdfMsg} onChange={(e) => toggleCompany(c.key, items, e.target.checked)} aria-label={`Seleccionar todos los pendientes de ${c.name}`} />
-                          Seleccionar toda la empresa
-                        </label>
-                      </div>
-                    );
-                  })()}
-                  <div className="space-y-4">
-                    {c.groups.map((g) => (
-                      <article key={g.key} className="card p-5" aria-label={g.title}>
-                        <header className="flex flex-wrap items-center gap-2">
-                          <h3 className="text-ink font-semibold text-sm break-words">{g.title}</h3>
-                          {(g.kind === "SOPORTE" || g.kind === "DIARIO") && <KindChip kind={g.kind} />}
-                          {g.quotationNumber && <span className="text-xs text-ink-muted">{g.quotationNumber}</span>}
-                          {g.kind !== "SUELTOS" && <Link to={`/app/bitacora/${g.key}`} className="ml-auto text-xs text-info hover:text-ink">Abrir</Link>}
+            </form>
+          )}
+
+          {error && cargando ? (
+            <section className="bit-hoja bit-nada" role="alert"><AlertTriangle aria-hidden="true" /><h2 className="tit">No se pudieron cargar los pendientes</h2><p>Revise su conexión. Todo sigue guardado.</p>
+              <button type="button" className="bot bot-azul" onClick={() => { setError(false); load(); contar(); if (!clients.length) bitacoraService.getClients().then(setClients).catch(() => {}); }}>Reintentar</button></section>
+          ) : esperando ? (
+            <div className="bit-pendientes-zona" aria-busy="true" aria-label="Cargando pendientes">
+              {[60, 48].map((w) => <section key={w} className="bit-grupo-c"><header><i className="hueso" style={{ width: 64, height: 48 }} /><div><i className="hueso" style={{ width: `${w}%`, height: 20 }} /></div></header><div className="bit-grupo-p" style={{ paddingBottom: 26 }}>{[80, 44, 70, 38].map((a) => <i key={a} className="hueso" style={{ width: `${a}%`, height: 14, marginTop: 12 }} />)}</div></section>)}
+            </div>
+          ) : !pendings.length ? (
+            <section className="bit-hoja bit-nada"><Check aria-hidden="true" /><b className="tit">No hay pendientes con estos filtros</b><p>Agregue uno con «Nuevo pendiente» o cambie el filtro.</p></section>
+          ) : (
+            <>
+              {grupos.map((c) => {
+                const todos = c.items.every((p) => selected.has(p.id));
+                const vencidos = c.items.filter((p) => isOverdue(p)).length;
+                return (
+                  <section key={c.key} className="bit-grupo-c" aria-label={c.name}>
+                    <header>
+                      <LogoCliente nombre={c.name} logo={logos[c.key]} />
+                      <div><h2 className="tit">{c.name}</h2><p>{plural(c.items.length, "pendiente", "pendientes")}{vencidos > 0 && <em>{plural(vencidos, "vencido", "vencidos")}</em>}</p></div>
+                      <button type="button" className={`bot ${todos ? "bot-azul" : "bot-linea"}`} aria-pressed={todos} disabled={reuniendo} aria-label={`Elegir esta empresa para el PDF: ${c.name}`} onClick={() => alternarEmpresa(c, todos)}>{todos ? <Check aria-hidden="true" /> : <Plus aria-hidden="true" />}{reuniendo ? "Reuniendo..." : "Elegir esta empresa"}</button>
+                      {clientId && <BotonPdf className="bot-linea" bajar={bajarCliente} title="PDF de este cliente con los filtros de arriba">PDF del cliente</BotonPdf>}
+                    </header>
+                    {c.grupos.map((g) => (
+                      <div key={g.key} className="bit-grupo-p">
+                        <header>
+                          <div>
+                            <h3>{g.kind === "SUELTOS" ? "Pendientes del cliente, sin proyecto" : g.pendings[0].project.name}</h3>
+                            {(g.kind === "SOPORTE" || g.kind === "DIARIO" || g.quotationNumber) && (
+                              <div className="bit-meta">
+                                {g.kind === "SOPORTE" && <span><LifeBuoy aria-hidden="true" />Soporte mensual</span>}
+                                {g.kind === "DIARIO" && <span><CalendarCheck aria-hidden="true" />Reporte diario{g.pendings[0].project.startDate && `, ${formatShortDate(g.pendings[0].project.startDate)}`}</span>}
+                                {g.quotationNumber && <span><FileText aria-hidden="true" />{g.quotationNumber}</span>}
+                              </div>
+                            )}
+                          </div>
+                          {g.kind !== "SUELTOS" && <Link className="bit-enlace" to={`/app/bitacora/${g.key}`} aria-label={`Abrir ${g.title}`}>Abrir</Link>}
                         </header>
-                        <ul className="mt-2 divide-y divide-line">
+                        <ul>
                           {g.pendings.map((p) => {
-                            const done = isDone(p);
-                            const over = isOverdue(p);
+                            const elegido = selected.has(p.id);
                             return (
-                              <li key={p.id} className="flex items-start gap-1 py-2 min-h-[52px]">
-                                <button type="button" onClick={() => toggle(p)} disabled={busy} role="checkbox" aria-checked={done} aria-label={`Marcar «${p.text}» como ${done ? "abierto" : "hecho"}`} className="w-11 h-11 -ml-2 shrink-0 flex items-center justify-center">
-                                  <span className="w-5 h-5 rounded-md flex items-center justify-center border-2 transition-colors" style={{ borderColor: done ? "#0A62FF" : "rgb(var(--c-ink-soft))", background: done ? "#0A62FF" : "transparent" }}>
-                                    {done && <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6.5 5 9.5 10 3" stroke="#fff" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>}
-                                  </span>
-                                </button>
-                                <div className="flex-1 min-w-0 pt-2.5">
-                                  <p className={`text-sm break-words ${done ? "line-through text-ink-soft" : "text-ink"}`}>{p.text}</p>
-                                  <div className="flex flex-wrap items-center gap-2 mt-1 text-xs">
-                                    <OriginChip origin={p.origin} />
-                                    {p.createdAt && <span className="text-ink-muted tabular-nums">Registrado {formatShortDate(`${todayGuatemala(new Date(p.createdAt))}T12:00:00Z`)}</span>}
-                                    {p.assignee && <span className="px-2 py-0.5 rounded-full" style={{ background: "rgb(var(--c-tint) / .07)", color: "rgb(var(--c-ink-2))" }}>{p.assignee}</span>}
-                                    {p.dueDate && !done && <span style={{ color: over ? "rgb(var(--c-bad))" : "rgb(var(--c-ink-muted))" }} className="tabular-nums">{formatShortDate(p.dueDate, false)}{over ? " · Vencido" : ""}</span>}
-                                  </div>
-                                </div>
-                                <label className="w-11 h-11 -mr-2 shrink-0 flex items-center justify-center cursor-pointer" title="Incluir en el PDF">
-                                  <input type="checkbox" className="w-[18px] h-[18px] accent-[#0A62FF]" checked={selected.has(p.id)} onChange={() => toggleSel(p)} aria-label={`Incluir «${p.text}» en el PDF`} />
-                                </label>
+                              <li key={p.id} className={isDone(p) ? "es-hecho" : ""}>
+                                <Casilla p={p} ocupado={busy} onTocar={marcar} />
+                                <Limite p={p} />
+                                <div className="bit-que"><p>{p.text}</p><DatosPendiente p={p} sinFecha /></div>
+                                <button type="button" className="bit-al-pdf" aria-pressed={elegido} aria-label={`Incluir «${p.text}» en el PDF`} title="Incluir en el PDF" onClick={() => alternar(p)}>{elegido ? <Check aria-hidden="true" /> : <Plus aria-hidden="true" />}PDF</button>
                               </li>
                             );
                           })}
                         </ul>
-                      </article>
+                      </div>
                     ))}
-                  </div>
-                </div>
-              ))}
-              {hasMore && (
-                <div className="text-center">
-                  <button type="button" className="btn btn-secondary px-5 py-2" onClick={loadMore} disabled={loadingMore} aria-busy={loadingMore}>
-                    {loadingMore ? "Cargando…" : `Ver más (${total - pendings.length} restantes)`}
-                  </button>
-                </div>
-              )}
+                  </section>
+                );
+              })}
+              <div className="bit-cuantos"><p role="status">Mostrando {pendings.length} de {total}</p>{hasMore && <button type="button" className="bot bot-linea" disabled={loadingMore} onClick={loadMore}>{loadingMore ? "Cargando..." : `Ver más (${total - pendings.length} restantes)`}</button>}</div>
+            </>
+          )}
+          <p className="bit-solo es-abajo"><Lock aria-hidden="true" />{SOLO}</p>
+
+          {selected.size > 0 && (
+            <div className="bit-pie sobre-marino" role="region" aria-label="Selección para el PDF">
+              <p role="status">{plural(selected.size, "elegido", "elegidos")} para el PDF<small>Se conservan al cambiar de filtro</small></p>
+              <button type="button" className="bot bot-marino" onClick={() => setSelected(new Map())}>Limpiar</button>
+              <BotonPdf className="bot-blanco" bajar={bajarElegidos}>Descargar elegidos (PDF)</BotonPdf>
             </div>
           )}
-        </section>
-
-        <aside className="lg:col-span-4">
-          <form onSubmit={add} className="card p-5 space-y-2" aria-labelledby="bit-newp-title">
-            <h2 id="bit-newp-title" className="text-ink font-semibold text-base">Nuevo pendiente</h2>
-            {!clientId && <p className="text-xs text-ink-muted">Elige un cliente arriba para poder agregar.</p>}
-            <input className="field w-full text-sm" placeholder="Qué falta hacer…" maxLength={1000} aria-label="Nuevo pendiente" value={form.text} disabled={!clientId} onChange={(e) => setForm({ ...form, text: e.target.value })} />
-            <select className="field w-full text-sm" aria-label="Proyecto o soporte (opcional)" value={form.projectId} disabled={!clientId} onChange={(e) => setForm({ ...form, projectId: e.target.value })}>
-              <option value="">Sin proyecto (pendiente del cliente)</option>
-              {projects.map((p) => <option key={p.id} value={p.id}>{p.kind === "SOPORTE" ? "Soporte · " : p.kind === "DIARIO" ? `Diario ${formatShortDate(p.startDate)} · ` : ""}{p.name}</option>)}
-            </select>
-            <select className="field w-full text-sm" aria-label="Origen" value={form.origin} disabled={!clientId} onChange={(e) => setForm({ ...form, origin: e.target.value })}>
-              {Object.entries(ORIGINS).map(([k, v]) => <option key={k} value={k}>Origen: {v}</option>)}
-            </select>
-            <input className="field w-full text-sm" placeholder="Responsable" maxLength={120} aria-label="Responsable" value={form.assignee} disabled={!clientId} onChange={(e) => setForm({ ...form, assignee: e.target.value })} />
-            <input type="date" className="field w-full text-sm" aria-label="Fecha límite" value={form.dueDate} disabled={!clientId} onChange={(e) => setForm({ ...form, dueDate: e.target.value })} />
-            <button type="submit" className="btn btn-secondary px-4 py-2 w-full flex items-center justify-center gap-2" disabled={busy || !clientId || !form.text.trim()}><Plus size={16} /> Agregar</button>
-          </form>
-        </aside>
-      </div>
-
-      <div className="sticky bottom-3 z-20 mt-6" role="region" aria-label="Selección para el PDF">
-        <div className="card px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-3 shadow-2xl">
-          <p className="text-sm text-ink font-semibold tabular-nums" role="status" aria-live="polite">
-            {selected.size} {selected.size === 1 ? "seleccionado" : "seleccionados"}
-            {pdfMsg && <span className="ml-2 text-xs font-normal text-ink-muted">{pdfMsg} · no cierres la página</span>}
-          </p>
-          <div className="flex flex-wrap gap-2 sm:ml-auto">
-            <button type="button" className="btn btn-ghost px-3 py-2 text-sm" onClick={clearSel} disabled={selected.size === 0 || busy}>Limpiar selección</button>
-            <button type="button" className="btn btn-primary px-4 py-2 flex items-center justify-center gap-2" onClick={downloadSelected} disabled={selected.size === 0 || busy} aria-busy={busy && !!pdfMsg}>
-              <Download size={18} /> Descargar seleccionados (PDF)
-            </button>
-          </div>
         </div>
       </div>
     </div>
