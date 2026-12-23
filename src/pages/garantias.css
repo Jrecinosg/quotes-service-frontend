@@ -1,0 +1,153 @@
+/* GARANTÍAS (aprobado 2026-12-22). Rejilla, renglones, cabecera y cinta son los de solicitudes.css (.soli-*), por eso la pantalla lleva las dos clases.
+   Propio de aquí: la compra (.gar-compra), una hoja con la factura del proveedor y, a su lado, lo que esa factura ampara.
+   La ficha crece con su contenido (nada queda escondido tras una barra); la lista se queda fija al lado. */
+.gar { --fila: 86px; --alto: calc(var(--cab) + max(4 * var(--fila), min(9 * var(--fila), round(down, 100vh - 190px - var(--cab), var(--fila))))); }
+.gar .soli-zonas { height: auto; min-height: 0; align-items: start; }
+.gar .soli-zonas > .soli-elegir { position: sticky; top: 16px; height: var(--alto); }
+.gar .busca svg { top: 18px; }
+.gar .soli-filtro { justify-content: flex-start; gap: 28px; }
+.gar mark { border-radius: 3px; background: #FFD27A; color: #0A1A2F; }
+
+/* renglón: el título a todo lo ancho; debajo, a la izquierda de quién y cuántos, a la derecha folio y factura con su fecha */
+.gar .soli-lista li { height: auto; min-height: var(--fila); display: grid; }
+.gar .soli-lista.hay-mas { -webkit-mask-image: linear-gradient(#000 calc(100% - 56px), transparent); mask-image: linear-gradient(#000 calc(100% - 56px), transparent); }
+.gar .soli-renglon { grid-template-columns: minmax(0, 1fr); gap: 3px; height: auto; margin-bottom: 1px; padding: 12px 20px; }
+.gar .soli-renglon b { text-wrap: balance; }
+.gar-linea { display: flex; justify-content: space-between; gap: 16px; font-size: 14px; font-weight: 600; line-height: 1.3; color: var(--ink2); }
+.gar-linea > :first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.gar-linea > :last-child { flex: 0 1 auto; max-width: 62%; text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.gar-linea .es-folio { font-weight: 700; }
+.gar-linea strong { margin-right: 3px; font-weight: 800; color: var(--ink); }
+.gar-linea .es-falta { font-weight: 700; color: var(--warn); }
+.gar-linea .es-hallado { color: var(--ink); }
+
+/* ficha */
+.gar .soli-ficha { display: flex; flex-direction: column; }
+.gar .soli-zonas .soli-ficha { min-height: min(var(--alto), calc(var(--cab) + 5 * var(--fila))); }
+.gar .soli-ficha > * { flex: none; }
+.gar .soli-ficha > header { padding: 14px var(--p); }
+.gar .soli-ficha > header p span:first-child { white-space: normal; overflow-wrap: anywhere; }
+.gar .soli-ficha > header p span + span { flex: none; }
+.gar .soli-zonas .soli-ficha h2 { display: block; }
+.gar-nit { margin-left: 8px; font-style: normal; font-weight: 600; white-space: nowrap; }
+.gar .soli-cinta { min-height: var(--fila); }
+.gar .soli-cinta li { padding-block: 10px; }
+.gar .soli-cinta li > :is(span, small) { overflow: hidden; text-overflow: ellipsis; }
+.gar .soli-cinta b { white-space: normal; overflow-wrap: anywhere; }
+.gar .soli-cinta b.es-extenso { font-size: 19px; }
+.gar-acciones { display: flex; align-items: center; gap: 4px; padding: 14px var(--p) 0; }
+.gar-acciones > div { flex: 1; min-width: 0; }
+.gar-acciones h3 { font-size: 21px; }
+.gar-acciones p { margin-top: 2px; font-size: 14px; font-weight: 600; line-height: 1.35; color: var(--ink2); overflow-wrap: anywhere; }
+.gar-acciones .bot { min-height: 42px; margin-right: 4px; }
+.gar-acciones .bot-ic { margin-right: -10px; }
+
+/* la compra */
+.gar-compras { padding: 12px var(--p) 18px; animation: aparece .28s ease-out; }
+.gar-compras > p { padding-top: 6px; font-weight: 600; color: var(--ink2); }
+.gar-compra { display: grid; grid-template-columns: 136px minmax(0, 1fr); gap: 20px; align-items: start; }
+.gar-compra + .gar-compra { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.gar-hoja { position: relative; display: flex; flex-direction: column; gap: 1px; padding: 13px 14px; border-radius: 12px; background: var(--futura); clip-path: polygon(0 0, calc(100% - 24px) 0, 100% 24px, 100% 100%, 0 100%); }
+.gar-hoja::after { content: ""; position: absolute; right: 0; top: 0; width: 24px; height: 24px; border-bottom-left-radius: 8px; background: var(--da); clip-path: polygon(0 0, 100% 100%, 0 100%); }
+.gar-hoja span { font-size: 14px; font-weight: 600; line-height: 1.4; color: var(--ink2); }
+.gar-hoja b { font-size: 20px; overflow-wrap: anywhere; }
+.gar-hoja b.es-extenso { font-size: 16px; line-height: 1.2; }
+.gar-hoja span:last-child { margin-top: 3px; white-space: nowrap; }
+.gar-ampara { min-width: 0; }
+.gar-ampara > header { display: flex; justify-content: space-between; align-items: baseline; gap: 4px 14px; font-size: 15.5px; line-height: 1.35; }
+.gar-ampara > header > :first-child { min-width: 0; min-height: 24px; font-weight: 800; text-wrap: balance; overflow-wrap: anywhere; }
+.gar-ampara > header > a:first-child { text-decoration: underline; text-decoration-color: var(--line2); text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.gar-ampara > header > a:first-child:hover { color: var(--info); text-decoration-color: currentColor; }
+.gar-ampara > header > :last-child:not(:first-child) { flex: none; font-size: 14.5px; font-weight: 700; color: var(--ink2); }
+.gar-ampara > header > .gar-llamar:last-child:not(:first-child) { max-width: 50%; font-weight: 800; color: var(--info); overflow-wrap: anywhere; }
+.gar-llamar:hover { text-decoration: underline; text-underline-offset: 4px; }
+.gar-ampara li { display: grid; grid-template-columns: minmax(30px, auto) minmax(0, 1fr); gap: 0 8px; padding-top: 9px; }
+.gar-ampara li b { font-size: 20px; line-height: 1.05; }
+.gar-ampara li p { font-size: 15px; font-weight: 600; line-height: 1.35; text-wrap: balance; overflow-wrap: anywhere; }
+.gar-ampara li small { display: block; font-size: 14px; font-weight: 600; letter-spacing: .01em; color: var(--ink2); font-variant-numeric: tabular-nums; }
+
+/* proveedor: a quién llamar */
+.gar-contacto { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 32px; align-items: center; min-height: var(--fila); padding: 12px var(--p); border-bottom: 1px solid var(--line); }
+.gar-contacto p { font-size: 14px; font-weight: 600; line-height: 1.35; color: var(--ink2); overflow-wrap: anywhere; }
+.gar-contacto .tit { display: inline-block; font-size: 32px; overflow-wrap: anywhere; }
+.gar-contacto .tit.es-extenso { font-size: 20px; }
+.gar-contacto a:hover { text-decoration: underline; text-underline-offset: 5px; }
+.gar-contacto div + div { text-align: right; }
+.gar-contacto div + div a { display: block; font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }
+
+/* registrar y editar: a la izquierda el proyecto, a la derecha lo que se compró */
+.gar-proyecto { position: sticky; top: 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.gar-forma label { display: block; font-size: 14.5px; font-weight: 700; line-height: 1.5; }
+.gar-forma label > i { font-style: normal; font-weight: 600; color: var(--ink2); }
+.gar-forma :is(input, select) { display: block; width: 100%; min-width: 0; height: 48px; margin-top: 6px; padding: 0 14px; border: 1px solid var(--borde); border-radius: 13px; background: var(--sup); color: var(--ink); font-size: 16px; font-weight: 600; }
+.gar-forma :is(input, select):focus-visible { border-radius: 13px; }
+.gar-forma select { appearance: none; padding-right: 38px; text-overflow: ellipsis; }
+.gar-forma option { background: var(--sup); color: var(--ink); }
+.gar-elige { position: relative; display: block; }
+.gar-elige svg { position: absolute; right: 14px; bottom: 15px; color: var(--info); pointer-events: none; }
+.gar-ayuda { margin-top: 5px; font-size: 14px; font-weight: 600; color: var(--ink2); }
+.gar-botones { display: flex; gap: 10px; margin-top: 8px; }
+.gar-botones .bot { flex: 0 1 auto; min-height: 50px; }
+.gar-botones .bot-azul { flex: 1; }
+.gar-forma .soli-ficha { min-height: 0; overflow: visible; }
+.gar-forma .soli-ficha > header { border-radius: 26px 26px 0 0; }
+.gar-forma .soli-ficha > header p { display: block; font-weight: 600; }
+.gar-equipo { padding: 20px var(--p) 22px; }
+.gar-equipo + .gar-equipo { border-top: 1px solid var(--line); }
+.gar-equipo.es-nuevo { animation: entra .35s var(--sale); }
+.gar-equipo > header { display: flex; align-items: center; justify-content: space-between; min-height: 42px; margin: -6px 0 6px; }
+.gar-equipo h3 { font-size: 19px; }
+.gar-equipo .bot-ic { margin-right: -10px; }
+.gar-campos { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px 14px; }
+.gar-campos > div { min-width: 0; grid-column: span 2; }
+.gar-campos > .es-todo { grid-column: 1 / -1; }
+.gar-campos > .es-proveedor { grid-column: span 5; }
+.gar-campos > .es-cantidad { grid-column: span 1; }
+.gar-campos > .es-cantidad input { padding: 0 4px; text-align: center; }
+.gar-campos [type="date"] { padding: 0 10px; }
+.gar-sobre { display: flex; justify-content: space-between; align-items: center; gap: 12px; height: 1.5em; font-size: 14.5px; }
+.gar-sobre .soli-enlace { position: relative; min-height: 0; white-space: nowrap; }
+.gar-sobre .soli-enlace::after { content: ""; position: absolute; inset: -12px -6px -6px; }
+.gar-agrega { align-self: stretch; min-height: 50px; margin: 0 var(--p) 26px; }
+
+/* panel angosto y celular */
+@container main (max-width: 860px) {
+  .gar .soli-vista button svg { display: none; }
+  .gar .soli-filtro { gap: 22px; }
+  .gar-linea { gap: 10px; }
+  .gar-acciones h3 { font-size: 19px; }
+  .gar-contacto { grid-template-columns: minmax(0, 1fr); }
+  .gar-contacto div + div { text-align: left; }
+  .gar-campos { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .gar-campos > .es-proveedor { grid-column: 1 / -1; }
+  .gar-campos > .es-factura { grid-column: span 3; }
+  .gar-campos [type="date"] { font-size: 15px; }
+}
+/* la hoja se acuesta sobre lo que ampara */
+@container soli-ficha (max-width: 480px) {
+  .gar .soli-ficha > header { gap: 4px; }
+  .gar-nit { display: block; margin: 0; }
+  .gar-acciones { padding-top: 12px; }
+  .gar-acciones .bot { width: 42px; margin: 0; padding: 0; }
+  .gar-acciones .bot span { display: none; }
+  .gar-compras { padding-top: 10px; padding-bottom: 14px; }
+  .gar-compra { grid-template-columns: minmax(0, 1fr); gap: 9px; }
+  .gar-hoja { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 0 7px; padding: 9px 34px 9px 12px; }
+  .gar-hoja b { font-size: 16.5px; min-width: 0; }
+  .gar-hoja span:last-child { margin: 0 0 0 auto; }
+}
+.gar.es-una .soli-zonas > .soli-elegir, .es-una .gar-proyecto { position: static; height: auto; }
+.gar.es-una .soli-ficha { min-height: 0; }
+.gar-forma.es-una .soli-zonas { padding-bottom: 20px; }
+.gar-forma.es-una .soli-ficha { margin-top: 28px; }
+.gar-forma.es-una .gar-botones { margin-top: 20px; }
+@container main (max-width: 640px) {
+  .gar .soli-vista { grid-column: 1 / -1; }
+  .gar .soli-vista button svg { display: block; }
+  .gar .soli-ficha { --p: 24px; }
+  .gar .soli-ficha :is(h1, h2) { font-size: 24px; }
+  .gar .soli-ficha :is(h1, h2).es-extenso { font-size: 20px; }
+}
+@container main (max-width: 420px) {
+  .gar .soli-ficha { --p: 20px; }
+}

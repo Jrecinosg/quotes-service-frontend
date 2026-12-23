@@ -1,374 +1,349 @@
-import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { Plus, Search, ShieldCheck, Truck, Pencil, Trash2, Package, Eye } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { ChevronLeft, Plus, Search, ShieldCheck, Truck } from "lucide-react";
 import { warrantyService } from "../services/warranty.service";
 import { supplierService } from "../services/supplier.service";
 import SupplierModal from "../components/SupplierModal";
-import { formatWarrantyId, formatDate } from "../utils/formatters";
-import Swal from "sweetalert2";
+import { FichaGarantia, FichaProveedor } from "../components/garantias/Fichas";
+import BarraLista from "../components/plataforma/BarraLista";
+import ConfirmarBorrado from "../components/plataforma/ConfirmarBorrado";
+import Marca from "../components/plataforma/Marca";
+import Ventana from "../components/plataforma/Ventana";
+import { useAvisos } from "../components/plataforma/avisos";
+import { formatWarrantyId } from "../utils/formatters";
+import { equiposDe, faltaAlgo, hallarGarantia, hallarProveedor } from "../utils/garantias";
+import { useMedia } from "../utils/useMedia";
+import { fechaCorta, plural, sinTildes } from "../utils/vigencia";
+import "./solicitudes.css";
+import "./garantias.css";
 
-// Las dos caras del módulo viven en la misma pantalla (pestañas) para no
-// sumar otra entrada al menú lateral: los proveedores son un catálogo de
-// apoyo de las garantías, no un módulo propio.
-const TABS = [
-  { key: "projects", label: "Proyectos", icon: ShieldCheck },
-  { key: "suppliers", label: "Proveedores", icon: Truck }
-];
+const RUTA = "/app/warranties";
+const PROVEEDORES = "proveedores";
+const traer = () => Promise.allSettled([warrantyService.getAll(), supplierService.getAll()]);
+const porNombre = (a, b) => a.name.localeCompare(b.name, "es");
+const porFolio = (a, b) => b.correlativo - a.correlativo;
 
-export default function Warranties() {
-  const navigate = useNavigate();
-  const [tab, setTab] = useState("projects");
-
-  const [projects, setProjects] = useState([]);
-  const [loadingProjects, setLoadingProjects] = useState(true);
-  const [searchTerm, setSearchTerm] = useState("");
-
-  const [suppliers, setSuppliers] = useState([]);
-  const [loadingSuppliers, setLoadingSuppliers] = useState(true);
-  const [supplierSearch, setSupplierSearch] = useState("");
-  const [isSupplierModalOpen, setIsSupplierModalOpen] = useState(false);
-  const [editingSupplier, setEditingSupplier] = useState(null);
-
-  const fetchProjects = async () => {
-    setLoadingProjects(true);
-    try {
-      setProjects(await warrantyService.getAll());
-    } catch (error) {
-      console.error(error);
-    } finally {
-      setLoadingProjects(false);
-    }
-  };
-
-  const fetchSuppliers = async () => {
-    setLoadingSuppliers(true);
-    try {
-      setSuppliers(await supplierService.getAll());
-    } catch (error) {
-      console.error(error);
-    } finally {
-      setLoadingSuppliers(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchProjects();
-    fetchSuppliers();
-  }, []);
-
-  // El filtrado se hace aquí mismo: son pocos registros y así el buscador
-  // responde al instante, sin ida y vuelta al servidor por cada letra.
-  const filteredProjects = useMemo(() => {
-    const term = searchTerm.trim().toLowerCase();
-    if (!term) return projects;
-    return projects.filter((p) => {
-      const haystack = [
-        formatWarrantyId(p.correlativo),
-        p.title,
-        p.client?.name,
-        p.clientInvoiceNumber,
-        ...(p.items || []).flatMap((i) => [i.serialNumber, i.supplierInvoiceNumber, i.supplier?.name, i.description])
-      ];
-      return haystack.filter(Boolean).some((v) => String(v).toLowerCase().includes(term));
-    });
-  }, [projects, searchTerm]);
-
-  const filteredSuppliers = useMemo(() => {
-    const term = supplierSearch.trim().toLowerCase();
-    if (!term) return suppliers;
-    return suppliers.filter((s) =>
-      [s.name, s.taxId, s.contactName, s.phone, s.email].filter(Boolean).some((v) => v.toLowerCase().includes(term))
-    );
-  }, [suppliers, supplierSearch]);
-
-  const handleDeleteProject = async (project) => {
-    const result = await Swal.fire({
-      title: `¿Eliminar ${formatWarrantyId(project.correlativo)}?`,
-      text: "Se borrará el proyecto y todos sus equipos registrados. No se puede deshacer.",
-      icon: "warning",
-      showCancelButton: true,
-      confirmButtonColor: "#ef4444",
-      cancelButtonColor: "#6b7280",
-      confirmButtonText: "Sí, eliminar",
-      cancelButtonText: "Cancelar"
-    });
-    if (!result.isConfirmed) return;
-
-    try {
-      await warrantyService.delete(project.id);
-      Swal.fire("Eliminado", "El proyecto de garantía fue eliminado.", "success");
-      fetchProjects();
-    } catch (error) {
-      Swal.fire("Error", error.response?.data?.error || "No se pudo eliminar.", "error");
-    }
-  };
-
-  const handleDeleteSupplier = async (supplier) => {
-    const result = await Swal.fire({
-      title: `¿Eliminar a "${supplier.name}"?`,
-      text: "Solo se puede si no tiene equipos registrados en garantías.",
-      icon: "warning",
-      showCancelButton: true,
-      confirmButtonColor: "#ef4444",
-      cancelButtonColor: "#6b7280",
-      confirmButtonText: "Sí, eliminar",
-      cancelButtonText: "Cancelar"
-    });
-    if (!result.isConfirmed) return;
-
-    try {
-      await supplierService.delete(supplier.id);
-      Swal.fire("Eliminado", "El proveedor fue eliminado.", "success");
-      fetchSuppliers();
-    } catch (error) {
-      Swal.fire("Error", error.response?.data?.error || "No se pudo eliminar.", "error");
-    }
-  };
-
+// Una columna: el renglón es un enlace que abre el proyecto o el proveedor en su página. Dos: lo elige y se lee al lado.
+function Renglon({ id, titulo, busca, elegido, enlace, onElegir, children }) {
+  const clase = `soli-renglon ${elegido ? "es-elegido" : ""}`;
+  const contenido = <><b title={titulo}><Marca texto={titulo} busca={busca} /></b>{children}</>;
   return (
-    <div>
-      {/* Cabecera */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
-        <div>
-          <h1 className="title-xl"><span className="serif-accent">Garantías</span></h1>
-          <p className="text-ink-muted text-sm">
-            Rastrea qué equipo se compró, a qué proveedor y contra qué factura
-          </p>
-        </div>
-        {tab === "projects" ? (
-          <Link
-            to="/app/warranties/new"
-            className="btn btn-primary px-4 py-2 flex items-center justify-center gap-2"
-          >
-            <Plus size={20} />
-            Nuevo proyecto
-          </Link>
-        ) : (
-          <button
-            onClick={() => { setEditingSupplier(null); setIsSupplierModalOpen(true); }}
-            className="btn btn-primary px-4 py-2 flex items-center justify-center gap-2"
-          >
-            <Plus size={20} />
-            Nuevo proveedor
-          </button>
-        )}
-      </div>
+    <li>
+      {enlace ? <Link className={clase} data-abre={id} onClick={onElegir} {...enlace}>{contenido}</Link>
+        : <button type="button" className={clase} data-abre={id} aria-current={elegido ? "true" : undefined} onClick={onElegir}>{contenido}</button>}
+    </li>
+  );
+}
 
-      {/* Pestañas */}
-      <div className="flex gap-2 mb-6">
-        {TABS.map(({ key, label, icon: Icon }) => (
-          <button
-            key={key}
-            onClick={() => setTab(key)}
-            className={`flex items-center gap-2 px-4 py-2 rounded-full text-sm font-medium transition-colors ${
-              tab === key
-                ? "bg-brand-soft text-white shadow-sm"
-                : "bg-surface-card text-ink-2 border border-surface-border hover:bg-surface-hover"
-            }`}
-          >
-            <Icon size={16} />
-            {label}
-            <span className={`text-xs ${tab === key ? "text-white" : "text-ink-muted"}`}>
-              {key === "projects" ? projects.length : suppliers.length}
-            </span>
-          </button>
+const Hallado = ({ h, busca }) => <span className="es-hallado">{h.antes}<Marca texto={h.texto} busca={busca} numero={h.numero} /></span>;
+
+function DatosGarantia({ g, h, busca }) {
+  const n = g.items?.length || 0;
+  return (
+    <>
+      <div className="gar-linea"><span><Marca texto={g.client?.name || "Sin cliente"} busca={busca} /></span><span className="es-folio"><Marca texto={formatWarrantyId(g.correlativo)} busca={busca} /></span></div>
+      <div className="gar-linea">
+        {h.texto ? <Hallado h={h} busca={busca} /> : <span>{plural(n, "equipo", "equipos")}</span>}
+        {g.clientInvoiceNumber
+          ? <span><strong><Marca texto={g.clientInvoiceNumber} busca={busca} numero /></strong> {g.clientInvoiceDate && <span className="junto">{fechaCorta(g.clientInvoiceDate)}</span>}</span>
+          : <span className="es-falta">Sin facturar</span>}
+      </div>
+    </>
+  );
+}
+
+function DatosProveedor({ p, h, busca, n }) {
+  return (
+    <>
+      <div className="gar-linea"><span>{p.contactName ? <Marca texto={p.contactName} busca={busca} /> : "Sin contacto"}</span><span className="es-folio">{p.phone ? <Marca texto={p.phone} busca={busca} numero /> : "Sin teléfono"}</span></div>
+      <div className="gar-linea">
+        {h.texto ? <Hallado h={h} busca={busca} /> : <span>{n ? plural(n, "equipo", "equipos") : "Sin equipos"}</span>}
+        <span>{p.taxId ? `NIT ${p.taxId}` : "Sin NIT"}</span>
+      </div>
+    </>
+  );
+}
+
+// Garantías: qué equipo se compró, a quién y con qué factura. Proyectos y proveedores comparten pantalla; vista, filtro y elegido
+// viven en la dirección para que Atrás los conserve.
+export default function Warranties() {
+  const { avisar, fallo } = useAvisos();
+  const navigate = useNavigate();
+  const [garantias, setGarantias] = useState(null); // null = primera carga
+  const [proveedores, setProveedores] = useState(null);
+  const [errores, setErrores] = useState({ garantias: false, proveedores: false });
+  const [cargando, setCargando] = useState(true);
+  const [ventana, setVentana] = useState(null); // { tipo: proveedor, p, foco } | { tipo: borrarGarantia, g } | { tipo: borrarProveedor | conEquipos, p, texto }
+  const una = useMedia("(max-width: 787px)");
+  const zonas = useRef(null);
+  const lista = useRef(null);
+  const buscador = useRef(null);
+  const enfocar = useRef(null); // renglón que debe recibir el foco al terminar de pintar
+
+  const { key: visita, state } = useLocation();
+  const [params, setParams] = useSearchParams();
+  const enProveedores = params.get("vista") === PROVEEDORES;
+  const soloFaltan = params.get("filtro") === "faltan";
+  const ver = Number(params.get("ver")) || null;
+  const [texto, setTexto] = useState(params.get("q") || "");
+  // se llegó por un enlace (menú, ficha): manda lo que diga la dirección, no lo que quedó escrito
+  const [visitaVista, setVisitaVista] = useState(visita);
+  if (visita !== visitaVista) {
+    setVisitaVista(visita);
+    if (!state?.interna) setTexto(params.get("q") || "");
+  }
+
+  const direccion = (cambios) => {
+    const todo = { vista: enProveedores ? PROVEEDORES : "", filtro: soloFaltan ? "faltan" : "", q: texto.trim(), ver: "", ...cambios };
+    return Object.fromEntries(Object.entries(todo).filter(([, v]) => v));
+  };
+  const cambiar = (cambios) => {
+    setParams(direccion(cambios), { replace: true, state: { interna: true } });
+    if (lista.current && !cambios.ver) lista.current.scrollTop = 0;
+  };
+
+  const recibir = useCallback(([g, p]) => {
+    [g, p].forEach((r) => { if (r.status === "rejected") console.error(r.reason); });
+    if (g.status === "fulfilled") setGarantias([...g.value].sort(porFolio));
+    if (p.status === "fulfilled") setProveedores([...p.value].sort(porNombre));
+    setErrores({ garantias: g.status === "rejected", proveedores: p.status === "rejected" });
+    setCargando(false);
+  }, []);
+  useEffect(() => { traer().then(recibir); }, [recibir]);
+
+  const busca = sinTildes(texto.trim());
+  const hallados = useMemo(() => {
+    const [todos, hallar] = enProveedores ? [proveedores, hallarProveedor] : [garantias, hallarGarantia];
+    return (todos || []).flatMap((x) => { const h = hallar(x, busca); return h ? [{ x, h }] : []; });
+  }, [enProveedores, garantias, proveedores, busca]);
+  const falta = enProveedores ? faltaAlgo : (g) => !g.clientInvoiceNumber;
+  const pendientes = hallados.filter(({ x }) => falta(x));
+  const visibles = soloFaltan ? pendientes : hallados;
+  const actual = una ? null : (visibles.find(({ x }) => x.id === ver) || visibles[0])?.x;
+  const solo = una && enProveedores && ver ? proveedores?.find((p) => p.id === ver) : null; // el proveedor en su página
+
+  const elegir = (id) => {
+    cambiar({ ver: id });
+    if (zonas.current?.getBoundingClientRect().top < 0) zonas.current.scrollIntoView();
+  };
+
+  // El renglón elegido siempre queda entero a la vista dentro de la lista.
+  useEffect(() => {
+    const boton = !una && lista.current?.querySelector(".es-elegido");
+    if (!boton) return;
+    const ul = lista.current;
+    const arriba = boton.parentElement.offsetTop;
+    const alto = boton.parentElement.offsetHeight;
+    if (arriba < ul.scrollTop) ul.scrollTop = arriba;
+    else if (arriba + alto > ul.scrollTop + ul.clientHeight) ul.scrollTop = arriba + alto - ul.clientHeight;
+    if (enfocar.current === actual?.id) { boton.focus({ preventScroll: true }); enfocar.current = null; }
+  }, [actual?.id, una]);
+
+  // Al volver de una página, su renglón queda a la vista y con el foco.
+  const volverA = state?.volverA;
+  const listo = Boolean(enProveedores ? proveedores : garantias);
+  useEffect(() => {
+    if (!una || !listo || !volverA) return;
+    const el = document.querySelector(`.gar [data-abre="${volverA}"]`);
+    el?.focus({ preventScroll: true });
+    el?.scrollIntoView({ block: "center" });
+  }, [una, listo, volverA]);
+  useEffect(() => { if (solo?.id) window.scrollTo(0, 0); }, [solo?.id]);
+
+  const alTeclear = (e) => {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    const boton = e.target.closest(".soli-renglon");
+    if (!boton && e.target !== buscador.current) return;
+    e.preventDefault();
+    const todos = [...(lista.current?.querySelectorAll(".soli-renglon") || [])];
+    const i = boton ? todos.indexOf(boton) + (e.key === "ArrowDown" ? 1 : -1) : 0;
+    if (i < 0) { buscador.current.focus(); return; }
+    if (!todos[i]) return;
+    if (una) { todos[i].focus(); return; }
+    const { id } = visibles[i].x;
+    if (id === actual?.id) todos[i].focus({ preventScroll: true });
+    else { enfocar.current = id; elegir(id); }
+  };
+
+  const verProveedor = (id) => `${RUTA}?vista=${PROVEEDORES}&ver=${id}`;
+  const verGarantia = (id) => (una ? `${RUTA}/${id}` : `${RUTA}?ver=${id}`);
+
+  const eliminarGarantia = async () => {
+    const { g } = ventana;
+    try {
+      await warrantyService.delete(g.id);
+      setGarantias((prev) => prev.filter((x) => x.id !== g.id));
+      avisar("Proyecto eliminado");
+    } catch (e) {
+      console.error(e);
+      fallo("No se pudo eliminar el proyecto", `${formatWarrantyId(g.correlativo)} sigue guardado. ${e.response?.data?.error || "Intente de nuevo."}`);
+    }
+    setVentana(null);
+  };
+
+  const pedirBorrarProveedor = (p) => {
+    const n = equiposDe(p, garantias).length;
+    setVentana(n ? { tipo: "conEquipos", p, texto: `${p.name} tiene ${plural(n, "equipo", "equipos")} en garantías.` } : { tipo: "borrarProveedor", p });
+  };
+  const eliminarProveedor = async () => {
+    const { p } = ventana;
+    try {
+      await supplierService.delete(p.id);
+      setProveedores((prev) => prev.filter((x) => x.id !== p.id));
+      setVentana(null);
+      avisar("Proveedor eliminado");
+      if (solo) cambiar({});
+    } catch (e) {
+      console.error(e);
+      const detalle = e.response?.data?.error;
+      // 400: el servidor no borra un proveedor con equipos (pudieron registrarse desde otro equipo)
+      if (e.response?.status === 400) { setVentana({ tipo: "conEquipos", p, texto: detalle }); return; }
+      setVentana(null);
+      fallo("No se pudo eliminar el proveedor", `${p.name} sigue guardado. ${detalle || "Intente de nuevo."}`);
+    }
+  };
+
+  const proveedorGuardado = (guardado) => {
+    const esNuevo = !ventana.p;
+    setProveedores((prev) => [...(prev || []).filter((p) => p.id !== guardado.id), guardado].sort(porNombre));
+    // cada equipo trae una copia de su proveedor: se pone al día sin volver a pedir todo
+    setGarantias((prev) => prev?.map((g) => ({ ...g, items: g.items?.map((i) => (i.supplierId === guardado.id ? { ...i, supplier: guardado } : i)) })));
+    if (una && esNuevo) { navigate(verProveedor(guardado.id)); return; }
+    setTexto("");
+    cambiar({ q: "", filtro: "", ver: guardado.id });
+  };
+
+  const editarProveedor = (p, foco) => setVentana({ tipo: "proveedor", p, foco });
+  const fichaProveedor = (p) => <FichaProveedor key={p.id} p={p} garantias={garantias || []} busca={busca} aGarantia={verGarantia} onEditar={editarProveedor} onEliminar={pedirBorrarProveedor} />;
+
+  const error = errores.garantias || (enProveedores && errores.proveedores);
+  const primeraCarga = !error && (garantias === null || (enProveedores && proveedores === null));
+  const vacio = !error && !primeraCarga && (enProveedores ? proveedores : garantias).length === 0;
+  const que = enProveedores ? "proveedor" : "proyecto";
+  const botonNuevo = (largo) => {
+    const contenido = <><Plus aria-hidden="true" /><span>Nuevo<span className={largo ? undefined : "soli-largo"}> {que}</span></span></>;
+    return enProveedores ? <button type="button" className="bot bot-naranja" aria-label="Nuevo proveedor" onClick={() => editarProveedor(null)}>{contenido}</button>
+      : <Link className="bot bot-naranja" aria-label="Nuevo proyecto" to={`${RUTA}/new`}>{contenido}</Link>;
+  };
+
+  const filtros = [["", "Todos", hallados.length], ["faltan", enProveedores ? "Por completar" : "Sin facturar", pendientes.length]];
+  const elegirZona = (
+    <section className="soli-elegir entra" style={{ "--i": 1 }} aria-label={`Elegir ${que}`} onKeyDown={alTeclear}>
+      <label className="busca">
+        <Search aria-hidden="true" />
+        <input ref={buscador} type="search" value={texto} autoComplete="off" placeholder={enProveedores ? "Nombre, contacto o teléfono" : "Folio, factura, serie o cliente"}
+          aria-label={enProveedores ? "Buscar proveedor por nombre, contacto, teléfono, NIT o correo" : "Buscar por folio, cliente, título, factura, proveedor, equipo o número de serie"}
+          onChange={(e) => { setTexto(e.target.value); if (ver) cambiar({ q: "" }); else if (lista.current) lista.current.scrollTop = 0; }} />
+      </label>
+      <div className="soli-filtro" role="group" aria-label="Filtrar">
+        {filtros.map(([valor, nombre, n]) => (
+          <button key={nombre} type="button" aria-pressed={soloFaltan === Boolean(valor)} disabled={primeraCarga} onClick={() => cambiar({ filtro: valor })}>{nombre}{!primeraCarga && <span>{n}</span>}</button>
         ))}
       </div>
+      <div className="soli-marco">
+        {primeraCarga ? (
+          <ul className="soli-lista">
+            {[76, 58, 82, 64, 70].map((w) => <li key={w}><div className="soli-renglon es-espera"><i className="hueso" style={{ width: `${w}%`, height: 15 }} /><i className="hueso" style={{ width: "52%", height: 12 }} /><i className="hueso" style={{ width: "34%", height: 12 }} /></div></li>)}
+          </ul>
+        ) : visibles.length ? (
+          <>
+            <ul className="soli-lista" ref={lista}>
+              {visibles.map(({ x, h }) => (
+                <Renglon key={x.id} id={x.id} titulo={enProveedores ? x.name : x.title} busca={busca} elegido={x === actual}
+                  enlace={una ? { to: enProveedores ? { search: `?${new URLSearchParams(direccion({ ver: x.id }))}` } : `${RUTA}/${x.id}`, state: { interna: true, busqueda: `?${new URLSearchParams(direccion({}))}` } } : null}
+                  onElegir={una ? () => cambiar({}) /* Atrás vuelve a esta misma lista */ : () => elegir(x.id)}>
+                  {enProveedores ? <DatosProveedor p={x} h={h} busca={busca} n={equiposDe(x, garantias).length} /> : <DatosGarantia g={x} h={h} busca={busca} />}
+                </Renglon>
+              ))}
+            </ul>
+            {!una && <BarraLista lista={lista} n={visibles.length} />}
+          </>
+        ) : (
+          <div className="soli-nada">
+            <b className="tit">{busca ? "Nada coincide" : "Todo está completo"}</b>
+            {busca ? `Pruebe con menos letras${soloFaltan ? " o con Todos" : ""}.` : enProveedores ? "Todos tienen teléfono, correo y NIT." : "Todos los proyectos ya están facturados."}
+          </div>
+        )}
+      </div>
+    </section>
+  );
 
-      {tab === "projects" ? (
+  let contenido;
+  if (error) {
+    contenido = (
+      <section className="soli-aviso" role="alert">
+        <h2 className="tit">No se pudieron cargar {errores.garantias ? "las garantías" : "los proveedores"}</h2>
+        <p>Revise su conexión. Todo sigue guardado.</p>
+        <button type="button" className="bot bot-azul" disabled={cargando} onClick={() => { setCargando(true); traer().then(recibir); }}>{cargando ? "Cargando..." : "Reintentar"}</button>
+      </section>
+    );
+  } else if (vacio) {
+    contenido = (
+      <section className="soli-aviso">
+        <h2 className="tit">Todavía no hay {enProveedores ? "proveedores" : "garantías"}</h2>
+        <p>{enProveedores ? "Registre a quién le compra para poder elegirlo en cada equipo." : "Registre qué equipo compró, a quién y con qué factura. Cuando algo falle, lo encuentra aquí por su serie."}</p>
+        {botonNuevo(true)}
+      </section>
+    );
+  } else {
+    contenido = (
+      <div className="soli-zonas" ref={zonas} aria-busy={primeraCarga}>
+        {elegirZona}
+        {!una && (primeraCarga ? (
+          <article className="soli-ficha entra" style={{ "--i": 2 }} aria-hidden="true">
+            <header><i className="hueso" style={{ width: "38%", height: 13 }} /><i className="hueso" style={{ width: "70%", height: 26 }} /></header>
+            <div className="gar-compras" style={{ paddingTop: 28 }}>
+              {[1, 2].map((k) => <div key={k} className="gar-compra"><div className="gar-hoja" style={{ height: 104 }} /><div><i className="hueso" style={{ width: "56%", height: 15 }} /><br /><i className="hueso" style={{ width: "90%", height: 13 }} /></div></div>)}
+            </div>
+          </article>
+        ) : actual ? (
+          <div className="entra" style={{ "--i": 2 }}>
+            {enProveedores ? fichaProveedor(actual)
+              : <FichaGarantia key={actual.id} g={actual} busca={busca} aProveedor={verProveedor} onEliminar={(g) => setVentana({ tipo: "borrarGarantia", g })} />}
+          </div>
+        ) : <div className="soli-hueco">Aquí se abre el {que} que elija.</div>)}
+      </div>
+    );
+  }
+
+  return (
+    <div className={`pantalla soli gar ${una ? "es-una" : ""} ${solo ? "soli-pagina" : ""}`}>
+      {solo ? (
         <>
-          {/* Buscador */}
-          <div className="card p-4 mb-6">
-            <div className="relative">
-              <Search className="absolute left-3 top-3 text-ink-muted w-5 h-5" />
-              <input
-                type="text"
-                placeholder="Buscar por folio, cliente, título, factura o número de serie..."
-                className="field w-full pl-10 pr-4 py-2"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-              />
-            </div>
-          </div>
-
-          {/* Tabla de proyectos */}
-          <div className="card overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left min-w-[820px]">
-                <thead className="bg-surface-base text-ink-muted text-xs uppercase font-semibold">
-                  <tr>
-                    <th className="px-6 py-4">Folio</th>
-                    <th className="px-6 py-4">Cliente</th>
-                    <th className="px-6 py-4">Proyecto</th>
-                    <th className="px-6 py-4">Factura al cliente</th>
-                    <th className="px-6 py-4">Equipos</th>
-                    <th className="px-6 py-4 text-right">Acciones</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-surface-border">
-                  {loadingProjects ? (
-                    <tr><td colSpan="6" className="text-center py-10 text-ink-muted">Cargando garantías...</td></tr>
-                  ) : projects.length === 0 ? (
-                    <tr>
-                      <td colSpan="6" className="text-center py-14 text-ink-muted">
-                        <ShieldCheck className="mx-auto mb-2 text-ink-2" size={32} />
-                        Todavía no hay garantías registradas. Crea la primera con el botón de arriba.
-                      </td>
-                    </tr>
-                  ) : filteredProjects.length === 0 ? (
-                    <tr><td colSpan="6" className="text-center py-14 text-ink-muted">No se encontró ninguna garantía con esa búsqueda.</td></tr>
-                  ) : (
-                    filteredProjects.map((p) => (
-                      <tr
-                        key={p.id}
-                        onClick={() => navigate(`/app/warranties/${p.id}`)}
-                        className="hover:bg-surface-hover transition-colors group cursor-pointer"
-                      >
-                        <td className="px-6 py-4">
-                          <span className="font-bold text-info">{formatWarrantyId(p.correlativo)}</span>
-                        </td>
-                        <td className="px-6 py-4 text-ink font-medium">{p.client?.name || "—"}</td>
-                        <td className="px-6 py-4 text-ink-2">{p.title}</td>
-                        <td className="px-6 py-4 text-sm">
-                          {p.clientInvoiceNumber ? (
-                            <>
-                              <p className="text-ink font-mono">{p.clientInvoiceNumber}</p>
-                              <p className="text-xs text-ink-muted">{formatDate(p.clientInvoiceDate)}</p>
-                            </>
-                          ) : (
-                            <span className="inline-flex px-2 py-0.5 rounded-full bg-warn/15 text-warn text-xs font-semibold">Sin facturar aún</span>
-                          )}
-                        </td>
-                        <td className="px-6 py-4">
-                          <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-violet/10 text-violet text-xs font-semibold">
-                            <Package size={13} />
-                            {p.items?.length || 0}
-                          </span>
-                        </td>
-                        <td className="px-6 py-4 text-right" onClick={(e) => e.stopPropagation()}>
-                          <div className="flex justify-end gap-2 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity">
-                            <Link
-                              to={`/app/warranties/${p.id}`}
-                              className="p-2 text-ink-muted hover:bg-surface-hover rounded-lg" title="Ver detalle"
-                            >
-                              <Eye size={18} />
-                            </Link>
-                            <Link
-                              to={`/app/warranties/edit/${p.id}`}
-                              className="p-2 text-info hover:bg-info/20 rounded-lg" title="Editar"
-                            >
-                              <Pencil size={18} />
-                            </Link>
-                            <button
-                              onClick={() => handleDeleteProject(p)}
-                              className="p-2 text-bad hover:bg-bad/20 rounded-lg" title="Eliminar"
-                            >
-                              <Trash2 size={18} />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
+          <Link className="volver" to={{ search: `?${new URLSearchParams(direccion({}))}` }} state={{ interna: true, volverA: solo.id }}><ChevronLeft aria-hidden="true" />Volver al listado</Link>
+          {fichaProveedor(solo)}
         </>
       ) : (
         <>
-          {/* Buscador de proveedores */}
-          <div className="card p-4 mb-6">
-            <div className="relative">
-              <Search className="absolute left-3 top-3 text-ink-muted w-5 h-5" />
-              <input
-                type="text"
-                placeholder="Buscar proveedor por nombre, contacto o teléfono..."
-                className="field w-full pl-10 pr-4 py-2"
-                value={supplierSearch}
-                onChange={(e) => setSupplierSearch(e.target.value)}
-              />
+          <header className="soli-cab entra">
+            <h1 className="tit">Garantías</h1>
+            <div className="soli-botones">
+              <div className="soli-vista" role="group" aria-label="Qué ver">
+                {[["", "Proyectos", <ShieldCheck key="i" aria-hidden="true" />], [PROVEEDORES, "Proveedores", <Truck key="i" aria-hidden="true" />]].map(([valor, nombre, icono]) => (
+                  <button key={nombre} type="button" aria-pressed={enProveedores === Boolean(valor)} onClick={() => { setTexto(""); cambiar({ vista: valor, q: "", filtro: "" }); }}>{icono}{nombre}</button>
+                ))}
+              </div>
+              {!vacio && botonNuevo(false)}
             </div>
-          </div>
-
-          <div className="card overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left min-w-[620px]">
-                <thead className="bg-surface-base text-ink-muted text-xs uppercase font-semibold">
-                  <tr>
-                    <th className="px-6 py-4">Proveedor</th>
-                    <th className="px-6 py-4">Contacto</th>
-                    <th className="px-6 py-4">Teléfono / Correo</th>
-                    <th className="px-6 py-4 text-right">Acciones</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-surface-border">
-                  {loadingSuppliers ? (
-                    <tr><td colSpan="4" className="text-center py-10 text-ink-muted">Cargando proveedores...</td></tr>
-                  ) : suppliers.length === 0 ? (
-                    <tr>
-                      <td colSpan="4" className="text-center py-14 text-ink-muted">
-                        <Truck className="mx-auto mb-2 text-ink-2" size={32} />
-                        Aún no hay proveedores. Registra el primero para poder asignarlo a los equipos.
-                      </td>
-                    </tr>
-                  ) : filteredSuppliers.length === 0 ? (
-                    <tr><td colSpan="4" className="text-center py-14 text-ink-muted">No se encontró ningún proveedor con esa búsqueda.</td></tr>
-                  ) : (
-                    filteredSuppliers.map((s) => (
-                      <tr key={s.id} className="hover:bg-surface-hover transition-colors group">
-                        <td className="px-6 py-4">
-                          <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 rounded-full bg-violet/15 flex items-center justify-center text-violet font-bold shrink-0">
-                              {s.name.charAt(0).toUpperCase()}
-                            </div>
-                            <div>
-                              <p className="font-medium text-ink">{s.name}</p>
-                              {s.taxId && (
-                                <span className="inline-block px-1.5 py-0.5 bg-surface-hover text-ink-muted rounded text-[11px] font-mono">
-                                  NIT {s.taxId}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        </td>
-                        <td className="px-6 py-4 text-sm text-ink-2">{s.contactName || "—"}</td>
-                        <td className="px-6 py-4 text-sm text-ink-2">
-                          <p>{s.phone || "—"}</p>
-                          <p className="text-xs text-ink-muted">{s.email || ""}</p>
-                        </td>
-                        <td className="px-6 py-4 text-right">
-                          <div className="flex justify-end gap-2 opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity">
-                            <button
-                              onClick={() => { setEditingSupplier(s); setIsSupplierModalOpen(true); }}
-                              className="p-2 text-info hover:bg-info/20 rounded-lg" title="Editar"
-                            >
-                              <Pencil size={18} />
-                            </button>
-                            <button
-                              onClick={() => handleDeleteSupplier(s)}
-                              className="p-2 text-bad hover:bg-bad/20 rounded-lg" title="Eliminar"
-                            >
-                              <Trash2 size={18} />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
+          </header>
+          {contenido}
         </>
       )}
 
-      <SupplierModal
-        isOpen={isSupplierModalOpen}
-        onClose={() => setIsSupplierModalOpen(false)}
-        supplierToEdit={editingSupplier}
-        onSuccess={fetchSuppliers}
-      />
+      {ventana?.tipo === "proveedor" && <SupplierModal isOpen supplierToEdit={ventana.p} foco={ventana.foco} onClose={() => setVentana(null)} onSuccess={proveedorGuardado} />}
+      {ventana?.tipo === "borrarGarantia" && (
+        <ConfirmarBorrado titulo={`¿Eliminar ${formatWarrantyId(ventana.g.correlativo)}?`} onConfirmar={eliminarGarantia} onCerrar={() => setVentana(null)}
+          texto={`Se borra "${ventana.g.title}" con ${plural(ventana.g.items?.length || 0, "equipo registrado", "equipos registrados")}. No se puede deshacer.`} />
+      )}
+      {ventana?.tipo === "borrarProveedor" && (
+        <ConfirmarBorrado titulo={`¿Eliminar a ${ventana.p.name}?`} texto="No tiene equipos registrados. No se puede deshacer." onConfirmar={eliminarProveedor} onCerrar={() => setVentana(null)} />
+      )}
+      {ventana?.tipo === "conEquipos" && (
+        <Ventana titulo="Este proveedor no se puede eliminar" alerta onCerrar={() => setVentana(null)}>
+          <p>{ventana.texto}</p>
+          <div className="ventana-pie"><button type="button" className="bot bot-azul" data-foco onClick={() => setVentana(null)}>Entendido</button></div>
+        </Ventana>
+      )}
     </div>
   );
 }

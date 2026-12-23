@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { ChevronDown, Columns3, Download, List, Plus } from "lucide-react";
 import { pdf } from "@react-pdf/renderer";
@@ -9,6 +9,7 @@ import { RequestsDocument } from "../components/RequestsPDF";
 import CambioEstado from "../components/solicitudes/CambioEstado";
 import FichaSolicitud from "../components/solicitudes/FichaSolicitud";
 import { ICONO } from "../components/solicitudes/iconos";
+import BarraLista from "../components/plataforma/BarraLista";
 import { useAvisos } from "../components/plataforma/avisos";
 import { useAuth } from "../context/AuthContext";
 import { formatRequestId } from "../utils/formatters";
@@ -21,37 +22,6 @@ import "./solicitudes.css";
 const MAX_SOLICITUDES = 300; // tope de una página en el servidor
 const corto = (r) => { const n = diasDe(r); return r.status === "DONE" ? dia(r.updatedAt) : n < 1 ? "Hoy" : plural(n, "día", "días"); };
 const enPalabras = (r) => { const n = diasDe(r); return r.status === "DONE" ? `Finalizado el ${dia(r.updatedAt)}` : `${NOMBRE[r.status]} ${n < 1 ? "desde hoy" : n === 1 ? "desde ayer" : `hace ${n} días`}`; };
-
-// Barra de la lista: va en el espacio entre las dos zonas para no correr el borde de los renglones. Se puede arrastrar.
-function Barra({ lista, n }) {
-  const barra = useRef(null);
-  useLayoutEffect(() => {
-    const u = lista.current;
-    const b = barra.current;
-    const alto = () => Math.max(36, (u.clientHeight * u.clientHeight) / u.scrollHeight);
-    const pinta = () => {
-      b.hidden = u.scrollHeight <= u.clientHeight + 1;
-      b.style.height = `${alto()}px`;
-      b.style.transform = `translateY(${Math.round((u.scrollTop / (u.scrollHeight - u.clientHeight || 1)) * (u.clientHeight - alto()))}px)`;
-    };
-    pinta();
-    u.addEventListener("scroll", pinta, { passive: true });
-    const ojo = new ResizeObserver(pinta);
-    ojo.observe(u);
-    return () => { u.removeEventListener("scroll", pinta); ojo.disconnect(); };
-  }, [lista, n]);
-  const arrastrar = (e) => {
-    const u = lista.current;
-    const b = e.currentTarget;
-    const y = e.clientY;
-    const desde = u.scrollTop;
-    b.setPointerCapture(e.pointerId);
-    u.classList.add("se-arrastra");
-    b.onpointermove = (m) => u.scrollTo(0, desde + ((m.clientY - y) * u.scrollHeight) / u.clientHeight);
-    b.onpointerup = b.onpointercancel = () => { b.onpointermove = null; u.classList.remove("se-arrastra"); };
-  };
-  return <i ref={barra} className="soli-barra" aria-hidden="true" onPointerDown={arrastrar} />;
-}
 
 function Renglon({ r, una, elegido, busqueda, onElegir }) {
   const Icono = ICONO[r.status];
@@ -284,7 +254,7 @@ export default function Requests() {
                 <ul className="soli-lista" ref={lista}>
                   {visibles.map((r) => <Renglon key={r.id} r={r} una={una} elegido={r === actual} busqueda={search} onElegir={() => setElegida(r.id)} />)}
                 </ul>
-                {!una && <Barra lista={lista} n={visibles.length} />}
+                {!una && <BarraLista lista={lista} n={visibles.length} />}
               </>
             ) : <div className="soli-nada"><b className="tit">Nada en este estado</b>Pruebe con Todas o con otra empresa.</div>}
           </div>

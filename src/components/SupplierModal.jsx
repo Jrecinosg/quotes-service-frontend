@@ -1,145 +1,73 @@
-import { useState, useEffect } from "react";
-import { createPortal } from "react-dom";
-import { X, Save } from "lucide-react";
+import { useRef, useState } from "react";
+import { Save } from "lucide-react";
 import { supplierService } from "../services/supplier.service";
-import Swal from "sweetalert2";
+import { useAvisos } from "./plataforma/avisos";
+import Ventana from "./plataforma/Ventana";
 
-const EMPTY = { name: "", taxId: "", contactName: "", phone: "", email: "" };
+const CAMPOS = ["name", "contactName", "phone", "email", "taxId"];
 
-export default function SupplierModal({ isOpen, onClose, supplierToEdit, onSuccess }) {
-  const [formData, setFormData] = useState(EMPTY);
-  const [saving, setSaving] = useState(false);
+function Ficha({ onClose, supplierToEdit, onSuccess, foco = "name" }) {
+  const { avisar } = useAvisos();
+  const [datos, setDatos] = useState(() => Object.fromEntries(CAMPOS.map((k) => [k, supplierToEdit?.[k] || ""])));
+  const [errores, setErrores] = useState({});
+  const [guardando, setGuardando] = useState(false);
+  const formulario = useRef(null);
 
-  useEffect(() => {
-    if (supplierToEdit) {
-      setFormData({
-        name: supplierToEdit.name || "",
-        taxId: supplierToEdit.taxId || "",
-        contactName: supplierToEdit.contactName || "",
-        phone: supplierToEdit.phone || "",
-        email: supplierToEdit.email || ""
-      });
-    } else {
-      setFormData(EMPTY);
-    }
-  }, [supplierToEdit, isOpen]);
-
-  const handleSubmit = async (e) => {
+  const guardar = async (e) => {
     e.preventDefault();
-    setSaving(true);
+    e.stopPropagation(); // puede estar abierta desde el formulario del proyecto
+    if (guardando) return;
+    const limpio = Object.fromEntries(CAMPOS.map((k) => [k, datos[k].trim()]));
+    const malos = {};
+    if (!limpio.name) malos.name = "Escriba el nombre.";
+    if (limpio.email && !/^\S+@\S+\.\S+$/.test(limpio.email)) malos.email = "Revise el correo.";
+    setErrores(malos);
+    const primero = CAMPOS.find((k) => malos[k]);
+    if (primero) { formulario.current.elements[primero].focus(); return; }
+    setGuardando(true);
     try {
-      let saved;
-      if (supplierToEdit) {
-        saved = await supplierService.update(supplierToEdit.id, formData);
-        Swal.fire("¡Actualizado!", "El proveedor ha sido modificado.", "success");
-      } else {
-        saved = await supplierService.create(formData);
-        Swal.fire("¡Creado!", "El proveedor ha sido registrado.", "success");
-      }
-      onSuccess(saved);
+      const guardado = supplierToEdit ? await supplierService.update(supplierToEdit.id, limpio) : await supplierService.create(limpio);
+      avisar(supplierToEdit ? "Cambios guardados" : "Proveedor guardado");
+      onSuccess(guardado);
       onClose();
     } catch (error) {
-      Swal.fire("Error", error.response?.data?.error || "No se pudo guardar el proveedor.", "error");
-    } finally {
-      setSaving(false);
+      console.error(error);
+      setGuardando(false);
+      setErrores({ general: `No se pudo guardar. ${error.response?.data?.error || "Revise su conexión e intente de nuevo; lo escrito sigue aquí."}` });
     }
   };
 
-  if (!isOpen) return null;
-
-  return createPortal(
-    <div className="modal-overlay animate-overlay-in fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4 overflow-y-auto">
-      <div className="card w-full max-w-md max-h-[90vh] overflow-y-auto">
-
-        {/* Header */}
-        <div className="px-6 py-4 border-b border-line flex justify-between items-center">
-          <h2 className="text-ink font-bold text-lg">
-            {supplierToEdit ? "Editar proveedor" : "Nuevo proveedor"}
-          </h2>
-          <button type="button" onClick={onClose} className="text-ink-muted hover:text-ink">
-            <X size={24} />
-          </button>
-        </div>
-
-        {/* Body */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-ink-2">Nombre del proveedor *</label>
-            <input
-              type="text"
-              required
-              autoFocus
-              placeholder="Ej. Distribuidora Tecnológica S.A."
-              className="field mt-1 w-full"
-              value={formData.name}
-              onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-ink-2">NIT</label>
-            <input
-              type="text"
-              placeholder="Ej. 12345678-9"
-              className="field mt-1 w-full"
-              value={formData.taxId}
-              onChange={(e) => setFormData({ ...formData, taxId: e.target.value })}
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-ink-2">Nombre del contacto</label>
-            <input
-              type="text"
-              placeholder="Persona con quien se gestiona la garantía"
-              className="field mt-1 w-full"
-              value={formData.contactName}
-              onChange={(e) => setFormData({ ...formData, contactName: e.target.value })}
-            />
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-ink-2">Teléfono</label>
-              <input
-                type="text"
-                className="field mt-1 w-full"
-                value={formData.phone}
-                onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-ink-2">Correo</label>
-              <input
-                type="email"
-                className="field mt-1 w-full"
-                value={formData.email}
-                onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-              />
-            </div>
-          </div>
-
-          {/* Footer del Form */}
-          <div className="pt-4 flex justify-end gap-3">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 text-ink bg-surface-hover rounded-lg hover:bg-surface-border"
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              disabled={saving || !formData.name.trim()}
-              className="btn btn-primary px-4 py-2 flex items-center gap-2"
-            >
-              <Save size={18} />
-              {saving ? "Guardando..." : "Guardar"}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>,
-    document.body
+  const campo = (nombre, rotulo, resto) => (
+    <div>
+      <label>{rotulo}{nombre !== "name" && <span> (opcional)</span>}
+        <input name={nombre} value={datos[nombre]} autoComplete="off" required={nombre === "name"} data-foco={foco === nombre ? "" : undefined}
+          aria-invalid={errores[nombre] ? "true" : undefined} aria-describedby={`prov-error-${nombre}`} onChange={(e) => setDatos({ ...datos, [nombre]: e.target.value })} {...resto} />
+      </label>
+      <div className="campo-error" id={`prov-error-${nombre}`} role="alert">{errores[nombre]}</div>
+    </div>
   );
+
+  return (
+    <Ventana titulo={supplierToEdit ? "Editar proveedor" : "Nuevo proveedor"} ancha onCerrar={() => { if (!guardando) onClose(); }}>
+      <form ref={formulario} onSubmit={guardar} noValidate>
+        {campo("name", "Nombre del proveedor", { placeholder: "Ej. Distribuidora Tecnológica, S.A." })}
+        <div className="ventana-dos">
+          {campo("contactName", "Contacto", { placeholder: "Quién ve garantías" })}
+          {campo("phone", "Teléfono", { type: "tel" })}
+          {campo("email", "Correo", { type: "email" })}
+          {campo("taxId", "NIT")}
+        </div>
+        <div className="campo-error" role="alert">{errores.general}</div>
+        <div className="ventana-pie">
+          <button type="button" className="bot bot-linea" disabled={guardando} onClick={onClose}>Cancelar</button>
+          <button type="submit" className="bot bot-azul" disabled={guardando}><Save aria-hidden="true" />{guardando ? "Guardando..." : supplierToEdit ? "Guardar cambios" : "Guardar proveedor"}</button>
+        </div>
+      </form>
+    </Ventana>
+  );
+}
+
+// Crear o editar un proveedor, desde Garantías o desde un equipo del formulario. foco: campo donde empieza.
+export default function SupplierModal({ isOpen, ...resto }) {
+  return isOpen ? <Ficha {...resto} /> : null;
 }

@@ -5,11 +5,12 @@ import { clientService } from "../services/client.service";
 import ClientModal from "../components/ClientModal";
 import ConfirmarBorrado from "../components/plataforma/ConfirmarBorrado";
 import FusionarCliente from "../components/plataforma/FusionarCliente";
+import Marca from "../components/plataforma/Marca";
 import Ventana from "../components/plataforma/Ventana";
 import { useAvisos } from "../components/plataforma/avisos";
 import { useAuth } from "../context/AuthContext";
 import { useMedia } from "../utils/useMedia";
-import { coincideNumero, plural, sinSeparadores, sinTildes } from "../utils/vigencia";
+import { coincideNumero, plural, sinTildes } from "../utils/vigencia";
 import "./clientes.css";
 
 const FILA = 62;            // alto fijo del renglón (igual en clientes.css): la lista muestra siempre renglones enteros
@@ -24,21 +25,6 @@ const coincide = (c, k, busca) => sinTildes(c[k]).includes(busca) || (NUMEROS.in
 const porNombre = (a, b) => a.name.localeCompare(b.name, "es");
 const incompleto = (c) => NECESARIOS.some((k) => !c[k]?.trim());
 const filasQueCaben = () => Math.max(6, Math.floor((window.innerHeight - ALTO_FUERA) / FILA));
-
-// Resalta lo buscado dentro del texto, sin importar tildes ni mayúsculas. numero: tampoco importan los guiones.
-function Marca({ texto, busca, numero = false }) {
-    const plano = sinTildes(texto);
-    let i = busca && plano.length === texto.length ? plano.indexOf(busca) : -1;
-    let fin = i + busca.length;
-    if (i < 0 && numero && coincideNumero(texto, busca)) {
-        const lugares = [...texto].flatMap((letra, n) => (sinSeparadores(letra) ? [n] : [])); // dónde está cada cifra en el texto original
-        const desde = sinSeparadores(texto).indexOf(sinSeparadores(busca));
-        i = lugares[desde];
-        fin = lugares[desde + sinSeparadores(busca).length - 1] + 1;
-    }
-    if (i < 0) return texto;
-    return <>{texto.slice(0, i)}<mark>{texto.slice(i, fin)}</mark>{texto.slice(fin)}</>;
-}
 
 function Copiar({ valor, que }) {
     const { avisar } = useAvisos();
