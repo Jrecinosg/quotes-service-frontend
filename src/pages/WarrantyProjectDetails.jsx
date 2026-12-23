@@ -1,181 +1,70 @@
 import { useEffect, useState } from "react";
-import { useParams, useNavigate, Link } from "react-router-dom";
-import { ArrowLeft, Pencil, Package, Truck, Calendar, Hash, Building2 } from "lucide-react";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { ChevronLeft } from "lucide-react";
 import { warrantyService } from "../services/warranty.service";
-import { formatWarrantyId, formatDate } from "../utils/formatters";
+import { FichaGarantia } from "../components/garantias/Fichas";
+import ConfirmarBorrado from "../components/plataforma/ConfirmarBorrado";
+import { useAvisos } from "../components/plataforma/avisos";
+import { formatWarrantyId } from "../utils/formatters";
+import { plural, sinTildes } from "../utils/vigencia";
+import "./solicitudes.css";
+import "./garantias.css";
 
-function InfoBlock({ icon: Icon, label, value, sub }) {
-  return (
-    <div className="flex items-start gap-3">
-      <div className="w-9 h-9 rounded-full bg-info/10 text-info flex items-center justify-center shrink-0">
-        <Icon size={17} />
-      </div>
-      <div className="min-w-0">
-        <p className="text-[11px] font-bold uppercase tracking-wider text-ink-muted">{label}</p>
-        <p className="text-ink font-medium break-words">{value || "—"}</p>
-        {sub && <p className="text-xs text-ink-muted">{sub}</p>}
-      </div>
-    </div>
-  );
-}
+const RUTA = "/app/warranties";
 
+// Un proyecto de garantía en su propia página: en el celular se llega desde la lista; también sirve como enlace directo.
 export default function WarrantyProjectDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { state } = useLocation();
+  const { avisar, fallo } = useAvisos();
   const [project, setProject] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [borrando, setBorrando] = useState(false);
+  const busqueda = state?.busqueda || ""; // filtros de la lista de donde se vino
 
   useEffect(() => {
+    let vivo = true;
+    window.scrollTo(0, 0);
     warrantyService.getById(id)
-      .then(setProject)
-      .catch(() => navigate("/app/warranties"))
-      .finally(() => setLoading(false));
-  }, [id, navigate]);
+      .then((g) => { if (vivo) setProject(g); })
+      .catch((e) => {
+        if (!vivo) return;
+        console.error(e);
+        fallo("No se pudo abrir la garantía", e.response?.data?.error || "Revise su conexión e intente de nuevo.");
+        navigate(RUTA, { replace: true });
+      });
+    return () => { vivo = false; };
+  }, [id, navigate, fallo]);
 
-  if (loading) return <div className="p-8 text-center text-ink-muted">Cargando garantía...</div>;
-  if (!project) return null;
+  const eliminar = async () => {
+    try {
+      await warrantyService.delete(project.id);
+      avisar("Proyecto eliminado");
+      navigate(`${RUTA}${busqueda}`, { replace: true });
+    } catch (e) {
+      console.error(e);
+      setBorrando(false);
+      fallo("No se pudo eliminar el proyecto", `${formatWarrantyId(project.correlativo)} sigue guardado. ${e.response?.data?.error || "Intente de nuevo."}`);
+    }
+  };
 
-  const items = project.items || [];
-
+  const actual = project?.id === Number(id) ? project : null;
   return (
-    <div className="max-w-5xl mx-auto pb-10">
-      <button
-        onClick={() => navigate("/app/warranties")}
-        className="flex items-center gap-2 text-ink-muted hover:text-info transition-colors mb-6"
-      >
-        <ArrowLeft size={20} /> Volver al listado
-      </button>
-
-      {/* Encabezado del proyecto */}
-      <div className="card overflow-hidden mb-6">
-        <div className="bg-brand-soft px-5 md:px-8 py-6 text-white">
-          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-            <div className="min-w-0">
-              <p className="font-mono text-sm text-white">{formatWarrantyId(project.correlativo)}</p>
-              <h1 className="font-display text-2xl font-extrabold break-words">{project.title}</h1>
-              <p className="text-white text-sm mt-1">{project.client?.name}</p>
-            </div>
-            <Link
-              to={`/app/warranties/edit/${project.id}`}
-              className="shrink-0 inline-flex items-center justify-center gap-2 px-4 py-2 bg-surface text-info rounded-lg hover:bg-info/10 font-semibold text-sm shadow-sm transition-all"
-            >
-              <Pencil size={16} /> Editar
-            </Link>
-          </div>
-        </div>
-
-        <div className="p-5 md:p-8 grid grid-cols-1 md:grid-cols-3 gap-6">
-          <InfoBlock icon={Building2} label="Cliente" value={project.client?.name} sub={project.client?.taxId ? `NIT ${project.client.taxId}` : null} />
-          {project.clientInvoiceNumber ? (
-            <>
-              <InfoBlock icon={Hash} label="Factura al cliente" value={project.clientInvoiceNumber} />
-              <InfoBlock icon={Calendar} label="Fecha de la factura" value={formatDate(project.clientInvoiceDate)} />
-            </>
-          ) : (
-            <InfoBlock icon={Hash} label="Factura al cliente" value="Sin facturar aún" />
-          )}
-        </div>
-
-        <div className="px-5 md:px-8 pb-5 md:pb-6 text-xs text-ink-muted border-t border-surface-border pt-4">
-          Registrado por {project.createdBy?.name || project.createdBy?.email || "—"} · {formatDate(project.createdAt)}
-        </div>
-      </div>
-
-      {/* Equipos */}
-      <div className="card overflow-hidden">
-        <div className="px-5 md:px-8 py-5 border-b border-surface-border flex items-center gap-2">
-          <div className="w-9 h-9 rounded-full bg-violet/10 text-violet flex items-center justify-center">
-            <Package size={18} />
-          </div>
-          <div>
-            <h2 className="font-semibold text-ink">Equipos y proveedores</h2>
-            <p className="text-xs text-ink-muted">
-              {items.length} equipo{items.length === 1 ? "" : "s"} registrado{items.length === 1 ? "" : "s"}
-            </p>
-          </div>
-        </div>
-
-        {items.length === 0 ? (
-          <div className="text-center py-14 text-ink-muted">
-            <Package className="mx-auto mb-2 text-ink-2" size={32} />
-            Este proyecto no tiene equipos registrados.
-          </div>
-        ) : (
-          <>
-            {/* Escritorio: tabla */}
-            <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-left min-w-[860px]">
-                <thead className="bg-surface-base text-ink-muted text-xs uppercase font-semibold">
-                  <tr>
-                    <th className="px-6 py-3">Equipo</th>
-                    <th className="px-6 py-3 text-center">Cant.</th>
-                    <th className="px-6 py-3">Proveedor</th>
-                    <th className="px-6 py-3">Compra</th>
-                    <th className="px-6 py-3">Factura proveedor</th>
-                    <th className="px-6 py-3">No. de serie</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-surface-border">
-                  {items.map((item) => (
-                    <tr key={item.id} className="hover:bg-surface-hover transition-colors">
-                      <td className="px-6 py-4 text-ink">{item.description}</td>
-                      <td className="px-6 py-4 text-center text-ink-2">{item.quantity}</td>
-                      <td className="px-6 py-4">
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-violet/10 text-violet text-xs font-semibold">
-                          <Truck size={13} />
-                          {item.supplier?.name || "—"}
-                        </span>
-                        {item.supplier?.phone && (
-                          <p className="text-xs text-ink-muted mt-1">{item.supplier.phone}</p>
-                        )}
-                      </td>
-                      <td className="px-6 py-4 text-ink-2 text-sm">{formatDate(item.purchaseDate)}</td>
-                      <td className="px-6 py-4 text-ink-2 text-sm font-mono">{item.supplierInvoiceNumber}</td>
-                      <td className="px-6 py-4 text-sm font-mono text-ink">
-                        {item.serialNumber || <span className="text-ink-2 font-sans">Sin serie</span>}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Celular: una tarjeta por equipo, se lee sin scroll horizontal */}
-            <div className="md:hidden divide-y divide-surface-border">
-              {items.map((item) => (
-                <div key={item.id} className="p-5 space-y-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <p className="font-medium text-ink">{item.description}</p>
-                    <span className="shrink-0 px-2 py-0.5 rounded-full bg-surface-hover text-ink-2 text-xs font-bold">
-                      x{item.quantity}
-                    </span>
-                  </div>
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-violet/10 text-violet text-xs font-semibold">
-                    <Truck size={13} />
-                    {item.supplier?.name || "—"}
-                  </span>
-                  <dl className="grid grid-cols-2 gap-3 text-sm">
-                    <div>
-                      <dt className="text-[11px] font-bold uppercase tracking-wider text-ink-muted">Compra</dt>
-                      <dd className="text-ink">{formatDate(item.purchaseDate)}</dd>
-                    </div>
-                    <div>
-                      <dt className="text-[11px] font-bold uppercase tracking-wider text-ink-muted">Factura prov.</dt>
-                      <dd className="text-ink font-mono break-words">{item.supplierInvoiceNumber}</dd>
-                    </div>
-                    <div className="col-span-2">
-                      <dt className="text-[11px] font-bold uppercase tracking-wider text-ink-muted">No. de serie</dt>
-                      <dd className="text-ink font-mono break-words">
-                        {item.serialNumber || <span className="text-ink-2 font-sans">Sin serie</span>}
-                      </dd>
-                    </div>
-                  </dl>
-                </div>
-              ))}
-            </div>
-          </>
-        )}
-      </div>
+    <div className="pantalla soli gar soli-pagina">
+      <Link className="volver" to={`${RUTA}${busqueda}`} state={{ volverA: id }}><ChevronLeft aria-hidden="true" />Volver al listado</Link>
+      {actual ? (
+        <FichaGarantia g={actual} pagina busca={sinTildes(new URLSearchParams(busqueda).get("q") || "")}
+          aProveedor={(p) => `${RUTA}?vista=proveedores&ver=${p}`} onEliminar={() => setBorrando(true)} />
+      ) : (
+        <article className="soli-ficha" aria-busy="true" aria-label="Cargando garantía">
+          <header><i className="hueso" style={{ width: "38%", height: 13 }} /><i className="hueso" style={{ width: "70%", height: 30 }} /></header>
+          <div className="gar-compras" style={{ paddingTop: 28 }}><i className="hueso" style={{ width: "56%", height: 15 }} /><br /><i className="hueso" style={{ width: "80%", height: 13 }} /></div>
+        </article>
+      )}
+      {borrando && (
+        <ConfirmarBorrado titulo={`¿Eliminar ${formatWarrantyId(project.correlativo)}?`} onConfirmar={eliminar} onCerrar={() => setBorrando(false)}
+          texto={`Se borra "${project.title}" con ${plural(project.items?.length || 0, "equipo registrado", "equipos registrados")}. No se puede deshacer.`} />
+      )}
     </div>
   );
 }
