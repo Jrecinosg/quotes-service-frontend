@@ -49,7 +49,14 @@ export const s = StyleSheet.create({
 
 // Un código o enlace larguísimo no puede salirse de su columna: se puede cortar cada 8 letras. Las palabras normales no se parten.
 const partirPalabra = (palabra) => (palabra && palabra.length > 34 ? palabra.match(/.{1,8}/gsu) : [palabra]);
-export const T = ({ style, children, ...r }) => <Text hyphenationCallback={partirPalabra} style={[s.t, ...(Array.isArray(style) ? style : [style])].filter(Boolean)} {...r}>{children}</Text>;
+const entera = (palabra) => [palabra];
+// "bodega 17" no se separa al final del renglón: espacio duro entre el lugar y su número.
+const unir = (t) => (typeof t === 'string' ? t.replace(/(\b(?:bodegas?|garitas?|rampas?|pasillos?|cajas?|cámaras?|niveles|nivel|zona|sector|andén|puertas?)) (?=\d)/giu, '$1\u00a0') : t);
+export const T = ({ style, children, entero, ...r }) => (
+  <Text hyphenationCallback={entero ? entera : partirPalabra} style={[s.t, ...(Array.isArray(style) ? style : [style])].filter(Boolean)} {...r}>
+    {Array.isArray(children) ? children.map(unir) : unir(children)}
+  </Text>
+);
 
 export const Cubo = ({ alto }) => (
   <Svg viewBox={CUBO_VISTA} style={{ height: alto, width: alto * 0.984 }}>
@@ -92,9 +99,9 @@ export const Membrete = ({ logo, interno }) => (
     <Derecha interno={interno} logo={logo} ancho={150} alto={52} />
   </View>
 );
-const MembreteChico = ({ logo, interno }) => (
+const MembreteChico = ({ logo, interno, sinCubo }) => (
   <View style={[s.cuerpo, s.marca, { top: 19, height: 26 }]}>
-    <View style={s.marcaIzq}><Cubo alto={20} /><T style={[s.b, { marginLeft: 9 }]}>{EMPRESA}</T></View>
+    <View style={s.marcaIzq}>{sinCubo ? null : <Cubo alto={20} />}<T style={[s.b, { marginLeft: sinCubo ? 0 : 9 }]}>{EMPRESA}</T></View>
     <Derecha interno={interno} logo={logo} ancho={90} alto={26} />
   </View>
 );
@@ -252,17 +259,43 @@ export const DocumentoGAC = ({ hojas, logo, interno, pie, antes = null, ...meta 
   </Document>
 );
 
-/** Respaldo si no se pudo medir: los mismos bloques en flujo normal, sin partir ninguno que quepa en una hoja. */
-export const DocumentoEnFlujo = ({ bloques, pie, antes = null, title, subject }) => (
-  <Document author={EMPRESA} creator="Grupo AC" language="es-GT" title={title} subject={subject}>
-    <Page size="LETTER" style={[s.page, { paddingTop: HOJA.inicio, paddingBottom: HOJA.alto - HOJA.tope, paddingHorizontal: HOJA.lado }]}>
-      <View style={s.franja} fixed><View style={{ width: 398, height: 6, backgroundColor: C.naranja }} /></View>
-      {antes}
-      <View style={s.pie} fixed>
-        <Text style={{ fontSize: 9.5, color: C.gris }}>{pie.izquierda}</Text>
-        <Text style={{ fontSize: 9.5, color: C.gris }} render={({ pageNumber, totalPages }) => `${pie.codigo ? `${pie.codigo}, página` : 'Página'} ${pageNumber} de ${totalPages}`} />
-      </View>
-      {bloques.map((b, i) => <View key={i} wrap={!!b.partir} minPresenceAhead={b.k ? 90 : 0} style={{ marginTop: b.mt || 0 }}>{b.el}</View>)}
-    </Page>
-  </Document>
-);
+/**
+ * Respaldo si no se pudo medir: los mismos bloques en flujo normal. Lo que va pegado (título, encabezado, primer renglón) viaja
+ * junto, y desde la segunda hoja se repite el encabezado (sin el cubo: @react-pdf no dibuja trazos ahí). La primera hoja empieza donde siempre (sello de fecha).
+ */
+export const DocumentoEnFlujo = ({ bloques, logo, interno, pie, antes = null, title, subject }) => {
+  const grupos = [];
+  bloques.forEach((b, i) => { if (i && bloques[i - 1].k) grupos.at(-1).push(b); else grupos.push([b]); });
+  const largo = (g) => g.some((b) => b.partir && b.partir.texto.length > 1800);
+  return (
+    <Document author={EMPRESA} creator="Grupo AC" language="es-GT" title={title} subject={subject}>
+      <Page size="LETTER" style={[s.page, { paddingTop: HOJA.sigue, paddingBottom: HOJA.alto - HOJA.tope, paddingHorizontal: HOJA.lado }]}>
+        <View style={s.franja} fixed><View style={{ width: 398, height: 6, backgroundColor: C.naranja }} /></View>
+        {antes}
+        <View fixed style={{ position: 'absolute', top: 0, left: 0, width: HOJA.ancho, height: HOJA.sigue }}
+          render={({ pageNumber }) => (pageNumber > 1 ? <MembreteChico logo={logo} interno={interno} sinCubo /> : null)} />
+        <View style={s.pie} fixed>
+          <Text style={{ fontSize: 9.5, color: C.gris }}>{pie.izquierda}</Text>
+          <Text style={{ fontSize: 9.5, color: C.gris }} render={({ pageNumber, totalPages }) => `${pie.codigo ? `${pie.codigo}, página` : 'Página'} ${pageNumber} de ${totalPages}`} />
+        </View>
+        {grupos.map((g, i) => (
+          <View key={i} wrap={largo(g)} style={{ marginTop: i ? 0 : HOJA.inicio - HOJA.sigue }}>
+            {g.map((b, j) => <View key={j} wrap={!!b.partir} style={{ marginTop: b.mt || 0 }}>{b.el}</View>)}
+          </View>
+        ))}
+      </Page>
+    </Document>
+  );
+};
+
+/** Intenta repartir dos veces. Si no se puede, devuelve los datos con sinMedir = true: sale el respaldo y quien llama avisa. */
+export async function repartirODejar(data, crearPlan, renderizar) {
+  for (let intento = 1; intento <= 2; intento += 1) {
+    try {
+      return { ...data, plan: await crearPlan(renderizar) };
+    } catch (error) {
+      console.error(`No se pudo repartir el PDF en hojas (intento ${intento} de 2):`, error?.message || error);
+    }
+  }
+  return { ...data, sinMedir: true };
+}

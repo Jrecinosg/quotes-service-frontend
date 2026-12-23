@@ -8,7 +8,7 @@ import { AvisoFallo, AvisoFotos, Elegir } from "../components/BitacoraPiezas";
 import { useAvisos } from "../components/plataforma/avisos";
 import { useAuth } from "../context/AuthContext";
 import { isDaily, todayGuatemala } from "../utils/bitacora";
-import { SIN_FIRMA } from "../utils/bitacoraDescargas";
+import { SIN_FIRMA, SIN_MEDIR } from "../utils/bitacoraDescargas";
 import { buscarEnTexto, busquedaGuardada, memoriaDe, pedirLogos, pedirProyectos, podarReducidas, proyectosGuardados } from "../utils/bitacoraMemoria";
 import { downloadInformeMensualPdf } from "../utils/bitacoraPdfExport";
 import { ESTADOS, MESES, TIPOS, coincideRegistro, conEstado, porEmpresa } from "../utils/bitacoraVista";
@@ -160,6 +160,7 @@ export default function Bitacora() {
       if (res.cancelled) return false;
       if (res.empty) { fallo("Sin trabajos en ese mes", system ? "Ese cliente no tiene trabajos de ese apartado en el mes elegido." : "Ese cliente no tiene reportes en el mes elegido."); return false; }
       if (res.firmaMissing) fallo(...SIN_FIRMA);
+      else if (res.sinMedir) fallo(...SIN_MEDIR);
       else avisar("Reporte del mes descargado");
       return true;
     } catch (e) {

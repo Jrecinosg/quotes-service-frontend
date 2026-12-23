@@ -1,11 +1,11 @@
 import React from 'react';
 import { View, Svg, Path } from '@react-pdf/renderer';
 import { formatShortDate, isOverdue, toIsoDay, ORIGINS } from '../utils/bitacora';
-import { ANCHO, C, DocumentoEnFlujo, DocumentoGAC, Membrete, T, Tira, paginar, s } from './PdfBase';
+import { ANCHO, C, DocumentoEnFlujo, DocumentoGAC, Membrete, T, Tira, paginar, repartirODejar, s } from './PdfBase';
 
 // PENDIENTES PARA EL PERSONAL (uso interno), con el diseño y el paginador de los reportes (PdfBase.jsx).
 
-const COLS = { caja: 20, quien: 74, fecha: 98, origen: 46 };
+const COLS = { caja: 20, quien: 74, fecha: 108, origen: 46 };
 const TEXTO = ANCHO - COLS.caja - COLS.quien - COLS.fecha - COLS.origen;
 
 const fmtDue = (p) => (p.dueDate ? formatShortDate(p.dueDate, false) : '—');
@@ -144,15 +144,8 @@ function bloquesDePendientes(data, junto) {
   return bloques;
 }
 
-/** Datos con las hojas ya repartidas (data.plan). Si no se pudo medir, sale en flujo normal. */
-export async function ajustarPendientes(data, renderizar) {
-  try {
-    return { ...data, plan: await paginar((junto) => bloquesDePendientes(data, junto), renderizar) };
-  } catch (error) {
-    console.warn('No se pudo repartir el PDF de pendientes en hojas:', error?.message || error);
-    return data;
-  }
-}
+/** Datos con las hojas ya repartidas (data.plan). Si no se pudo medir ni al segundo intento: data.sinMedir = true. */
+export const ajustarPendientes = (data, renderizar) => repartirODejar(data, (r) => paginar((junto) => bloquesDePendientes(data, junto), r), renderizar);
 
 /**
  * data = { mode: 'cliente' | 'todos', seleccion?, title?, subtitle?, filterLabel?, clientName?,

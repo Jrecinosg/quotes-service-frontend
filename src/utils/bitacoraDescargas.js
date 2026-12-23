@@ -8,6 +8,7 @@ import { photoCounts } from "./bitacoraReport";
 import { tieneTexto } from "./bitacoraVista";
 import { plural } from "./vigencia";
 
+export const SIN_MEDIR = ["Revise el PDF antes de enviarlo", "No se pudieron acomodar las hojas como siempre: salió completo, pero puede traer espacios en blanco. Descárguelo de nuevo."];
 export const SIN_FIRMA = ["PDF sin la imagen de la firma", "La firma aún no está cargada en el servidor: el informe salió con la línea de firma vacía."];
 
 /** El proyecto al día. Si no hay conexión pregunta si usar `enPantalla` (nunca datos viejos sin avisar); null = no seguir. */
@@ -45,6 +46,7 @@ export async function bajarInforme(data, opciones, { avisar, fallo }, onProgreso
     const res = await downloadInformePdf(data, opciones, onProgreso);
     if (res.cancelled) return false;
     if (res.firmaMissing) fallo(...SIN_FIRMA);
+    else if (res.sinMedir) fallo(...SIN_MEDIR);
     else if (res.included === undefined) avisar("Informe descargado");
     else avisar(`Informe descargado: ${plural(res.included, "foto incluida", "fotos incluidas")}${res.strict && res.excluded ? `, ${plural(res.excluded, "excluida", "excluidas")}` : ""}`);
     return true;

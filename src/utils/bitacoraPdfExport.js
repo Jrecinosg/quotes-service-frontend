@@ -41,7 +41,11 @@ const loadLogo = async (client) => logoParaPdf((await pedirLogos())[client?.id])
 const loadLogoActual = async (client) => logoParaPdf((await clientService.getAll()).find((c) => c.id === client?.id)?.logoBase64);
 
 const dibujar = (elemento) => pdf(elemento).toBlob();
-const render = async (Component, data) => dibujar(React.createElement(Component, { data: await ajustarInforme(Component, data, dibujar) }));
+// -> { blob, sinMedir }. sinMedir: no se pudo repartir en hojas y salió el acomodo sencillo (quien llama lo avisa).
+const render = async (Component, data) => {
+  const ajustado = await ajustarInforme(Component, data, dibujar);
+  return { blob: await dibujar(React.createElement(Component, { data: ajustado })), sinMedir: !!ajustado.sinMedir };
+};
 const confirmar = async (data) => confirmInternalData(scanFields(textosDeInforme(data)), "Generar así");
 const SELLO = { ...SELLO_EMISION, font: FUENTE.sello };
 
@@ -49,8 +53,10 @@ const SELLO = { ...SELLO_EMISION, font: FUENTE.sello };
  * REPORTE DIARIO guardado: el PDF se genera una vez y se guarda en el servidor; "Descargar" lo baja directo con la
  * fecha de hoy estampada por el servidor. Si el contenido cambió (o no existe), se genera, se guarda y se baja.
  * `revisar`: pedir el aviso de datos internos antes de generar (en descargas sí; al guardar el reporte ya se revisó).
+ * Sin la imagen de la firma, o si no se pudo repartir en hojas, NO se guarda (el cliente lo bajaría así del portal): en una
+ * descarga se entrega una copia con la fecha de hoy y se avisa; al guardar, falla y se genera después.
  */
-async function generarYGuardarDiario(projectId, contentKey, onProgress, { revisar }) {
+async function generarYGuardarDiario(projectId, contentKey, onProgress, { revisar, descarga }) {
   const project = await bitacoraService.getProject(projectId);
   const entries = project.entries || [];
   const wanted = fotosDelInforme(project, entries);
@@ -59,12 +65,18 @@ async function generarYGuardarDiario(projectId, contentKey, onProgress, { revisa
     const borrador = armarDiario({ project, entries, photoData: new Map(wanted.map((p) => [p.id, { src: "", width: 1, height: 1 }])), firma });
     if (!(await confirmar(borrador))) return { cancelled: true };
   }
+  if (!firma.src && !descarga) throw new Error("La firma no está disponible: el PDF no se guarda");
   const photoData = await loadPhotos(wanted, onProgress);
   onProgress({ step: "Generando PDF", done: wanted.length, total: wanted.length });
-  const blob = await render(DiarioDocument, armarDiario({ project, entries, photoData, issuedOn: null, firma, logo: await loadLogoActual(project.client) }));
+  const armar = async (issuedOn) => render(DiarioDocument, armarDiario({ project, entries, photoData, issuedOn, firma, logo: await loadLogoActual(project.client) }));
+  const { blob, sinMedir } = await armar(firma.src ? null : todayGuatemala());
+  if (!firma.src || sinMedir) {
+    if (!descarga) throw new Error("El PDF no salió completo: no se guarda");
+    return { copia: firma.src ? (await armar(todayGuatemala())).blob : blob, project, firmaMissing: !firma.src, sinMedir };
+  }
   onProgress({ step: "Guardando PDF", done: wanted.length, total: wanted.length });
   const r = await bitacoraService.putReportPdf(projectId, blob, { version: PDF_DISENO_VERSION, contentKey, stamp: SELLO });
-  return { ...r, project, firmaMissing: !firma.src };
+  return { ...r, project };
 }
 
 /** Genera y guarda el PDF de un reporte diario recién guardado (sin descargarlo). Reintenta una vez si cambió en medio. */
@@ -72,7 +84,7 @@ export async function guardarPdfDiario(projectId, onProgress = () => {}) {
   for (let intento = 0; intento < 2; intento += 1) {
     const actual = await bitacoraService.getReportPdf(projectId, PDF_DISENO_VERSION);
     if (actual.blob) return { stored: true };
-    const r = await generarYGuardarDiario(projectId, actual.contentKey, onProgress, { revisar: false });
+    const r = await generarYGuardarDiario(projectId, actual.contentKey, onProgress, { revisar: false, descarga: false });
     if (r.stored) return r;
   }
   return { stored: false };
@@ -80,18 +92,20 @@ export async function guardarPdfDiario(projectId, onProgress = () => {}) {
 
 /** Descarga el reporte diario (guardado o recién generado) con la fecha de emisión de hoy. */
 export async function downloadDiarioGuardado(project, onProgress = () => {}) {
-  let firmaMissing = false;
+  const nombre = (p) => `Informe_diario_${safeFilePart(p.client?.name)}_${toIsoDay(p.entries?.[0]?.date || p.startDate)}.pdf`;
   for (let intento = 0; intento < 3; intento += 1) {
     onProgress({ step: "Buscando el PDF guardado", done: 0, total: 0 });
     const actual = await bitacoraService.getReportPdf(project.id, PDF_DISENO_VERSION);
     if (actual.blob) {
-      const day = toIsoDay(project.entries?.[0]?.date || project.startDate);
-      downloadBlob(actual.blob, `Informe_diario_${safeFilePart(project.client?.name)}_${day}.pdf`);
-      return { cancelled: false, firmaMissing };
+      downloadBlob(actual.blob, nombre(project));
+      return { cancelled: false };
     }
-    const r = await generarYGuardarDiario(project.id, actual.contentKey, onProgress, { revisar: intento === 0 });
+    const r = await generarYGuardarDiario(project.id, actual.contentKey, onProgress, { revisar: intento === 0, descarga: true });
     if (r.cancelled) return { cancelled: true };
-    firmaMissing = r.firmaMissing;
+    if (r.copia) {
+      downloadBlob(r.copia, nombre(r.project));
+      return { cancelled: false, firmaMissing: r.firmaMissing, sinMedir: r.sinMedir };
+    }
   }
   throw new Error("El reporte cambia mientras se genera el PDF; inténtalo en un momento.");
 }
@@ -111,18 +125,18 @@ export async function downloadInformePdf(project, { variant = "final", day } = {
     if (!(await confirmar(borrador))) return { cancelled: true };
     const photoData = await loadPhotos(wanted, onProgress);
     onProgress({ step: "Generando PDF", done: wanted.length, total: wanted.length });
-    const blob = await render(DiarioDocument, armarDiario({ project, entries, photoData, issuedOn: today, firma, logo: await loadLogo(project.client) }));
+    const { blob, sinMedir } = await render(DiarioDocument, armarDiario({ project, entries, photoData, issuedOn: today, firma, logo: await loadLogo(project.client) }));
     downloadBlob(blob, `Informe_diario_${safeFilePart(project.client?.name)}_${safeFilePart(project.name).slice(0, 40)}_${day}.pdf`);
-    return { cancelled: false, firmaMissing: !firma.src, ...photoCounts(project, { variant, day }) };
+    return { cancelled: false, firmaMissing: !firma.src, sinMedir, ...photoCounts(project, { variant, day }) };
   }
   const wanted = fotosInformeAutomatico(project);
   const borrador = armarProyecto({ project, variant, photoData: new Map(wanted.map((p) => [p.id, { src: "", width: 1, height: 1 }])), issuedOn: today, firma });
   if (!(await confirmar(borrador))) return { cancelled: true };
   const photoData = await loadPhotos(wanted, onProgress);
   onProgress({ step: "Generando PDF", done: wanted.length, total: wanted.length });
-  const blob = await render(ProyectoDocument, armarProyecto({ project, variant, photoData, issuedOn: today, firma, logo: await loadLogo(project.client) }));
+  const { blob, sinMedir } = await render(ProyectoDocument, armarProyecto({ project, variant, photoData, issuedOn: today, firma, logo: await loadLogo(project.client) }));
   downloadBlob(blob, `Informe_${variant === "final" ? "final" : "avance"}_${safeFilePart(project.client?.name)}_${safeFilePart(project.name).slice(0, 40)}_${today}.pdf`);
-  return { cancelled: false, firmaMissing: !firma.src, ...photoCounts(project, { variant: "final" }) };
+  return { cancelled: false, firmaMissing: !firma.src, sinMedir, ...photoCounts(project, { variant: "final" }) };
 }
 
 /**
@@ -142,9 +156,9 @@ export async function downloadInformeMensualPdf({ client, projectIds, month, sys
   if (!(await confirmar(borrador))) return { cancelled: true };
   onProgress({ step: "Generando PDF", done: projectIds.length, total: projectIds.length });
   const firma = await loadFirma();
-  const blob = await render(MensualDocument, armarMensual({ client: fullClient, projects, month, issuedOn: today, soloApartado: system, firma, logo: await loadLogo(fullClient) }));
+  const { blob, sinMedir } = await render(MensualDocument, armarMensual({ client: fullClient, projects, month, issuedOn: today, soloApartado: system, firma, logo: await loadLogo(fullClient) }));
   downloadBlob(blob, `Reporte_mensual_${safeFilePart(fullClient?.name)}_${month}${system ? `_${system.toLowerCase()}` : ""}_${today}.pdf`);
-  return { cancelled: false, firmaMissing: !firma.src };
+  return { cancelled: false, firmaMissing: !firma.src, sinMedir };
 }
 
 /** PENDIENTES PARA EL PERSONAL de un cliente (uso interno): PENDIENTES (por proyecto/soporte/sueltos) y COMPRAS aparte. */

@@ -2,7 +2,7 @@ import React from 'react';
 import { View, Image } from '@react-pdf/renderer';
 import { EMPRESA, FIRMANTE } from '../config/informes';
 import { planearPaginas, medidasFila, textoPie, PIE } from '../utils/ajusteFotos';
-import { ANCHO, C, COLUMNA, DOS_COLUMNAS, DocumentoEnFlujo, DocumentoGAC, HOJA, Membrete, T, Tira, TituloConSello, medirPiezas, paginar, paginarBloques, s, tieneSello } from './PdfBase';
+import { ANCHO, C, COLUMNA, DOS_COLUMNAS, DocumentoEnFlujo, DocumentoGAC, HOJA, Membrete, T, Tira, TituloConSello, medirPiezas, paginar, paginarBloques, repartirODejar, s, tieneSello } from './PdfBase';
 
 // INFORMES FORMALES: reporte diario, reporte mensual e informe de proyecto (diseño aprobado por el dueño, 2026-12-22).
 // Reciben datos ya armados por utils/informesFormales.js (lista blanca: sin horas ni pendientes) y se dibujan con las
@@ -49,16 +49,31 @@ const Seccion = ({ titulo, sistema, color = C.naranja, junto, children }) => (
 );
 
 // Texto -> párrafos justificados; "- ", "* " o "• " al inicio de línea salen como viñeta con sangría.
+// Un enlace no se justifica (abriría huecos) ni se parte con un guion agregado: si no cabe, sigue en otro renglón
+const ENLACE = /https?:\/\/|www\.|\S{35,}/;
+const cortarEnlaces = (t) => t.replace(/\S{55,}/g, (x) => {
+  const partes = [];
+  let resto = x;
+  while (resto.length > 54) {
+    const i = Math.max(...['/', '-', '?', '&', '=', '_', '.'].map((c) => resto.lastIndexOf(c, 53))) + 1 || 54;
+    partes.push(resto.slice(0, i));
+    resto = resto.slice(i);
+  }
+  return [...partes, resto].filter(Boolean).join(' ');
+});
 const RUBRO = /^(Pruebas realizadas|Resultados):$/;
 const Parrafos = ({ texto }) => String(texto || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((linea, i, todas) => {
   if (RUBRO.test(linea)) return <T key={i} style={[s.b, { marginTop: i ? 7 : 0 }]}>{linea}</T>;
   const m = linea.match(/^[-*•]\s+(.*)$/);
   const mt = !i ? 0 : RUBRO.test(todas[i - 1]) ? 1 : m ? 3 : 5;
-  if (!m) return <T key={i} style={[s.p, { marginTop: mt }]}>{linea}</T>;
+  const enlace = ENLACE.test(linea);
+  const estilo = [s.p, enlace && { textAlign: 'left' }];
+  const sinCorte = (t) => (enlace ? cortarEnlaces(t) : t);
+  if (!m) return <T key={i} entero={enlace} style={[...estilo, { marginTop: mt }]}>{sinCorte(linea)}</T>;
   return (
     <View key={i} style={{ flexDirection: 'row', marginTop: mt }}>
       <T style={[s.p, { width: 11 }]}>•</T>
-      <T style={[s.p, { width: DOS_COLUMNAS - 11 }]}>{m[1]}</T>
+      <T entero={enlace} style={[...estilo, { width: DOS_COLUMNAS - 11 }]}>{sinCorte(m[1])}</T>
     </View>
   );
 });
@@ -229,15 +244,15 @@ function partes(Component, data, junto = false) {
 }
 
 // ---------- Anexo fotográfico ----------
-const FilaFotos = ({ fotos, h }) => {
-  const m = medidasFila(fotos, h, ANCHO);
+const FilaFotos = ({ fotos, h, gap = null }) => {
+  const m = medidasFila(fotos, h, ANCHO, gap);
   return (
     <View style={{ flexDirection: 'row', height: m.alto }}>
       {fotos.map((p, i) => (
         <View key={p.number} style={{ width: m.anchos[i], marginRight: i < fotos.length - 1 ? m.gap : 0 }}>
           <Image src={p.src} style={{ width: m.anchos[i], height: h, objectFit: 'contain' }} />
-          <T style={[s.g, { width: m.pies[i], marginTop: PIE.arriba, lineHeight: PIE.renglon / PIE.tamano }]}>
-            <T style={s.b}>{`Fig. ${p.number}.`}</T>{textoPie(p).slice(`Fig. ${p.number}.`.length)}
+          <T style={[s.g, { width: m.anchos[i], marginTop: PIE.arriba, lineHeight: PIE.renglon / PIE.tamano }]}>
+            <T style={s.b}>{textoPie(p).match(/^Fig\. \d+\.?/)[0]}</T>{textoPie(p).replace(/^Fig\. \d+\.?/, '')}
           </T>
         </View>
       ))}
@@ -246,9 +261,9 @@ const FilaFotos = ({ fotos, h }) => {
 };
 
 const AIRE_ANEXO = 12;
-const hojasDelAnexo = (anexo, plan) => plan.map((filas) => filas.flatMap((f, i) => [
+const hojasDelAnexo = (anexo, paginas) => paginas.map((filas) => filas.flatMap((f, i) => [
   ...(f.lead ? [{ el: f.lead === 'full' ? anexo[f.blk].titulo : anexo[f.blk].sigue, mt: i ? AIRE_ANEXO : 0 }] : []),
-  { el: <FilaFotos fotos={anexo[f.blk].photos.slice(f.from, f.from + f.count)} h={f.h} />, mt: 0 },
+  { el: <FilaFotos fotos={anexo[f.blk].photos.slice(f.from, f.from + f.count)} h={f.h} gap={f.gap} />, mt: 0 },
 ]));
 
 // Respaldo sin medir: 3 fotos por fila, todas del mismo alto.
@@ -258,8 +273,8 @@ const enFlujo = (anexo) => anexo.flatMap((a) => {
   return filas.map((fotos, i) => ({ mt: i ? 0 : AIRE_ANEXO, el: <View>{i ? null : a.titulo}<FilaFotos fotos={fotos} h={124} /></View> }));
 });
 
-// Letras que el sello de fecha necesita, invisibles: la letra incrustada solo trae las que la hoja usa.
-const LetrasDelSello = ({ letras }) => (letras ? <T style={{ position: 'absolute', top: 8, left: 2, fontSize: 1, opacity: 0 }}>{letras}</T> : null);
+// Letras que el sello de fecha necesita, fuera de la hoja: la letra incrustada solo trae las que la hoja usa.
+const LetrasDelSello = ({ letras }) => (letras ? <T style={{ position: 'absolute', top: -40, left: 2, fontSize: 1, opacity: 0 }}>{letras}</T> : null);
 
 const Documento = ({ tipo, data, titulo, asunto }) => {
   const p = data.plan || partes(tipo, data);
@@ -286,31 +301,27 @@ export const MensualDocument = ({ data }) => Documento({ tipo: MensualDocument, 
  */
 export const ProyectoDocument = ({ data }) => Documento({ tipo: ProyectoDocument, data, titulo: `${data.kindLabel} ${data.code}`, asunto: data.kindLabel });
 
-/**
- * Datos del informe con las hojas ya repartidas (data.plan). `renderizar(elemento)` se usa para medir los bloques reales.
- * Si algo falla, devuelve los datos tal cual y el documento sale en flujo normal.
- */
-export async function ajustarInforme(Component, data, renderizar) {
-  try {
-    const { anexo, codigo } = partes(Component, data);
-    const escrito = (j) => partes(Component, data, j).bloques;
-    if (!anexo.length) return { ...data, plan: { hojas: (await paginar(escrito, renderizar)).hojas, codigo } };
-    const altos = await medirPiezas(anexo.flatMap((a) => [a.titulo, a.sigue]), renderizar);
-    const bloques = anexo.map((a, i) => ({ fotos: a.photos, lead: altos[2 * i], cont: altos[2 * i + 1], mt: AIRE_ANEXO }));
-    const completo = async (junto) => {
-      const { hojas, fin } = await paginarBloques(escrito(junto), renderizar);
-      const plan = planearPaginas(bloques, { alto: HOJA.tope - HOJA.sigue, primera: HOJA.tope - fin, contentW: ANCHO });
-      if (!plan) throw new Error('El anexo no se pudo repartir');
-      const [primera, ...resto] = hojasDelAnexo(anexo, plan);
-      if (primera.length) primera[0].mt = AIRE_ANEXO;
-      return [...hojas.slice(0, -1), [...hojas.at(-1), ...primera], ...resto];
-    };
-    const normal = await completo(false);
-    // Con menos aire en lo escrito solo si así se ahorra una hoja.
-    const junto = normal.length > 1 ? await completo(true) : normal;
-    return { ...data, plan: { hojas: junto.length < normal.length ? junto : normal, codigo } };
-  } catch (error) {
-    console.warn('No se pudo repartir el informe en hojas:', error?.message || error);
-    return data;
-  }
+// Hojas ya repartidas de un informe. `renderizar(elemento)` se usa para medir los bloques reales.
+async function planDelInforme(Component, data, renderizar) {
+  const { anexo, codigo } = partes(Component, data);
+  const escrito = (j) => partes(Component, data, j).bloques;
+  if (!anexo.length) return { hojas: (await paginar(escrito, renderizar)).hojas, codigo };
+  const altos = await medirPiezas(anexo.flatMap((a) => [a.titulo, a.sigue]), renderizar);
+  const bloques = anexo.map((a, i) => ({ fotos: a.photos, lead: altos[2 * i], cont: altos[2 * i + 1], mt: AIRE_ANEXO }));
+  const completo = async (junto) => {
+    const { hojas, fin } = await paginarBloques(escrito(junto), renderizar);
+    const plan = planearPaginas(bloques, { alto: HOJA.tope - HOJA.sigue, primera: HOJA.tope - fin, contentW: ANCHO });
+    if (!plan) throw new Error('El anexo no se pudo repartir');
+    const [primera, ...resto] = hojasDelAnexo(anexo, plan.paginas);
+    if (primera.length) primera[0].mt = AIRE_ANEXO;
+    return { costo: plan.costo, hojas: [...hojas.slice(0, -1), [...hojas.at(-1), ...primera], ...resto] };
+  };
+  const normal = await completo(false);
+  // Con menos aire en lo escrito si así se ahorra una hoja, o si en las mismas hojas las fotos quedan claramente mejor.
+  const junto = await completo(true);
+  const mejora = junto.hojas.length < normal.hojas.length || (junto.hojas.length === normal.hojas.length && junto.costo < normal.costo - 4);
+  return { hojas: (mejora ? junto : normal).hojas, codigo };
 }
+
+/** Datos del informe con data.plan. Si no se pudo medir ni al segundo intento: data.sinMedir = true (sale el respaldo). */
+export const ajustarInforme = (Component, data, renderizar) => repartirODejar(data, (r) => planDelInforme(Component, data, r), renderizar);
