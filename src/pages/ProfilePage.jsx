@@ -33,8 +33,8 @@ export default function ProfilePage() {
   const limpio = name.trim();
   const cambio = name !== (user?.name || "");
   const guardando = estado === "guardando";
-  const rol = ACCESOS[user.role];
-  const { entra, noEntra } = ALCANCE[user.role];
+  const rol = ACCESOS[user.role] || ACCESOS.USER;
+  const { entra, noEntra } = ALCANCE[user.role] || ALCANCE.USER;
   const correo = user.email || "";
   const arroba = correo.indexOf("@");
 

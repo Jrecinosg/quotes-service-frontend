@@ -328,3 +328,5 @@ body:has(.soli) .aviso-breve.is-visible { transform: translate(-50%, 0); }
   .ventana.soli-cambio { --p: 20px; }
   .soli-cambio .soli-cinta { margin: -24px -20px 22px; }
 }
+/* en pantallas táctiles no se arrastra: la instrucción no aplica */
+@media (pointer: coarse) { .soli-tira p { display: none; } }

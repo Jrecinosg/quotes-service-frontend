@@ -89,7 +89,7 @@ function NuevaSolicitud({ conHigrometros, onClose, onCreada }) {
           </div>
           <label className="sol-rotulo" htmlFor="sol-asunto">Asunto</label>
           <input id="sol-asunto" maxLength={MAX_ASUNTO} value={asunto} onChange={(e) => setAsunto(e.target.value)} autoComplete="off"
-            placeholder="Ej.: La cámara del parqueo no muestra imagen" />
+            placeholder="Ej.: La cámara no muestra imagen" />
           <div className="sol-cuenta">{asunto.length} / {MAX_ASUNTO}</div>
           <label className="sol-rotulo" htmlFor="sol-detalle">Cuéntenos más</label>
           <textarea id="sol-detalle" rows={4} maxLength={MAX_DETALLE} value={detalle} onChange={(e) => setDetalle(e.target.value)}
