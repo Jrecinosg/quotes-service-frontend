@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect } from "react";
+import { Component, Suspense, lazy, useEffect } from "react";
 import { Routes, Route } from "react-router-dom";
 import Landing from "./pages/Landing";
 
@@ -6,6 +6,21 @@ import Landing from "./pages/Landing";
 // Lo interno va en un solo paquete aparte, que se adelanta en cuanto alguien se acerca al enlace del portal.
 const cargarInterna = () => import("./AppInterna");
 const AppInterna = lazy(cargarInterna);
+
+// Si el paquete interno no llega o falla al arrancar, se avisa y se ofrece reintentar en vez de una pantalla en blanco.
+class AvisoCarga extends Component {
+  state = { fallo: false };
+  static getDerivedStateFromError() { return { fallo: true }; }
+  render() {
+    if (!this.state.fallo) return this.props.children;
+    return (
+      <div className="h-screen flex flex-col items-center justify-center gap-4 p-6 text-center" role="alert">
+        <p>No se pudo abrir la plataforma. Revise su conexión e intente de nuevo.</p>
+        <button type="button" className="btn btn-primary" onClick={() => window.location.reload()}>Reintentar</button>
+      </div>
+    );
+  }
+}
 
 export default function App() {
   useEffect(() => {
@@ -22,7 +37,7 @@ export default function App() {
   return (
     <Routes>
       <Route path="/" element={<Landing />} />
-      <Route path="*" element={<Suspense fallback={<div className="h-screen flex items-center justify-center">Cargando...</div>}><AppInterna /></Suspense>} />
+      <Route path="*" element={<AvisoCarga><Suspense fallback={<div className="h-screen flex items-center justify-center">Cargando...</div>}><AppInterna /></Suspense></AvisoCarga>} />
     </Routes>
   );
 }
