@@ -1,269 +1,173 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { Download, Plus, Search, BookOpen, AlertCircle, AlertTriangle, X, ListChecks } from "lucide-react";
-import Swal from "sweetalert2";
-import { downloadInformeMensualPdf } from "../utils/bitacoraPdfExport";
-import { bitacoraService } from "../services/bitacora.service";
-import { StatusChip, TypeChip, KindChip, QuotationChip, StaleChip, ApartadoChip } from "../components/BitacoraChips";
-import { APARTADOS, ORDEN_APARTADOS } from "../config/informes";
-import BitacoraProjectModal from "../components/BitacoraProjectModal";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { AlertTriangle, BookOpen, ListChecks, Plus, Search, X } from "lucide-react";
 import BitacoraEntryModal from "../components/BitacoraEntryModal";
-import { displayStatus, formatRange, formatShortDate, isDaily, isStale, isSupport, projectCounts, quotationNumber, todayGuatemala } from "../utils/bitacora";
+import BitacoraProjectModal from "../components/BitacoraProjectModal";
+import { EmpresaAbierta, EmpresaCerrada, Renglon } from "../components/BitacoraEmpresas";
+import { useAvisos } from "../components/plataforma/avisos";
+import { useAuth } from "../context/AuthContext";
+import { isDaily, todayGuatemala } from "../utils/bitacora";
+import { SIN_FIRMA } from "../utils/bitacoraDescargas";
+import { memoriaDe, pedirLogos, pedirProyectos, proyectosGuardados, soltarRenglones } from "../utils/bitacoraMemoria";
+import { downloadInformeMensualPdf } from "../utils/bitacoraPdfExport";
+import { MESES, coincideRegistro, porEmpresa } from "../utils/bitacoraVista";
+import { plural, sinTildes } from "../utils/vigencia";
+import "./bitacora.css";
 
-const FILTERS = [
-  { key: "ALL", label: "Todos" },
-  { key: "EN_CURSO", label: "En curso" },
-  { key: "CON_PENDIENTES", label: "Con pendientes" },
-  { key: "TERMINADO", label: "Cerrados" },
-];
+const NINGUNA = "ninguna"; // ?cliente=ninguna: todas cerradas (sin ?cliente se abre la primera)
 
-const KINDS = [
-  { key: "ALL", label: "Todo" },
-  { key: "DIARIO", label: "Diarios" },
-  { key: "PROYECTO", label: "Proyectos" },
-  { key: "SOPORTE", label: "Soportes" },
-];
-
-const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-
-function ProjectCard({ project }) {
-  // El servidor guarda EN_CURSO/TERMINADO; "Con pendientes" se deriva de counts.openPendings.
-  const counts = projectCounts(project);
-  return (
-    <Link
-      to={`/app/bitacora/${project.id}`}
-      className="card card-hover block p-5 min-h-[112px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#00c2ff]"
-    >
-      <div className="flex items-start justify-between gap-3">
-        <h3 className="text-ink font-semibold text-base line-clamp-2">{project.name}</h3>
-        <StatusChip status={displayStatus(project)} />
-      </div>
-      <div className="flex flex-wrap items-center gap-2 mt-3">
-        <KindChip kind={project.kind} />
-        {!isSupport(project) && !isDaily(project) && <TypeChip type={project.type} />}
-        <QuotationChip number={quotationNumber(project)} />
-        {isStale(project) && <StaleChip />}
-        {(project.systems || []).map((k) => <ApartadoChip key={k} system={k} />)}
-      </div>
-      <div className="mt-2">
-        <span className="text-[13px] text-ink-muted tabular-nums">{isSupport(project) ? `Desde ${formatShortDate(project.startDate)}` : formatRange(project.startDate, project.endDate)}</span>
-      </div>
-      {counts.known && (
-        <p className="mt-3 pt-3 border-t border-line text-xs text-ink-muted tabular-nums">
-          {plural(counts.photos, "foto", "fotos")} · {plural(counts.openPendings, "pendiente abierto", "pendientes abiertos")}
-          {counts.overduePendings > 0 && <span className="text-bad font-semibold"> · {plural(counts.overduePendings, "vencido", "vencidos")}</span>}
-        </p>
-      )}
-    </Link>
-  );
-}
-
+// Bitácora del equipo por empresa: una abierta a la vez, con sus reportes por mes. Empresa, pestaña y búsqueda viven en la dirección
+// para que Atrás las conserve; en pantalla mandan los estados locales, así lo que se toca responde en el mismo cuadro.
 export default function Bitacora() {
+  const { user } = useAuth();
+  const { avisar, fallo } = useAvisos();
   const navigate = useNavigate();
-  const [projects, setProjects] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const { key: visita, state } = useLocation();
+  const [params, setParams] = useSearchParams();
+  const [projects, setProjects] = useState(() => { memoriaDe(user?.uid); return proyectosGuardados(); }); // null = primera carga
   const [error, setError] = useState(false);
-  const [filter, setFilter] = useState("ALL");
-  const [kindFilter, setKindFilter] = useState("ALL");
-  const [clientId, setClientId] = useState("");
-  const [search, setSearch] = useState("");
-  const [overdueOnly, setOverdueOnly] = useState(false);
-  const [system, setSystem] = useState(""); // apartado (solo clientes con apartados): filtra la lista y el reporte mensual
-  const [modalOpen, setModalOpen] = useState(false);
-  const [reportOpen, setReportOpen] = useState(false);
+  const [cargando, setCargando] = useState(true);
+  const [logos, setLogos] = useState({});
+  const [cliente, setCliente] = useState(params.get("cliente") || "");
+  const [ver, setVer] = useState(params.get("ver") || "");
+  const [texto, setTexto] = useState(params.get("q") || "");
+  const [vencidos, setVencidos] = useState(false);
+  const [ventana, setVentana] = useState(null); // "proyecto" | "reporte"
+  const hoy = todayGuatemala();
 
-  const [month, setMonth] = useState(() => todayGuatemala().slice(0, 7));
-  const [monthly, setMonthly] = useState(null); // texto del avance mientras se genera
+  // se llegó por un enlace (menú): manda la dirección, no lo que quedó abierto
+  const [visitaVista, setVisitaVista] = useState(visita);
+  if (visita !== visitaVista) {
+    setVisitaVista(visita);
+    if (!state?.interna) { setCliente(params.get("cliente") || ""); setVer(params.get("ver") || ""); setTexto(params.get("q") || ""); setVencidos(false); }
+  }
+  const anotar = (c) => setParams(Object.fromEntries(Object.entries({ cliente, ver, q: texto.trim(), ...c }).filter(([, v]) => v)), { replace: true, state: { interna: true } });
 
-  const downloadMonthly = async () => {
-    setMonthly("Preparando…");
+  const recibir = useCallback((p) => {
+    p.then((l) => { setProjects(l); setError(false); }, (e) => { console.error(e); setError(true); }).finally(() => setCargando(false));
+  }, []);
+  useEffect(() => {
+    recibir(pedirProyectos());
+    let vivo = true;
+    pedirLogos().then((l) => { if (vivo) setLogos(l); });
+    return () => { vivo = false; soltarRenglones(); };
+  }, [recibir]);
+  const reintentar = () => { setCargando(true); recibir(pedirProyectos()); };
+
+  const empresas = useMemo(() => porEmpresa(projects || []), [projects]);
+  const todos = useMemo(() => empresas.flatMap((e) => e.items).sort((a, b) => b.dia.localeCompare(a.dia) || b.id - a.id), [empresas]);
+  const abierta = cliente === NINGUNA ? null : empresas.find((e) => String(e.id) === cliente) || (cliente ? null : empresas[0]);
+  const elegida = cliente && abierta ? String(abierta.id) : ""; // la que se abrió sola no cuenta: un registro nuevo no debe nacer con un cliente que nadie eligió
+  const busca = sinTildes(texto.trim());
+  const conVencidos = todos.filter((p) => p.vencidos > 0);
+  const plano = busca || vencidos; // resultados de todas las empresas en una sola lista
+  const hallados = plano ? (vencidos ? conVencidos : todos).filter((p) => !busca || coincideRegistro(p, busca)) : [];
+
+  const delMes = todos.filter((p) => isDaily(p) && p.dia.startsWith(hoy.slice(0, 7)));
+  const abiertos = todos.reduce((n, p) => n + p.abiertos, 0);
+
+  // Al abrir una empresa se cierra la anterior y la página se corre: lo que se tocó se queda bajo el dedo.
+  const ancla = useRef(null);
+  const alternar = (e, boton) => {
+    const abre = e.id !== abierta?.id;
+    const nuevo = abre ? String(e.id) : NINGUNA;
+    ancla.current = { id: e.id, y: boton.getBoundingClientRect().top, abre };
+    soltarRenglones();
+    setCliente(nuevo);
+    setVer("");
+    anotar({ cliente: nuevo, ver: "" });
+  };
+  useLayoutEffect(() => {
+    if (!ancla.current) return;
+    const { id, y, abre } = ancla.current;
+    ancla.current = null;
+    const boton = document.querySelector(`.bit [data-empresa="${id}"]`);
+    const bloque = boton.closest(".bit-empresa");
+    const ahora = bloque.getBoundingClientRect().top;
+    const quiere = abre ? Math.max(12, Math.min(y, window.innerHeight - 420)) : Math.max(12, y);
+    window.scrollBy({ top: ahora - quiere, behavior: "instant" });
+    boton.focus({ preventScroll: true });
+  }, [cliente]);
+
+  const bajarMes = async (mes, system, onProgreso) => {
     try {
-      const mine = projects.filter((p) => String(p.client?.id) === clientId);
-      const res = await downloadInformeMensualPdf(
-        { client: mine[0]?.client, projectIds: mine.map((p) => p.id), month, system: system || null },
-        ({ step, done, total }) => setMonthly(`${step} ${done}/${total}`),
-      );
-      if (res.empty) await Swal.fire({ icon: "info", title: "Sin trabajos en ese mes", text: system ? "Ese cliente no tiene trabajos de ese apartado en el mes elegido." : "Ese cliente no tiene reportes en el mes elegido." });
-      else if (res.firmaMissing) await Swal.fire({ icon: "warning", title: "PDF sin la imagen de la firma", text: "La firma aún no está cargada en el servidor: el reporte salió con la línea de firma vacía." });
-    } catch (err) {
-      console.error(err);
-      await Swal.fire({ icon: "error", title: "No se pudo generar el informe", text: "Revisa tu conexión e inténtalo de nuevo." });
-    } finally {
-      setMonthly(null);
+      const res = await downloadInformeMensualPdf({ client: abierta, projectIds: abierta.items.map((p) => p.id), month: mes, system: system || null }, onProgreso);
+      if (res.cancelled) return false;
+      if (res.empty) { fallo("Sin trabajos en ese mes", system ? "Ese cliente no tiene trabajos de ese apartado en el mes elegido." : "Ese cliente no tiene reportes en el mes elegido."); return false; }
+      if (res.firmaMissing) fallo(...SIN_FIRMA);
+      else avisar("Reporte del mes descargado");
+      return true;
+    } catch (e) {
+      console.error(e);
+      fallo("No se pudo generar el informe", "Revise su conexión e intente de nuevo.");
+      return false;
     }
   };
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(false);
-    try {
-      setProjects(await bitacoraService.getProjects());
-    } catch (err) {
-      console.error(err);
-      setError(true);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => { load(); }, [load]);
-
-  const clients = useMemo(() => {
-    const map = new Map();
-    projects.forEach((p) => p.client && map.set(p.client.id, p.client));
-    return [...map.values()].map((c) => ({ id: c.id, name: c.name, systems: c.systems || [] })).sort((a, b) => a.name.localeCompare(b.name, "es"));
-  }, [projects]);
-
-  const clientSystems = ORDEN_APARTADOS.filter((k) => clients.find((c) => String(c.id) === clientId)?.systems.includes(k));
-  const overdueProjects = useMemo(() => projects.filter((p) => projectCounts(p).overduePendings > 0).length, [projects]);
-
-  const groups = useMemo(() => {
-    const term = search.trim().toLowerCase();
-    const filtered = projects.filter((p) => {
-      if (overdueOnly && projectCounts(p).overduePendings === 0) return false;
-      if (filter === "CON_PENDIENTES") { if (projectCounts(p).openPendings === 0) return false; }
-      else if (filter === "TERMINADO") { if (p.status !== "TERMINADO") return false; }
-      else if (filter !== "ALL" && p.status !== filter) return false;
-      if (kindFilter !== "ALL" && (p.kind || "PROYECTO") !== kindFilter) return false;
-      if (clientId && String(p.client?.id) !== clientId) return false;
-      if (system && !(p.systems || []).includes(system)) return false;
-      if (term && !`${p.name} ${p.client?.name || ""} ${quotationNumber(p)}`.toLowerCase().includes(term)) return false;
-      return true;
-    });
-    const byClient = new Map();
-    filtered.forEach((p) => {
-      const key = p.client?.id ?? 0;
-      if (!byClient.has(key)) byClient.set(key, { name: p.client?.name || "Sin cliente", items: [] });
-      byClient.get(key).items.push(p);
-    });
-    // Dentro de cada cliente: abiertos primero y, entre iguales, la actividad más reciente arriba (el soporte activo sube).
-    const activity = (p) => new Date(p.lastActivityAt || p.startDate || 0).getTime() || 0;
-    byClient.forEach((g) => g.items.sort((a, b) => (a.status === "EN_CURSO" ? 0 : 1) - (b.status === "EN_CURSO" ? 0 : 1) || activity(b) - activity(a)));
-    return [...byClient.values()].sort((a, b) => a.name.localeCompare(b.name, "es"));
-  }, [projects, filter, kindFilter, clientId, search, overdueOnly, system]);
+  let contenido;
+  if (!projects && error) {
+    contenido = (
+      <section className="bit-hoja bit-nada" role="alert">
+        <AlertTriangle aria-hidden="true" /><h2 className="tit">No se pudo cargar la bitácora</h2><p>Revise su conexión. Todo sigue guardado.</p>
+        <button type="button" className="bot bot-azul" disabled={cargando} onClick={reintentar}>{cargando ? "Cargando..." : "Reintentar"}</button>
+      </section>
+    );
+  } else if (!projects) {
+    contenido = (
+      <div aria-busy="true" aria-label="Cargando bitácora">
+        <div className="bit-empresa es-abierta"><div className="bit-tapa"><span className="bit-corte es-naranja" /><span className="bit-corte es-azul" /><span className="bit-corte" /><div className="bit-tapa-t"><i className="hueso" style={{ width: "80%", height: 36 }} /><i className="hueso" style={{ width: "54%", height: 14, marginTop: 18 }} /></div></div><div className="bit-barra" /></div>
+        {[1, 2, 3].map((i) => <div key={i} className="bit-empresa bit-cerrada"><span className="bit-corte" /><span className="bit-cerrada-t"><i className="hueso" style={{ width: "46%", height: 18 }} /><i className="hueso" style={{ width: "28%", height: 13, marginTop: 10 }} /></span></div>)}
+      </div>
+    );
+  } else if (!projects.length) {
+    contenido = (
+      <section className="bit-hoja bit-nada">
+        <BookOpen aria-hidden="true" /><h2 className="tit">Aún no hay registros</h2><p>Cree el primero al regresar de una visita.</p>
+        <button type="button" className="bot bot-naranja" onClick={() => setVentana("reporte")}><Plus aria-hidden="true" />Nuevo reporte diario</button>
+      </section>
+    );
+  } else if (plano) {
+    contenido = (
+      <div className="bit-lista">
+        <p className="bit-semana" role="status">{plural(hallados.length, "resultado", "resultados")} en todas las empresas{vencidos ? ", con pendientes vencidos" : ""}</p>
+        {hallados.length ? <ul className="bit-hoja">{hallados.map((p) => <Renglon key={p.id} p={p} empresa={p.client?.name || "Sin cliente"} busca={busca} />)}</ul>
+          : <div className="bit-hoja bit-nada"><Search aria-hidden="true" /><b className="tit">Nada coincide con esa búsqueda</b><p>Pruebe con menos letras, el nombre de la empresa o el número de cotización.</p></div>}
+      </div>
+    );
+  } else {
+    contenido = empresas.map((e) => (e === abierta
+      ? <EmpresaAbierta key={e.id} empresa={e} logo={logos[e.id]} hoy={hoy} ver={ver} onVer={(k) => { setVer(k); anotar({ ver: k }); }} onCerrar={(ev) => alternar(e, ev.currentTarget)} onBajarMes={bajarMes} />
+      : <EmpresaCerrada key={e.id} empresa={e} logo={logos[e.id]} hoy={hoy} onAbrir={(ev) => alternar(e, ev.currentTarget)} />));
+  }
 
   return (
-    <div className="max-w-6xl mx-auto pb-10">
-      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 mb-6">
+    <div className="pantalla bit">
+      <header className="bit-cab">
         <div>
-          <h1 className="title-xl">Bitácora de <span className="serif-accent">proyectos</span></h1>
-          <p className="text-ink-muted text-sm">Reportes diarios, proyectos y soportes por cliente: qué se hizo y qué falta</p>
+          <h1 className="tit">Bitácora por empresa</h1>
+          {projects?.length > 0 && <p>En {MESES[Number(hoy.slice(5, 7)) - 1]}: <b>{delMes.length}</b> {delMes.length === 1 ? "reporte diario" : "reportes diarios"}, <b>{delMes.reduce((n, p) => n + p.fotos, 0)}</b> fotos y <b>{abiertos}</b> {abiertos === 1 ? "pendiente abierto" : "pendientes abiertos"}</p>}
         </div>
-        <div className="flex flex-col sm:flex-row sm:flex-wrap gap-2">
-          <Link to="/app/bitacora/pendientes" className="btn btn-secondary px-4 py-2 flex items-center justify-center gap-2"><ListChecks size={18} /> Pendientes por cliente</Link>
-          <button type="button" className="btn btn-secondary px-4 py-2 flex items-center justify-center gap-2" onClick={() => setModalOpen(true)}>
-            <Plus size={18} /> Nuevo proyecto o soporte
+        {conVencidos.length > 0 && (
+          <button type="button" className={`bit-vencidos ${vencidos ? "es-activo" : ""}`} aria-pressed={vencidos} onClick={() => setVencidos((v) => !v)}>
+            <AlertTriangle aria-hidden="true" /><span>{plural(conVencidos.length, "registro", "registros")} con pendientes vencidos</span>{vencidos ? <><X aria-hidden="true" /><u>Quitar filtro</u></> : <u>Ver solo esos</u>}
           </button>
-          <button type="button" className="btn btn-primary px-4 py-2 flex items-center justify-center gap-2" onClick={() => setReportOpen(true)}>
-            <Plus size={20} /> Nuevo reporte diario
-          </button>
-        </div>
-      </div>
-
-      <div className="flex flex-wrap gap-3 mb-8">
-        <div className="relative flex-1 min-w-[260px]">
-          <Search className="absolute left-3 top-3 text-ink-muted w-5 h-5" aria-hidden="true" />
-          <input type="search" className="field w-full pl-10 pr-4 h-11" placeholder="Buscar proyecto, cotización o cliente…" aria-label="Buscar proyecto, cotización o cliente" value={search} onChange={(e) => setSearch(e.target.value)} />
-        </div>
-        <select className="field h-11 w-full sm:w-60" aria-label="Filtrar por cliente" value={clientId} onChange={(e) => { setClientId(e.target.value); setSystem(""); }}>
-          <option value="">Todos los clientes</option>
-          {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
-        <div className="seg self-start" role="group" aria-label="Filtrar por tipo">
-          {KINDS.map((f) => (
-            <button key={f.key} type="button" className="seg-item" aria-pressed={kindFilter === f.key} onClick={() => setKindFilter(f.key)}>{f.label}</button>
-          ))}
-        </div>
-        {clientSystems.length > 0 && (
-          <div className="seg self-start" role="group" aria-label="Filtrar por apartado">
-            <button type="button" className="seg-item" aria-pressed={system === ""} onClick={() => setSystem("")}>Todos los apartados</button>
-            {clientSystems.map((k) => (
-              <button key={k} type="button" className="seg-item" aria-pressed={system === k} onClick={() => setSystem(k)}>{APARTADOS[k].corto}</button>
-            ))}
-          </div>
         )}
-        <div className="seg self-start" role="group" aria-label="Filtrar por estado">
-          {FILTERS.map((f) => (
-            <button key={f.key} type="button" className="seg-item" aria-pressed={filter === f.key} onClick={() => setFilter(f.key)}>{f.label}</button>
-          ))}
+      </header>
+      <div className="bit-herramientas">
+        <label className="busca"><Search aria-hidden="true" />
+          <input type="search" value={texto} autoComplete="off" placeholder="Buscar en todas las empresas" aria-label="Buscar en todas las empresas por proyecto, cotización, sistema o cliente" onChange={(e) => { setTexto(e.target.value); anotar({ q: e.target.value.trim() }); }} />
+        </label>
+        <div className="bit-acciones">
+          <Link to="/app/bitacora/pendientes" className="bot bot-linea"><ListChecks aria-hidden="true" />Pendientes</Link>
+          <button type="button" className="bot bot-linea" aria-label="Nuevo proyecto o soporte" onClick={() => setVentana("proyecto")}><Plus aria-hidden="true" />Proyecto o soporte</button>
+          <button type="button" className="bot bot-naranja" onClick={() => setVentana("reporte")}><Plus aria-hidden="true" />Nuevo reporte diario</button>
         </div>
       </div>
+      {projects && error && <p className="bit-viejo" role="alert">No se pudo actualizar la lista; se ve la última que cargó. <button type="button" disabled={cargando} onClick={reintentar}>Reintentar</button></p>}
+      {contenido}
 
-      {clientId && (
-        <div className="card flex flex-wrap items-center gap-3 mb-6 px-4 py-3">
-          <label htmlFor="bit-month" className="text-sm font-semibold text-ink">Reporte mensual del cliente</label>
-          <input id="bit-month" type="month" className="field h-11" value={month} onChange={(e) => setMonth(e.target.value)} />
-          {clientSystems.length > 0 && (
-            <select className="field h-11 w-full sm:w-auto" aria-label="Apartado del reporte mensual" value={system} onChange={(e) => setSystem(e.target.value)}>
-              <option value="">Todos los apartados</option>
-              {clientSystems.map((k) => <option key={k} value={k}>{APARTADOS[k].titulo}</option>)}
-            </select>
-          )}
-          <button type="button" className="btn btn-secondary px-4 py-2 flex items-center gap-2" onClick={downloadMonthly} disabled={!month || !!monthly} aria-busy={!!monthly}>
-            <Download size={16} /> {monthly || "Descargar PDF del mes"}
-          </button>
-        </div>
-      )}
-
-      {!loading && !error && overdueProjects > 0 && (
-        <div className="flex flex-wrap items-center gap-3 mb-6 rounded-2xl px-4 py-3" style={{ background: "linear-gradient(rgb(var(--c-warn) / .12), rgb(var(--c-warn) / .12)), rgb(var(--c-surface))" }} role="status">
-          <AlertTriangle size={16} aria-hidden="true" style={{ color: "rgb(var(--c-warn))" }} />
-          <span className="text-sm font-semibold" style={{ color: "rgb(var(--c-warn))" }}>
-            {overdueProjects === 1 ? "1 registro con pendientes vencidos" : `${overdueProjects} registros con pendientes vencidos`}
-          </span>
-          <button type="button" className="text-sm text-ink underline underline-offset-2 hover:no-underline min-h-[32px] flex items-center gap-1" aria-pressed={overdueOnly} onClick={() => setOverdueOnly((v) => !v)}>
-            {overdueOnly ? <><X size={14} aria-hidden="true" /> Quitar filtro</> : "Ver solo esos"}
-          </button>
-        </div>
-      )}
-
-      {loading ? (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4" aria-busy="true" aria-label="Cargando bitácora">
-          {[0, 1, 2, 3].map((i) => <div key={i} className="skeleton h-[112px] rounded-2xl" />)}
-        </div>
-      ) : error ? (
-        <div className="card p-10 text-center">
-          <AlertCircle className="mx-auto mb-2 text-bad" size={32} />
-          <p className="text-ink font-semibold">No se pudo cargar la bitácora</p>
-          <button type="button" className="btn btn-primary px-4 py-2 mt-4" onClick={load}>Reintentar</button>
-        </div>
-      ) : projects.length === 0 ? (
-        <div className="card p-12 text-center">
-          <BookOpen className="mx-auto mb-3 text-ink-muted" size={36} />
-          <p className="text-ink font-medium">Aún no hay registros</p>
-          <p className="text-sm text-ink-muted mt-1">Crea el primero cuando regreses de una visita.</p>
-          <button type="button" className="btn btn-primary px-4 py-2 mt-4" onClick={() => setReportOpen(true)}>Nuevo reporte diario</button>
-        </div>
-      ) : groups.length === 0 ? (
-        <p className="text-center text-ink-muted py-14">Ningún registro coincide con ese filtro.</p>
-      ) : (
-        <div className="space-y-8">
-          {groups.map((g) => (
-            <section key={g.name} aria-label={g.name}>
-              <div className="flex items-baseline gap-3 mb-3">
-                <h2 className="text-ink font-semibold text-base">{g.name}</h2>
-                <span className="text-xs text-ink-muted">{g.items.length} {g.items.length === 1 ? "registro" : "registros"}</span>
-              </div>
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                {g.items.map((p) => <ProjectCard key={p.id} project={p} />)}
-              </div>
-            </section>
-          ))}
-        </div>
-      )}
-
-      {reportOpen && <BitacoraEntryModal
-        defaultClientId={clientId}
-        onClose={() => setReportOpen(false)}
-        onSaved={(id) => { setReportOpen(false); navigate(`/app/bitacora/${id}`); }}
-      />}
-
-      {modalOpen && <BitacoraProjectModal
-        isOpen
-        defaultClientId={clientId}
-        onClose={() => setModalOpen(false)}
-        onCreated={(created) => { setModalOpen(false); navigate(`/app/bitacora/${created.id}`); }}
-      />}
+      {ventana === "reporte" && <BitacoraEntryModal defaultClientId={elegida} onClose={() => setVentana(null)} onSaved={(id) => navigate(`/app/bitacora/${id}`)} />}
+      {ventana === "proyecto" && <BitacoraProjectModal isOpen defaultClientId={elegida} onClose={() => setVentana(null)} onCreated={(p) => navigate(`/app/bitacora/${p.id}`)} />}
     </div>
   );
 }

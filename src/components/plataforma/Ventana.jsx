@@ -16,6 +16,7 @@ export default function Ventana({ titulo, onCerrar, alerta = false, ancha = fals
     const el = caja.current;
     (el.querySelector("[data-foco]") || el.querySelector(ENFOCABLES))?.focus();
     const alTeclear = (e) => {
+      if ([...document.querySelectorAll(".velo")].at(-1) !== el.parentElement) return; // hay otra ventana encima: le toca a ella
       if (e.key === "Escape") { e.preventDefault(); cerrar.current(); return; }
       if (e.key !== "Tab") return;
       const lista = [...el.querySelectorAll(ENFOCABLES)];
