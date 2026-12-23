@@ -15,7 +15,7 @@ export const fechaCorta = (valor) => {
 };
 
 // Número de día local: restar dos da días de calendario, sin horas de por medio.
-const numeroDeDia = (valor) => {
+export const numeroDeDia = (valor) => {
   const d = new Date(valor);
   return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DIA;
 };
