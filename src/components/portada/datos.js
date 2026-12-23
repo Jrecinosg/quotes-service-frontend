@@ -18,7 +18,7 @@ export const GRUPOS = [
       incluye: ["Bloqueo de conexiones no autorizadas", "Acceso remoto seguro", "Redes separadas para invitados, cámaras y oficina"] },
   ] },
   { nombre: "Automatiza", servicios: [
-    { id: "sistemas", nombre: "Sistemas informáticos", texto: "Programas y equipos que siguen tu forma de trabajar, en vez de otra hoja de cálculo.",
+    { id: "sistemas", nombre: "Sistemas a la medida", texto: "Programas y equipos que siguen tu forma de trabajar, en vez de otra hoja de cálculo.",
       incluye: ["Sistemas a la medida de tu proceso", "Servidores, equipos y respaldos", "Soporte técnico"] },
     { id: "ia", nombre: "Asesoría en IA", texto: "Inteligencia artificial preparada para un área concreta de tu empresa, no un chat más.",
       incluye: ["Ventas y seguimiento a clientes", "Mercadeo y contenido", "Análisis y operación"] },
