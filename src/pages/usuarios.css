@@ -1,0 +1,131 @@
+/* GESTIÓN DE USUARIOS (aprobado 2026-12-22). Rejilla, renglones y cabecera son los de solicitudes.css y garantias.css, por eso lleva las tres clases.
+   Propio de aquí: la puerta (.usu-puerta), que se abre más cuanto más alcanza el acceso, y a qué entra y a qué no, en texto.
+   Lista y ficha miden lo mismo: el alto de la ventana con tope; si la ficha necesita más, la lista la sigue. */
+.usu { --alto: clamp(462px, calc(100vh - 186px), 820px); --luz: #FFC23A; --hoja: #0A5CF0; --marco: #0A1A2F; }
+[data-theme="noche"] .usu { --hoja: #2E7BFF; --marco: #8FA6C9; }
+.plat-wrap:has(> .usu) { padding-bottom: 16px; }
+.usu .soli-cab { display: flex; justify-content: space-between; gap: 16px; }
+.usu .soli-cab .bot { flex: none; }
+.usu .soli-zonas { align-items: stretch; }
+.usu .soli-zonas > .soli-elegir { position: static; height: auto; }
+.usu .soli-zonas .soli-ficha { min-height: var(--alto); }
+.usu:not(.es-una) .soli-lista { position: absolute; inset: 0; }
+
+/* lista: el equipo primero y después cada empresa con su gente */
+.usu .soli-lista { padding-bottom: 4px; scroll-snap-type: none; }
+.usu .soli-lista li { min-height: 0; }
+.usu .soli-lista .usu-grupo { display: flex; align-items: center; gap: 12px; min-height: 54px; padding: 6px 7px 6px 20px; }
+.usu .soli-lista li + .usu-grupo { margin-top: 12px; }
+.usu .soli-lista .usu-grupo::after, .usu .soli-lista li:has(+ .usu-grupo)::after { display: none; }
+.usu-grupo h2 { flex: 1; min-width: 0; font-size: 17px; line-height: 1.25; letter-spacing: -.015em; text-wrap: balance; overflow-wrap: anywhere; }
+.usu-grupo > span { flex: none; font-size: 14px; font-weight: 600; color: var(--ink2); font-variant-numeric: tabular-nums; }
+.usu-grupo .bot-ic { margin-left: -6px; color: var(--info); }
+.usu-grupo .bot-ic:hover { background: var(--sup); }
+.usu .soli-renglon { gap: 4px; min-height: 71px; padding: 14px 20px; }
+.usu .soli-renglon b { display: block; }
+.usu .soli-renglon.es-espera { gap: 10px; }
+.usu .gar-linea .es-admin { font-weight: 800; color: var(--info); }
+
+/* ficha */
+.usu .soli-ficha > header :is(h1, h2) { font-size: 20px; line-height: 1.2; }
+.usu .soli-ficha > header .usu-correo { display: block; overflow: visible; text-wrap: wrap; }
+.usu .soli-ficha > header .usu-correo.es-medio { font-size: 18px; font-stretch: 100%; }
+.usu .soli-ficha > header .usu-correo.es-angosto { font-size: 17px; font-stretch: 84%; letter-spacing: -.01em; }
+.usu .soli-ficha > header .usu-correo.se-mide { overflow: hidden; white-space: nowrap; }
+.usu-correo.se-mide wbr { display: none; }
+/* a la derecha del rótulo: Obligatorio, el error o que ya tiene acceso. Nada empuja la ficha */
+.usu-rotulo { display: flex; justify-content: space-between; gap: 12px; font-weight: 700; font-size: 14.5px; line-height: 1.35; }
+.usu-rotulo span { font-weight: 600; color: var(--ink2); }
+.usu-rotulo .es-error { font-weight: 700; color: var(--bad); }
+.usu-rotulo button { position: relative; font-weight: 800; color: var(--info); text-decoration: underline; text-underline-offset: 4px; }
+.usu-rotulo button::after { content: ""; position: absolute; inset: -12px -8px; }
+.usu-campo { display: block; width: 100%; height: 48px; padding: 0 14px; border: 1px solid var(--borde); border-radius: 13px; background: var(--sup); color: var(--ink); font-size: 16px; font-weight: 600; }
+.usu-campo:focus-visible { border-radius: 13px; }
+select.usu-campo { appearance: none; padding-right: 40px; text-overflow: ellipsis; cursor: pointer; }
+.usu-campo option { background: var(--sup); color: var(--ink); }
+.usu-elige { position: relative; display: block; margin-top: 5px; }
+.usu-elige svg { position: absolute; right: 14px; bottom: 15px; color: var(--info); pointer-events: none; }
+.usu-empresa { padding: 16px var(--p) 0; }
+.usu-falta { margin-top: 4px; font-size: 14.5px; font-weight: 700; line-height: 1.4; color: var(--warn); }
+
+/* tipo de acceso: tres opciones con su círculo, en cualquier ancho */
+.usu-tipos { display: grid; grid-template-columns: 1.06fr 1.2fr .96fr; gap: 2px; min-height: 64px; background: var(--sup); }
+.usu-tipos label { position: relative; display: flex; align-items: center; gap: 10px; padding: 0 8px 3px 18px; background: var(--futura); cursor: pointer; transition: background .15s; }
+.usu-tipos label:first-of-type { padding-left: var(--p); }
+.usu-tipos input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.usu-tipos i { flex: none; width: 18px; height: 18px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--borde); }
+.usu-tipos b { font-size: 16.5px; line-height: 1.3; letter-spacing: -.02em; }
+.usu-tipos label:hover:not(.es-elegido, .es-fijo) { background: var(--ca2); }
+.usu-tipos .es-elegido { background: var(--marino); color: #fff; }
+.usu-tipos .es-elegido i { box-shadow: none; background: radial-gradient(circle, #0A1A2F 0 3.5px, #FFB02E 4px); }
+.usu-tipos .es-elegido::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 5px; background: linear-gradient(90deg, #FF5A14, #FF8A00 45%, #FFC23A); }
+[data-theme="noche"] .usu-tipos .es-elegido { background: var(--aqui); color: #0A1A2F; }
+.usu-tipos .es-fijo { cursor: not-allowed; }
+.usu-tipos .es-fijo b { color: var(--mute); }
+.usu-tipos label:has(:focus-visible) { z-index: 1; outline: 3px solid var(--foco); outline-offset: -5px; }
+.usu-tipos .es-elegido:has(:focus-visible) { outline-color: #19C2FF; }
+[data-theme="noche"] .usu-tipos .es-elegido:has(:focus-visible) { outline-color: #0A62FF; }
+
+/* a qué entra */
+.usu-alcance { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 0 18px; align-items: center; padding: 18px var(--p) 0; }
+.pantalla .usu-puerta { display: block; width: 56px; height: 70px; }
+.usu-hoja { transform-origin: 4px 0; animation: usu-abre .38s var(--sale); }
+@keyframes usu-abre { from { transform: scaleX(1.8); } }
+.usu-alcance h3 { font-size: 21px; }
+.usu-alcance p { margin-top: 3px; font-size: 14.5px; font-weight: 600; line-height: 1.4; color: var(--ink2); text-wrap: pretty; }
+.usu-secciones { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; padding: 16px var(--p) 0; }
+.usu-secciones.son-tres { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.usu-secciones li { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 700; line-height: 1.25; }
+.usu-secciones svg { font-size: 15.5px; color: var(--info); }
+.usu-cerrado { margin: 14px var(--p) 0; padding: 12px 0 16px; border-top: 1px solid var(--line); }
+.usu-cerrado h4 { font-size: 14.5px; font-weight: 700; line-height: 1.35; color: var(--ink2); }
+.usu-cerrado .usu-secciones { padding: 8px 0 0; }
+.usu-cerrado li, .usu-cerrado svg { color: var(--mute); }
+.usu-cerrado li { font-weight: 600; }
+.usu-cerrado.es-fila { display: flex; align-items: center; gap: 14px; }
+.usu-cerrado.es-fila .usu-secciones { display: block; padding: 0; }
+.usu-secciones:has(+ .usu-pie) { padding-bottom: 16px; }
+
+/* pie: quitar, o guardar cuando algo cambió */
+.usu-pie { position: sticky; bottom: 0; z-index: 2; display: flex; align-items: center; justify-content: flex-end; gap: 10px; min-height: 67px; margin-top: auto; padding: 10px var(--p); border-top: 1px solid var(--line); background: var(--sup); }
+.usu-pie p { flex: 1; min-width: 0; font-size: 14.5px; font-weight: 600; line-height: 1.4; color: var(--ink2); text-wrap: pretty; }
+.usu-quitar { margin: 0 auto 0 -12px; padding: 0 12px; color: var(--bad); }
+.usu-quitar:hover { background: var(--badbg); }
+
+@container main (max-width: 860px) {
+  .usu .soli-renglon { padding-inline: 16px; }
+  .usu .soli-lista .usu-grupo { padding: 6px 3px 6px 16px; }
+  .usu .soli-lista li:not(:last-child)::after { left: 16px; right: 16px; }
+  .usu .soli-filtro { gap: 18px; padding: 0 16px; }
+}
+@container soli-ficha (max-width: 480px) {
+  .usu-tipos { grid-template-columns: auto auto 1fr; min-height: 56px; }
+  .usu-tipos i { width: 16px; height: 16px; }
+  .usu-tipos label { gap: 5px; padding: 0 5px 3px 8px; }
+  .usu-tipos label:first-of-type { padding-left: var(--p); }
+  .usu-tipos b { font-size: 14px; font-stretch: 100%; }
+  .usu-empresa { padding-top: 12px; }
+  .usu-alcance { gap: 0 14px; padding-top: 14px; }
+  .usu-alcance h3 { font-size: 18px; text-wrap: balance; }
+  .usu-alcance p { font-size: 14px; }
+  .usu-secciones, .usu-secciones.son-tres { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; padding-top: 14px; }
+  .usu-secciones li { gap: 8px; font-size: 14.5px; }
+  .usu-cerrado { margin-top: 12px; padding: 10px 0 12px; }
+  .usu-pie .bot:not(.usu-quitar) { flex: 1 1 auto; }
+  .usu-pie .usu-nota { display: none; }
+}
+@container soli-ficha (max-width: 332px) {
+  .usu-tipos b { font-size: 13px; }
+  .usu-tipos label { padding: 0 4px 3px 7px; }
+  .usu-tipos label:first-of-type { padding-left: 12px; }
+}
+.usu.es-una .usu-pie { position: static; }
+@container main (max-width: 640px) {
+  .usu .soli-cab { align-items: center; }
+  .usu .soli-cab h1 { font-size: 28px; line-height: 1.05; }
+  .usu .soli-renglon { padding-inline: 12px; }
+  .usu .soli-lista .usu-grupo { padding: 6px 0 6px 12px; }
+  .usu .soli-lista li:not(:last-child)::after { left: 12px; right: 12px; }
+  .usu.es-una .soli-filtro { gap: 22px; padding: 0 12px; }
+  .usu .soli-ficha > header { padding-block: 16px; }
+}
