@@ -19,7 +19,7 @@ import { useNoSalir } from "../utils/useNoSalir";
 import { plural } from "../utils/vigencia";
 import "../pages/bitacora-detalle.css";
 
-const MAX_PHOTOS_PER_ENTRY = 60;
+const MAX_PHOTOS_PER_ENTRY = 200; // igual que el servidor
 const REGLA = "Marchamos: rojo es videovigilancia, verde es alarmas, amarillo (fibra) es cualquiera de los dos; azul y blanco no se reportan.";
 const BORRADOR = { text: "", origin: "CLIENTE", assignee: "", dueDate: "" };
 

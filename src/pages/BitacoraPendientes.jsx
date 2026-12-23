@@ -194,11 +194,11 @@ export default function BitacoraPendientes() {
   const bajarElegidos = () => conAviso(async () => {
     const enPantalla = new Map(alDia ? pendings.map((p) => [p.id, p]) : []);
     const ids = [...selected.keys()];
-    let alDia = enPantalla;
+    let vigentes = enPantalla;
     // Si alguno elegido ya no está cargado en pantalla, se vuelve a pedir TODO al servidor (nunca se descarta en silencio).
-    if (ids.some((id) => !enPantalla.has(id))) alDia = new Map((await bitacoraService.getAllPendings({ status: "todos" })).map((p) => [p.id, p]));
-    const elegidos = ids.filter((id) => alDia.has(id)).map((id) => alDia.get(id));
-    const faltan = ids.filter((id) => !alDia.has(id)).map((id) => selected.get(id));
+    if (ids.some((id) => !enPantalla.has(id))) vigentes = new Map((await bitacoraService.getAllPendings({ status: "todos" })).map((p) => [p.id, p]));
+    const elegidos = ids.filter((id) => vigentes.has(id)).map((id) => vigentes.get(id));
+    const faltan = ids.filter((id) => !vigentes.has(id)).map((id) => selected.get(id));
     if (faltan.length) {
       const seguir = await preguntar({
         titulo: `${faltan.length} ${faltan.length === 1 ? "pendiente ya no existe" : "pendientes ya no existen"}`,
