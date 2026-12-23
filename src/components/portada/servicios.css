@@ -1,0 +1,152 @@
+/* Primera pantalla (ap-), barra de servicios (se-) y ficha del servicio elegido (fi-). Las demostraciones (gd-) están en demos.css. */
+
+/* ---------- La maqueta: el mismo lienzo vive en la primera pantalla o en la ficha; donde no está queda su foto ---------- */
+.mq { overflow: hidden; }
+.mq canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.mq:not([data-viva]) canvas { opacity: 0; }
+.mq-relevo { object-fit: contain; } .mq-relevo:has(+ canvas) { visibility: hidden; }
+.mq canvas:not(.mq-relevo) { touch-action: pan-y; cursor: grab; } .mq canvas:not(.mq-relevo):active { cursor: grabbing; }
+
+/* ---------- Primera pantalla ---------- */
+.ap { position: relative; height: max(calc(100svh - var(--selector)), 490px); padding-top: var(--cabecera); overflow: hidden; background: var(--fondo); }
+.ap-cuerpo { position: relative; height: 100%; }
+.ap-texto { position: relative; z-index: 3; width: 41%; height: 100%; padding: 0 0 20px var(--borde); display: flex; flex-direction: column; justify-content: center; align-items: flex-start; pointer-events: none; }
+.ap-texto > * { pointer-events: auto; }
+/* "Telecomunicaciones" llena su columna: su ancho en Archivo es 10.33 veces el tamaño de letra */
+.ap-titulo { align-self: stretch; container-type: inline-size; }
+.ap-titulo h1 { font-size: min(78px, 9.58cqi); font-stretch: 110%; letter-spacing: -.032em; line-height: 1.04; white-space: nowrap; }
+.ap-titulo span { display: block; margin-top: 10px; font-size: clamp(18px, 1.75vw, 30px); line-height: 1.2; letter-spacing: 0; font-weight: 600; color: var(--gris); white-space: normal; }
+.ap-bajada { margin: 24px 0 30px; font-size: clamp(17px, 1.32vw, 24px); line-height: 1.5; color: var(--gris); max-width: 27em; }
+.ap-bajada b { color: var(--tinta); font-weight: 700; white-space: nowrap; }
+.ap-guia { display: flex; gap: 11px; max-width: 24em; margin-top: 28px; font-weight: 600; font-size: 16px; line-height: 1.45; }
+.ap-guia i { flex: none; width: 14px; height: 14px; margin-top: 5px; border-radius: 4px; background: var(--naranja); }
+.ap-corto { display: none; }
+
+.ap-lienzo { position: absolute; inset: 0; }
+.ap-lienzo canvas { transition: opacity .35s ease-out; }
+.ap-escenario { position: absolute; left: 40.5%; right: 20px; top: 6px; bottom: 22px; pointer-events: none; }
+/* imagen fija: 12 % de margen por lado sobre el encuadre general, igual que como se genera (scripts/respaldo-maqueta.py) */
+.ap-respaldo { position: absolute; inset: -12%; width: 124%; height: 124%; max-width: none; object-fit: contain; transition: opacity .35s ease-out; }
+[data-viva] .ap-respaldo { opacity: 0; }
+
+/* Sin marcadores: cada equipo es su propio botón, del tamaño del equipo (maqueta/zonas.js). El encendido lleva su título, que también se toca. */
+.ap-puntos { position: absolute; inset: 0; z-index: 2; pointer-events: none; overflow: hidden; }
+.ap-puntos button { position: absolute; left: 0; top: 0; z-index: 1; pointer-events: auto; }
+.ap-puntos span { position: absolute; padding: 8px 14px; border-radius: 9px; background: var(--tinta); color: #fff; font: 700 17px/1.3 var(--tit); letter-spacing: -.01em; width: max-content; white-space: nowrap; visibility: hidden; pointer-events: none; }
+.ap-puntos .senal { z-index: 0; } /* debajo de los demás: su título nunca le gana el toque a otro equipo */
+.ap-puntos .senal span { visibility: visible; pointer-events: auto; }
+.ap-puntos span::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 44px; margin-top: -22px; }
+
+/* ---------- Barra de servicios: se pega arriba dejando solo las teclas ---------- */
+.se-barra { position: sticky; top: calc(var(--pegada) - var(--selector)); z-index: 40; height: var(--selector); padding: 0 var(--borde); background: var(--tinta); color: #fff; color-scheme: dark; }
+.se-barra h2 { display: flex; align-items: center; height: 52px; padding-top: 8px; font-size: 24px; letter-spacing: -.02em; }
+.se-grupos { display: flex; gap: 26px; }
+.se-grupo { flex: 1 1 auto; } .se-grupo:last-child { flex-grow: .9; }
+.se-grupo h3 { height: 30px; font: 600 15px/19px var(--txt); letter-spacing: 0; color: var(--plata); }
+.se-teclas { display: flex; gap: 6px; }
+.se-teclas li { flex: 1 1 auto; }
+.gac-landing .se-tecla { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; height: 68px; padding: 0 12px; border-radius: 12px; background: var(--tinta-2); font: 600 clamp(15px, 1.1vw, 20px)/1.2 var(--tit); letter-spacing: -.01em; transition: background-color .12s ease-out; }
+.se-tecla > span { white-space: nowrap; }
+.se-tecla svg { flex: none; width: 26px; height: 26px; color: var(--naranja-2); }
+.gac-landing .se-tecla:hover, .gac-landing .se-tecla.senal { background: #3A425C; }
+.gac-landing .se-tecla[aria-current="true"] { background: var(--naranja); color: var(--tinta); }
+.se-tecla[aria-current="true"] svg { color: var(--tinta); }
+.unida .se-barra .se-tecla[aria-current="true"]::after { content: ""; position: absolute; left: calc(50% - 2px); top: 100%; width: 4px; height: 10px; background: var(--naranja); }
+.se-nuevo { position: absolute; right: 10px; top: -11px; padding: 4px 8px; border-radius: 6px; background: #fff; color: var(--tinta); font: 700 13px/1.1 var(--txt); letter-spacing: 0; }
+.pegada :is(.se-nuevo, .se-grupo h3) { visibility: hidden; }
+.se-volver { position: absolute; left: 0; bottom: 10px; width: var(--borde); height: 68px; display: grid; place-items: center; visibility: hidden; }
+.se-volver img { width: 32px; height: 33px; } .gac-landing .se-volver:focus-visible { outline-offset: -4px; }
+.pegada .se-volver { visibility: visible; }
+.se-tira { display: none; }
+
+/* ---------- Ficha: solo el servicio elegido ---------- */
+.fi { position: relative; background: var(--papel); scroll-margin-top: var(--pegada); }
+.fi-cable { position: absolute; left: 0; top: 0; width: 100%; height: 40px; overflow: visible; pointer-events: none; visibility: hidden; }
+.unida .fi-cable { visibility: visible; } /* solo cuando la barra y la ficha se tocan: nunca queda un rabito suelto */
+.fi-cable path { fill: none; stroke: var(--naranja); stroke-width: 4; }
+.fi-cuerpo { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 8fr); gap: 16px clamp(36px, 4.4vw, 84px); padding-top: 40px; padding-bottom: 40px; }
+.fi-info { display: flex; flex-direction: column; align-items: flex-start; padding-top: 6px; }
+.fi-info h2 { font-size: clamp(34px, 3.1vw, 60px); } /* "inteligencia artificial" mide 10 veces la letra: así siempre cabe en un renglón */
+.gac-landing .fi-info h2:focus { outline: none; }
+.fi-lema { margin-top: 18px; font: 600 clamp(20px, 1.6vw, 28px)/1.36 var(--tit); letter-spacing: -.01em; color: var(--gris); }
+.fi-incluye { flex: 1; align-self: stretch; display: flex; flex-direction: column; margin: 20px 0 24px; border-top: 1px solid var(--raya); }
+.fi-incluye li { flex: 1 0 auto; display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 8px 0; border-bottom: 1px solid var(--raya); font-size: clamp(17px, 1.3vw, 26px); font-weight: 600; line-height: 1.35; }
+.fi-incluye svg { flex: none; width: 20px; height: 20px; color: var(--brasa); }
+
+/* Arriba, la información y el equipo de cerca con la misma altura; abajo, a todo lo ancho y en las mismas columnas, para tocar */
+.fi-cerca { position: relative; min-height: clamp(332px, calc(100svh - var(--pegada) - 392px), 640px); border-radius: 20px; background: var(--ventana); }
+.es-ia .fi-cerca { min-height: clamp(332px, calc(100svh - var(--pegada) - 600px), 460px); }
+/* foto fija del equipo: se ve entera a lo alto y, si el recuadro es angosto, se recorta del lado donde no está el equipo */
+.fi-foto { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: cover; }
+.fi-foto:is(.de-video, .de-alarmas, .de-acceso) { object-position: 100% 50%; } .fi-foto.de-sistemas { object-position: 0 50%; } .fi-foto.de-redes { object-position: 10% 50%; }
+[data-viva] .fi-foto { visibility: hidden; }
+
+.fi-prueba { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; min-height: 280px; padding: 26px 28px 26px 0; border-radius: 20px; background: var(--tinta); color: #fff; color-scheme: dark; }
+.fi-dicho { display: flex; flex-direction: column; align-items: flex-start; padding-left: 28px; }
+.fi-ayuda { font-weight: 700; font-size: 18px; line-height: 1.35; }
+.fi-res { flex: 1; align-self: stretch; display: flex; flex-direction: column; justify-content: center; padding: 14px 0; }
+.fi-res p + p { margin-top: 6px; color: #D5D8E2; }
+.fi-nota { font-size: 14px; font-weight: 600; color: var(--plata); }
+.fi-demo { display: flex; flex-direction: column; justify-content: center; }
+.fi-siguiente { display: none; }
+
+/* ---------- Ajustes por pantalla ---------- */
+@media (min-width: 1181px) and (max-width: 1345px) {
+  .se-grupos { gap: 18px; } .se-teclas { gap: 5px; }
+  .gac-landing .se-tecla { font-size: 14px; gap: 7px; padding: 0 8px; } .se-tecla svg { width: 22px; height: 22px; }
+}
+@media (min-width: 861px) and (max-width: 1400px) { .ap-puntos span { padding: 6px 8px; font-size: 14px; } }
+@media (min-width: 861px) and (max-height: 799px) {
+  .ap-titulo h1 { font-size: min(58px, 9.58cqi); } .ap-titulo span { margin-top: 6px; }
+  .ap-bajada { font-size: 17px; margin: 14px 0 18px; } .ap-guia { margin-top: 18px; } .ap-texto .gp-b { min-height: 50px; }
+  .fi-info h2 { font-size: clamp(34px, 3.1vw, 44px); } .fi-lema { margin-top: 10px; } .fi-incluye { margin: 14px 0 16px; }
+}
+@media (max-width: 1180px) {
+  .se-grupos { gap: 12px; } .se-grupo, .se-grupo:last-child { flex: 1 1 auto; min-width: min-content; }
+  .se-teclas { gap: 4px; } .se-teclas li { min-width: min-content; }
+  .se-barra h2 { height: 48px; } .se-grupo h3 { height: 26px; font-size: 14px; line-height: 20px; }
+  .gac-landing .se-tecla { height: 86px; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: 6px; padding: 10px 5px 0 8px; font-size: 14px; }
+  .se-volver { height: 86px; } .se-volver img { width: 26px; height: 27px; }
+  .fi-cuerpo { grid-template-columns: 1fr; gap: 26px; }
+  .fi-info { order: 2; } .fi-cerca, .es-ia .fi-cerca { order: 1; min-height: 340px; }
+  .fi-prueba { order: 3; grid-template-columns: 1fr; gap: 18px; min-height: 0; padding: 26px 28px; }
+  .fi-dicho { padding: 0; } .fi-res { padding: 10px 0 0; } .fi-nota { order: -1; margin-bottom: 4px; }
+}
+@media (max-width: 860px) {
+  .ap { height: max(calc(100svh - var(--selector)), 577px); } /* en teléfonos bajos la maqueta conserva 300 px y se asoma el título con la primera fila completa */
+  .ap-cuerpo { display: flex; flex-direction: column; }
+  .ap-texto { position: static; width: auto; height: auto; padding: 6px 20px 6px; flex: none; }
+  .ap-titulo h1 { font-size: min(54px, 9.58cqi); } .ap-titulo span { margin-top: 4px; }
+  .ap-bajada { font-size: 16px; line-height: 1.42; margin: 8px 0 12px; } .ap-texto .gp-b { min-height: 48px; }
+  .ap-lienzo { position: relative; flex: 1; min-height: 0; } .ap-escenario { inset: 4px 10px 26px; }
+  .ap-guia { position: absolute; z-index: 3; left: 0; right: 0; bottom: 6px; max-width: none; margin: 0; justify-content: center; gap: 8px; font-size: 14px; line-height: 1.3; pointer-events: none; }
+  .ap-guia i { width: 12px; height: 12px; margin-top: 3px; } .ap-largo { display: none; } .ap-corto { display: inline; }
+  .ap-puntos span { padding: 4px 9px; border-radius: 7px; font-size: 13.5px; }
+
+  .se-barra { position: static; }
+  .se-barra h2 { height: 44px; padding: 4px 0 0; font-size: 21px; }
+  .se-grupos { display: grid; grid-template-columns: .9fr 1.1fr; gap: 6px; } .se-grupo, .se-teclas { display: contents; } .se-grupo h3 { display: none; }
+  .gac-landing .se-tecla { flex-direction: row; align-items: center; height: 45px; padding: 0 8px 0 10px; gap: 9px; border-radius: 10px; font-size: 14.5px; line-height: 1.15; }
+  .se-barra .se-tecla > span { white-space: normal; } .se-barra .se-tecla br { display: none; } .se-tecla svg { width: 22px; height: 22px; }
+  .unida .se-barra .se-tecla[aria-current="true"]::after { display: none; }
+  .se-nuevo { right: 0; top: 0; padding: 3px 7px; border-radius: 0 10px 0 8px; font-size: 11.5px; } .se-volver { display: none; }
+
+  /* la tira aparece cuando la barra ya quedó arriba */
+  .se-tira { position: fixed; inset: 0 0 auto; z-index: 45; display: flex; height: 64px; padding-left: 20px; background: var(--tinta); color: #fff; visibility: hidden; transform: translateY(-101%); transition: transform .2s ease-out, visibility .2s; }
+  .se-tira.si { visibility: visible; transform: none; }
+  .se-cinta { flex: 1; min-width: 0; display: flex; gap: 6px; margin-left: 12px; border-left: 1px solid #4A5270; padding: 8px 20px 8px 12px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+  .se-cinta::-webkit-scrollbar { display: none; }
+  .se-subir { position: relative; flex: none; width: 34px; height: 48px; margin: 8px 0; display: grid; place-items: center; } .se-subir::before { content: ""; position: absolute; inset: 0 -5px; } .se-subir img { width: 34px; height: 35px; }
+  .gac-landing .se-tira .se-tecla { flex: none; width: auto; height: 48px; padding: 0 14px 0 11px; font-size: 15px; }
+
+  .fi-cable { display: none; }
+  .fi-cuerpo { padding-top: 0; gap: 0; padding-bottom: 28px; }
+  .fi-cerca, .es-ia .fi-cerca { min-height: 232px; margin: 0 -20px; border-radius: 0; }
+  .fi-info { padding: 22px 0 28px; } .fi-info h2 { font-size: min(32px, 8.2vw); } .fi-lema { font-size: 18px; margin-top: 8px; }
+  .fi-incluye { margin: 16px 0 20px; } .fi-incluye li { min-height: 44px; padding: 6px 0; } .fi-info .gp-b { width: 100%; }
+  .fi-prueba { padding: 20px 16px; border-radius: 16px; }
+  .gac-landing .fi-siguiente { display: flex; align-items: center; gap: 12px; min-height: 60px; margin: 12px 0 0; order: 4; padding: 0 16px; border-radius: 12px; border: 1px solid #8A8D99; font-weight: 700; }
+  .fi-siguiente svg { width: 24px; height: 24px; color: var(--brasa); }
+}
+@media (max-width: 379px) { .gac-landing .se-tecla { font-size: 13.5px; } }
+@media (max-width: 359px) { .ap-guia { font-size: 12.5px; gap: 6px; } }

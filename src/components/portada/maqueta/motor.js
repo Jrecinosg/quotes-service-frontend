@@ -1,10 +1,15 @@
 // Motor de la maqueta 3D: WebGL2 directo, sin librerías. Se carga aparte y solo en la portada (ver ../Apertura.jsx).
-// Hornea la luz una vez (sol suave + cielo, con sombra real) y después solo dibuja cuando algo se mueve: en reposo no gasta nada.
+// Hornea la luz una vez (sol suave + cielo, con sombra real) y después solo dibuja cuando algo se mueve y está a la vista.
+// Es una sola escena con un solo lienzo: vive en la primera pantalla y se muda a la ficha del servicio elegido.
 import { RAD, add, cross, len, look, mix, mix3, mm, mul, nor, sub } from "./mate";
+import { crearContorno } from "./contorno";
 import { construir } from "./piezas";
+import { FIGURA, crearPersonas, lectorDaPaso, puertaAbierta } from "./personas";
 import { FUENTES, RESUMEN, SISTEMA } from "./pantallas";
+import { crearRitmo } from "./ritmo";
 import { PROGRAMAS } from "./sombreadores";
-import { CAMARAS, GENERAL, TODO, VISTAS } from "./vistas";
+import { CAMARAS, EQUIPOS, GENERAL, TODO, VISTAS } from "./vistas";
+import { ubicar } from "./zonas";
 
 const DIST = 19; // distancia de la cámara: larga, para que las verticales no se abran
 const LUZ = 2048, SOMBRA = 2048; // lado del mapa de luz y del mapa de sombra
@@ -57,25 +62,38 @@ function triangulos(caras) {
   let o = 0, b = 0;
   for (const q of caras) for (const i of [0, 1, 2, 0, 2, 3]) {
     const u = i === 1 || i === 2 ? 1 : 0, v = i >= 2 ? 1 : 0, eu = .5 / (q.w - 1), ev = .5 / (q.h - 1), nn = q.n[i];
-    visibles.set([...q.p[i], ...nn, ...q.m.c, (q.x + .5 + u * (q.w - 1)) / LUZ, (q.y + .5 + v * (q.h - 1)) / LUZ, q.m.g, q.m.e, q.m.t, q.m.k, ...q.uv[i]], o);
+    visibles.set([...q.p[i], ...nn, ...q.m.c, (q.x + .5 + u * (q.w - 1)) / LUZ, (q.y + .5 + v * (q.h - 1)) / LUZ, q.m.g, q.m.e, q.m.t, q.m.k + 10 * q.equipo, ...q.uv[i]], o);
     luz.set([...bil(q.p, u ? 1 + eu : -eu, v ? 1 + ev : -ev), ...nn, (q.x + u * q.w) / LUZ * 2 - 1, (q.y + v * q.h) / LUZ * 2 - 1], b);
     o += 17; b += 8;
   }
   return { n, visibles, luz };
 }
 
+/** Las ocho esquinas de la caja de cada equipo, en el orden de EQUIPOS. */
+function esquinas(caras) {
+  return EQUIPOS.map((_, i) => {
+    const a = [9, 9, 9], b = [-9, -9, -9];
+    for (const q of caras) if (q.equipo === i + 1) for (const p of q.p) for (let j = 0; j < 3; j++) { a[j] = Math.min(a[j], p[j]); b[j] = Math.max(b[j], p[j]); }
+    return [0, 1, 2, 3, 4, 5, 6, 7].map((k) => [k & 1 ? b[0] : a[0], k & 2 ? b[1] : a[1], k & 4 ? b[2] : a[2]]);
+  });
+}
+
 /**
- * Monta la maqueta dentro de `lienzo`. Devuelve { elegir(id), quitar() }, o null si el equipo no puede con ella (queda la imagen fija).
+ * Monta la maqueta en `casa` (la primera pantalla). Devuelve null si el equipo no puede con ella (queda la imagen fija) o:
+ *  mudar(a, id, { directo }): se lleva la maqueta a otro recuadro y encuadra ese equipo; directo: sin acercamiento
+ *  demo(d): la conecta con la demostración de la ficha · resaltar(id): contornea un equipo · quitar(): libera todo
+ * casa y los demás recuadros llevan dentro un canvas [data-relevo], donde queda la foto cuando la maqueta se va.
  *  escenario: recuadro donde debe caber la vista general · puntos: contenedor con un botón [data-id] por servicio
- *  altoFicha(): alto de la ficha en pantalla angosta · alListo() / alFallar(): para mostrar u ocultar la imagen fija
  */
-export function montar({ lienzo, escenario, puntos, altoFicha, inicial = null, alListo, alFallar }) {
+export function montar({ casa, escenario, puntos, alListo, alFallar }) {
   const cv = document.createElement("canvas");
   cv.setAttribute("aria-hidden", "true");
   // Sin tarjeta gráfica el navegador la imitaría con el procesador y trabaría la página: mejor la imagen fija.
   const gl = cv.getContext("webgl2", { alpha: true, antialias: true, premultipliedAlpha: true, powerPreference: "high-performance", failIfMajorPerformanceCaveat: true });
   if (!gl) { alFallar(); return null; }
-  lienzo.prepend(cv);
+  let lienzo = casa; // dónde está ahora
+  const enCasa = () => lienzo === casa, relevo = (l) => l.querySelector("[data-relevo]");
+  relevo(casa).after(cv);
 
   const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
   const quieto = () => mq.matches;
@@ -83,9 +101,11 @@ export function montar({ lienzo, escenario, puntos, altoFicha, inicial = null, a
   const btns = [...puntos.querySelectorAll("[data-id]")];
 
   const est = { az: 0, el: 0, k: 0, tx: 0, ty: 0, tz: 0, ox: 0, oy: 0 };
-  let W = 1, H = 1, lento = false, malos = 0, visible = true;
-  let sel = inicial, an = null, arr = null, mover = 0, gir = 0, pulso = -1, fxT = 0, onda = 0, puerta = 0, cajon = 0;
-  let vivo = true, turno = 0, esc = null, listo = false, pide = 0, ult = 0, porCuadro = 4;
+  let W = 1, H = 1, visible = true;
+  let sel = null, an = null, arr = null, mover = 0, gir = 0, pulso = -1, fxT = 0, onda = 0, puerta = 0, cajon = 0;
+  let demo = {}, luz = null, fuerza = 0, paseo = 0; // demostración de la ficha · equipo contorneado y su intensidad · reloj de las personas
+  let vivo = true, turno = 0, esc = null, listo = false, pendiente = null, pide = 0, ult = 0, porCuadro = 4;
+  const ritmo = crearRitmo(() => { if (listo) { ajustar(); pinta(); } });
 
   /* ---------- Escena en la tarjeta gráfica ---------- */
   async function armar(sigue) {
@@ -94,12 +114,12 @@ export function montar({ lienzo, escenario, puntos, altoFicha, inicial = null, a
     const f32 = !!flotante && !!gl.getExtension("EXT_float_blend"), ani = gl.getExtension("EXT_texture_filter_anisotropic");
 
     // Los programas se compilan en paralelo mientras se arma la geometría.
-    const paralelo = gl.getExtension("KHR_parallel_shader_compile"), pr = {};
-    for (const k in PROGRAMAS) {
+    const paralelo = gl.getExtension("KHR_parallel_shader_compile"), pr = {}, fuentes = { ...PROGRAMAS, ...FIGURA };
+    for (const k in fuentes) {
       const p = gl.createProgram();
-      PROGRAMAS[k].forEach((s, i) => {
+      fuentes[k].forEach((s, i) => {
         const h = gl.createShader(i ? gl.FRAGMENT_SHADER : gl.VERTEX_SHADER);
-        gl.shaderSource(h, "#version 300 es\nprecision highp float;precision highp sampler2DShadow;\n" + s);
+        gl.shaderSource(h, "#version 300 es\nprecision highp float;precision highp int;precision highp sampler2DShadow;\n" + s);
         gl.compileShader(h); gl.attachShader(p, h);
       });
       gl.linkProgram(p); pr[k] = p;
@@ -109,7 +129,7 @@ export function montar({ lienzo, escenario, puntos, altoFicha, inicial = null, a
     await respiro(); if (!sigue()) return null;
     empacar(caras);
     await respiro(); if (!sigue()) return null;
-    const { n, visibles, luz } = triangulos(caras);
+    const { n, visibles, luz: mapa } = triangulos(caras), cajas = esquinas(caras);
     await respiro(); if (!sigue()) return null;
     for (let i = 0; paralelo && i < 200 && Object.values(pr).some((p) => !gl.getProgramParameter(p, paralelo.COMPLETION_STATUS_KHR)); i++) {
       await espera(16); if (!sigue()) return null;
@@ -120,7 +140,9 @@ export function montar({ lienzo, escenario, puntos, altoFicha, inicial = null, a
       for (let i = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) - 1; i >= 0; i--) { const nom = gl.getActiveUniform(p, i).name.replace("[0]", ""); u[nom] = gl.getUniformLocation(p, nom); }
       return u;
     };
-    const pS = prog("pS"), pB = prog("pB"), pC = prog("pC"), pM = prog("pM"), pF = prog("pF");
+    const pS = prog("pS"), pB = prog("pB"), pC = prog("pC"), pM = prog("pM"), pF = prog("pF"), pH = prog("pH"), pO = prog("pO");
+    let personas = null;
+    try { personas = crearPersonas(gl, SOL, prog); } catch (e) { console.warn("Maqueta sin personas:", e.message); } // si la figura falla, la maqueta sigue igual sin nadie
 
     const vao = (d, tam) => {
       const a = gl.createVertexArray(); gl.bindVertexArray(a); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, d, gl.STATIC_DRAW);
@@ -148,7 +170,7 @@ export function montar({ lienzo, escenario, puntos, altoFicha, inicial = null, a
       return t;
     };
 
-    const VA = vao(visibles, [3, 3, 3, 2, 4, 2]), VB = vao(luz, [3, 3, 2]);
+    const VA = vao(visibles, [3, 3, 3, 2, 4, 2]), VB = vao(mapa, [3, 3, 2]);
     const fb = gl.createBuffer(), VF = gl.createVertexArray(); gl.bindVertexArray(VF); gl.bindBuffer(gl.ARRAY_BUFFER, fb); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 16, 0);
     const smT = tex(SOMBRA, SOMBRA, gl.DEPTH_COMPONENT24, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE); const smF = fbo(null, smT);
     const acT = tex(LUZ, LUZ, f32 ? gl.RGBA32F : gl.RGBA16F, gl.NEAREST), acF = fbo(acT);
@@ -183,15 +205,16 @@ export function montar({ lienzo, escenario, puntos, altoFicha, inicial = null, a
       return true;
     }
 
+    const piezas = () => [0, 0, 0, -1.22 * puerta, 0, 0, 0, 0, .3 * cajon]; // lo que se mueve: puerta corrediza y equipo del firewall
     function escena(V, ojo, monitores) {
       gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
       gl.useProgram(pM.p); gl.uniformMatrix4fv(pM.V, false, V); gl.uniform3fv(pM.O, ojo); gl.uniform3fv(pM.SD, SOL);
       [lmT, A1, A2, monitores].forEach((t, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); });
       ["LM", "A1", "A2", "A3"].forEach((u, i) => gl.uniform1i(pM[u], i));
-      const alarma = sel === "alarmas", acceso = sel === "acceso", flash = !alarma ? 0 : quieto() || fxT >= 3.2 ? .55 : Math.max(0, Math.sin(fxT * 6.2)) ** 2;
-      gl.uniform1f(pM.EX, 1.13); gl.uniform1f(pM.OP, abierta); gl.uniform1f(pM.PU, pulso); gl.uniform1f(pM.SI, flash); gl.uniform1f(pM.LE, acceso ? 1 : 0);
-      gl.uniform3fv(pM.LP, acceso ? [-1.62, 1.5, .85] : [-1.55, 2.5, 1.0]); gl.uniform3fv(pM.LC, acceso ? [.05, .7, .35] : mul([4.2, 1.7, .25], flash));
-      gl.uniform3fv(pM.G, [0, 0, 0, -1.22 * puerta, 0, 0, 0, 0, .3 * cajon]);
+      const alarma = sel === "alarmas", acceso = sel === "acceso" || (enCasa() && lectorDaPaso(paseo, quieto())), pasa = enCasa() || demo.puerta !== false, flash = !alarma ? 0 : quieto() || fxT >= 3.2 ? .55 : Math.max(0, Math.sin(fxT * 6.2)) ** 2;
+      gl.uniform1f(pM.EX, 1.13); gl.uniform1f(pM.OP, abierta); gl.uniform1f(pM.PU, pulso); gl.uniform1f(pM.SI, flash); gl.uniform1f(pM.LE, acceso && pasa ? 1 : 0);
+      gl.uniform3fv(pM.LP, acceso ? [-1.62, 1.5, .85] : [-1.55, 2.5, 1.0]); gl.uniform3fv(pM.LC, acceso ? (pasa ? [.05, .7, .35] : [1.1, .1, .04]) : mul([4.2, 1.7, .25], flash));
+      gl.uniform3fv(pM.G, piezas());
       gl.bindVertexArray(VA); gl.drawArrays(gl.TRIANGLES, 0, n);
     }
 
@@ -206,6 +229,17 @@ export function montar({ lienzo, escenario, puntos, altoFicha, inicial = null, a
     };
 
     const persp = (f, asp) => { const n0 = .1, f0 = 60; return new Float32Array([f / asp, 0, 0, 0, 0, f, 0, 0, 0, 0, (f0 + n0) / (n0 - f0), -1, 0, 0, 2 * f0 * n0 / (n0 - f0), 0]); };
+    const contorno = crearContorno(gl, { tex, fbo, pH, pO, VA, VF, n });
+    /** Recuadro en pantalla de la caja de un equipo. */
+    const marco = (caja, V) => {
+      let a = [1e9, 1e9, -1e9, -1e9];
+      for (const q of caja) {
+        const e = (f) => V[f] * q[0] + V[4 + f] * q[1] + V[8 + f] * q[2] + V[12 + f], w = e(3), x = (e(0) / w * .5 + .5) * W, y = (.5 - e(1) / w * .5) * H;
+        a = [Math.min(a[0], x), Math.min(a[1], y), Math.max(a[2], x), Math.max(a[3], y)];
+      }
+      return a;
+    };
+
     let puertaVista = -1;
     function camaras() { // lo que muestra el monitor es la propia maqueta, vista desde las cámaras instaladas
       gl.bindFramebuffer(gl.FRAMEBUFFER, viF); gl.viewport(0, 0, MON_W, MON_H); gl.clearColor(.07, .08, .12, 1); gl.depthMask(true); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.SCISSOR_TEST);
@@ -219,9 +253,10 @@ export function montar({ lienzo, escenario, puntos, altoFicha, inicial = null, a
     function dibujar() {
       const az = (est.az + gir) * RAD, el = est.el * RAD, t = [est.tx, est.ty, est.tz], ojo = add(t, mul([Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)], DIST));
       const zk = Math.exp(est.k), n0 = 4, f0 = 60, V = mm(new Float32Array([2 * zk / W, 0, 0, 0, 0, 2 * zk / H, 0, 0, 1 - 2 * est.ox / W, 2 * est.oy / H - 1, (f0 + n0) / (n0 - f0), -1, 0, 0, 2 * f0 * n0 / (n0 - f0), 0]), look(ojo, t));
-      if (puertaVista !== puerta) { puertaVista = puerta; camaras(); }
+      if (puertaVista < 0 || (puertaVista !== puerta && !enCasa())) { puertaVista = puerta; camaras(); } // en la vista general el monitor es chico: no se rehace a cada paso
       gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, cv.width, cv.height); gl.clearColor(0, 0, 0, 0); gl.depthMask(true); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       escena(V, ojo, viT);
+      if (enCasa()) personas?.dibujar(V, ojo, W / (zk * cv.width), paseo, quieto());
       vidrio(V);
       if (sel === "video" && onda > 0) { // lo que alcanza a ver la cámara
         const a = CAMARAS[0][0], q = [[-3.7, .05, .75], [-1.3, .05, .75], [-1.15, .05, 2.3], [-3.7, .05, 2.3]];
@@ -236,10 +271,10 @@ export function montar({ lienzo, escenario, puntos, altoFicha, inicial = null, a
           fx(V, d, [.957, .42, .03, onda * Math.sin(Math.PI * u)]);
         }
       }
-      for (const b of btns) {
-        const q = VISTAS[b.dataset.id].p, e = (f) => V[f] * q[0] + V[4 + f] * q[1] + V[8 + f] * q[2] + V[12 + f], w = e(3);
-        b.style.transform = `translate(${Math.round((e(0) / w * .5 + .5) * W)}px,${Math.round((.5 - e(1) / w * .5) * H)}px)`;
-      }
+      if (!enCasa()) return;
+      const marcos = cajas.map((c) => marco(c, V));
+      if (luz && fuerza > 0) contorno(V, { id: luz, fuerza, marco: marcos[EQUIPOS.indexOf(luz)], R: cv.width / W, H, piezas: piezas() });
+      if (!puntos.hidden) ubicar(btns, marcos, { W, unidad: zk / DIST, base: [TODO[0], TODO[1]].map((p) => marco([p], V)) });
     }
     return { hornear, dibujar };
   }
@@ -248,53 +283,60 @@ export function montar({ lienzo, escenario, puntos, altoFicha, inicial = null, a
   function medir() {
     const c = lienzo.getBoundingClientRect(); W = c.width; H = c.height;
     // Al menos el doble de puntos para que se vea nítida; si el equipo no alcanza el ritmo, baja solo mientras se mueve.
-    let R = lento && pide ? 1 : Math.min(Math.max(window.devicePixelRatio || 1, 2), 3);
+    let R = Math.min(Math.max(window.devicePixelRatio || 1, 2), pide ? ritmo.tope : 3);
     while (W * H * R * R > 9e6 && R > 1) R -= .25;
     const w = Math.round(W * R), h = Math.round(H * R);
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
   }
   function vista(id) {
-    const s = id && VISTAS[id], L = lienzo.getBoundingClientRect(), E = escenario.getBoundingClientRect(), movil = window.innerWidth <= 860;
-    let x0 = E.left - L.left, x1 = E.right - L.left, y0 = E.top - L.top, y1 = E.bottom - L.top;
-    if (s && movil) { y0 += 4; y1 = H - altoFicha() - 6; } else if (s) { x0 = W * .425 + 24; x1 = W - 24; y0 = 24; y1 = H - 24; }
-    const v = s ? (movil && s.m) || s.v : GENERAL, c = v.c, pts = c ? [0, 1, 2, 3, 4, 5, 6, 7].map((i) => [c[i & 1][0], c[i >> 1 & 1][1], c[i >> 2 & 1][2]]) : TODO, t = c ? mul(add(c[0], c[1]), .5) : [0, 1.5, 0];
+    const v = id ? VISTAS[id] : GENERAL, c = v.c, L = lienzo.getBoundingClientRect(), E = escenario.getBoundingClientRect();
+    const [x0, x1, y0, y1] = enCasa() ? [E.left - L.left, E.right - L.left, E.top - L.top, E.bottom - L.top] : [24, W - 24, 14, H - 14];
+    const pts = c ? [0, 1, 2, 3, 4, 5, 6, 7].map((i) => [c[i & 1][0], c[i >> 1 & 1][1], c[i >> 2 & 1][2]]) : TODO, t = c ? mul(add(c[0], c[1]), .5) : [0, 1.5, 0];
     const az = v.az * RAD, el = v.el * RAD, m = look(add(t, mul([Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)], DIST)), t); let a = [1e9, 1e9, -1e9, -1e9];
     for (const p of pts) {
       const e = (f) => m[f] * p[0] + m[4 + f] * p[1] + m[8 + f] * p[2] + m[12 + f], z = -e(2), x = e(0) / z, y = e(1) / z;
       a = [Math.min(a[0], x), Math.min(a[1], y), Math.max(a[2], x), Math.max(a[3], y)];
     }
-    const k = Math.min((x1 - x0) / (a[2] - a[0]), (y1 - y0) / (a[3] - a[1]));
-    return { az: v.az, el: v.el, tx: t[0], ty: t[1], tz: t[2], k: Math.log(k), ox: (x0 + x1) / 2 - k * (a[0] + a[2]) / 2, oy: (y0 + y1) / 2 + k * (a[1] + a[3]) / 2 };
+    const k = Math.min((x1 - x0) / (a[2] - a[0]), (y1 - y0) / (a[3] - a[1])), sobra = x1 - x0 - k * (a[2] - a[0]);
+    return { az: v.az, el: v.el, tx: t[0], ty: t[1], tz: t[2], k: Math.log(k), ox: (x0 + x1) / 2 - k * (a[0] + a[2]) / 2 + ((v.al ?? .5) - .5) * sobra, oy: (y0 + y1) / 2 + k * (a[1] + a[3]) / 2 };
   }
 
-  /* ---------- Cuadros: solo se piden si algo cambia y la portada está a la vista ---------- */
-  function pinta() { if (!pide && esc && visible) pide = requestAnimationFrame(cuadro); }
+  const encuadre = () => vista(enCasa() ? null : sel);
+  /** Mide y, si el recuadro cambió de tamaño, vuelve a encuadrar. Devuelve si cambió. */
+  function ajustar() {
+    const w = W, h = H; medir(); if (Math.abs(W - w) < 1 && Math.abs(H - h) < 1) return false;
+    an = null; Object.assign(est, encuadre()); return true;
+  }
+
+  /* ---------- Cuadros: solo se piden si algo cambia y la maqueta está a la vista ---------- */
+  function pinta() { if (!pide && esc && (visible || !listo)) pide = requestAnimationFrame(cuadro); } // la luz se termina de preparar aunque la persona ya haya bajado
   function cuadro(t) {
     pide = 0; if (!esc) return;
     const real = t - ult, dt = Math.min(.05, real / 1000 || .016); ult = t;
     if (!listo) { // horneando: tantas luces por cuadro como aguante el equipo sin trabar la página
       if (real < 24) porCuadro = Math.min(24, porCuadro + 4); else if (real > 40) porCuadro = Math.max(1, porCuadro >> 1);
-      if (esc.hornear(porCuadro)) { listo = true; medir(); an = null; Object.assign(est, vista(sel)); pulso = quieto() ? -1 : 0; esc.dibujar(); alListo(); } // releva a la imagen fija en la misma pose: nada salta
+      if (esc.hornear(porCuadro)) { // releva a la imagen fija en la misma pose: nada salta
+        listo = true; medir(); an = null; Object.assign(est, encuadre()); pulso = quieto() ? -1 : 0; esc.dibujar();
+        lienzo.dataset.viva = ""; alListo();
+        if (pendiente) { const p = pendiente; pendiente = null; mudar(...p); }
+      }
       pinta(); return;
     }
     let sigue = false;
     if (an) { const u = Math.min(1, (t - (an.t0 ??= t)) / 750), e = suave(u); for (const k in an.a) est[k] = mix(an.a[k], an.b[k], e); if (u < 1) sigue = true; else an = null; }
     const hacia = (v, m, s) => { if (quieto()) return m; const r = v + (m - v) * Math.min(1, dt * s); if (Math.abs(m - r) < .002) return m; sigue = true; return r; };
-    puerta = hacia(puerta, sel === "acceso" ? 1 : 0, 5); cajon = hacia(cajon, sel === "firewall" ? 1 : 0, 6); onda = hacia(onda, sel === "video" || sel === "enlaces" ? 1 : 0, 6); gir = hacia(gir, arr ? arr.g : mover, arr ? 30 : 6);
-    fxT += dt;
+    puerta = enCasa() ? puertaAbierta(paseo, quieto()) : hacia(puerta, sel === "acceso" && demo.puerta !== false ? 1 : 0, 5); cajon = hacia(cajon, sel === "firewall" ? 1 : 0, 6); onda = hacia(onda, sel === "video" || (sel === "enlaces" && demo.radio) ? 1 : 0, 6); gir = hacia(gir, arr ? arr.g : mover, arr ? 30 : 6);
+    fxT += dt; if (luz) fuerza = hacia(fuerza, 1, 16);
+    if (enCasa() && !quieto() && !ritmo.agotado) { paseo += dt; sigue = true; }
     if (!quieto()) {
       if (pulso >= 0) { pulso += dt * 4.6; if (pulso > 24) pulso = -1; sigue = true; }
-      if ((sel === "alarmas" && fxT < 3.2) || (sel === "enlaces" && fxT < 8)) sigue = true;
+      if ((sel === "alarmas" && fxT < 3.2) || (sel === "enlaces" && demo.radio && fxT < 8)) sigue = true;
     }
-    if (real < 250) malos = real > 34 ? malos + 1 : Math.max(0, malos - 1);
-    if (malos > 8) lento = true;
     if (sigue) pinta();
-    if (lento) medir();
+    ritmo.medir(real); ajustar();
     esc.dibujar();
   }
-  const ir = (b) => { if (quieto()) { Object.assign(est, b); an = null; } else an = { a: { ...est }, b }; pinta(); };
-
-  function caer() { listo = false; esc = null; turno++; cancelAnimationFrame(pide); pide = 0; alFallar(); }
+  function caer() { listo = false; esc = null; turno++; cancelAnimationFrame(pide); pide = 0; for (const l of [casa, lienzo]) delete l.dataset.viva; alFallar(); }
   async function arrancar() {
     const mio = ++turno;
     try {
@@ -308,7 +350,7 @@ export function montar({ lienzo, escenario, puntos, altoFicha, inicial = null, a
   cv.addEventListener("pointerdown", (e) => { arr = { x: e.clientX, g0: gir, g: gir }; cv.setPointerCapture(e.pointerId); }, oye);
   cv.addEventListener("pointermove", (e) => {
     if (arr) arr.g = Math.max(-38, Math.min(34, arr.g0 - (e.clientX - arr.x) * .16));
-    else if (e.pointerType === "mouse" && !quieto()) mover = (e.clientX / window.innerWidth - .7) * -9;
+    else if (e.pointerType === "mouse" && !quieto() && enCasa()) mover = (e.clientX / window.innerWidth - .7) * -9;
     else return;
     pinta();
   }, oye);
@@ -316,20 +358,40 @@ export function montar({ lienzo, escenario, puntos, altoFicha, inicial = null, a
   // El teléfono puede quitarle la tarjeta gráfica a la página: queda la imagen fija y la maqueta vuelve cuando la devuelve.
   cv.addEventListener("webglcontextlost", (e) => { e.preventDefault(); caer(); }, oye);
   cv.addEventListener("webglcontextrestored", arrancar, oye);
-  const ro = new ResizeObserver(() => { if (!listo) return; medir(); an = null; Object.assign(est, vista(sel)); esc.dibujar(); });
-  ro.observe(lienzo);
-  const io = new IntersectionObserver(([x]) => { visible = x.isIntersecting; if (visible) { ult = performance.now(); pinta(); } else { cancelAnimationFrame(pide); pide = 0; } });
-  io.observe(lienzo);
+  const ro = new ResizeObserver(() => { if (listo && ajustar()) esc.dibujar(); });
+  const io = new IntersectionObserver((xs) => {
+    visible = xs[xs.length - 1].isIntersecting;
+    if (visible) { ult = performance.now(); pinta(); } else if (listo) { cancelAnimationFrame(pide); pide = 0; }
+  });
+  ro.observe(casa); io.observe(casa);
+
+  /* ---------- Mudanza: deja una foto fija donde estaba y se lleva el mismo lienzo ---------- */
+  function foto() {
+    const r = relevo(lienzo), f = fuerza;
+    fuerza = 0; esc.dibujar(); fuerza = f;
+    r.width = cv.width; r.height = cv.height; r.getContext("2d").drawImage(cv, 0, 0);
+  }
+  function mudar(a, id, { directo = false } = {}) {
+    if (!listo) { pendiente = [a, id, { directo }]; return; }
+    if (a === lienzo && id === sel) return;
+    if (a !== lienzo) {
+      gir = mover = 0; foto(); relevo(a).after(cv); a.dataset.viva = "";
+      ro.unobserve(lienzo); io.unobserve(lienzo); lienzo = a; medir(); ro.observe(a); io.observe(a); visible = true; an = null;
+      Object.assign(est, vista(null));
+    }
+    sel = enCasa() ? null : id; fxT = 0; mover = 0; if (sel && !quieto()) pulso = 0; ult = performance.now();
+    if (quieto() || directo || enCasa()) { Object.assign(est, encuadre()); an = null; } else an = { a: { ...est }, b: encuadre() };
+    esc.dibujar(); pinta();
+  }
   arrancar();
 
   return {
-    elegir(id) {
-      if (id === sel) return;
-      sel = id; fxT = 0; mover = 0; if (id && !quieto()) pulso = 0;
-      if (listo) ir(vista(id));
-    },
+    mudar,
+    demo(d) { if (d.radio && !demo.radio) fxT = 0; demo = d; if (listo) pinta(); },
+    resaltar(id) { if (id === luz) return; luz = id; fuerza = quieto() ? 1 : 0; if (listo) pinta(); },
     quitar() {
-      vivo = false; turno++; bajas.abort(); ro.disconnect(); io.disconnect(); cancelAnimationFrame(pide); esc = null;
+      vivo = false; turno++; ritmo.quitar(); bajas.abort(); ro.disconnect(); io.disconnect(); cancelAnimationFrame(pide); esc = null;
+      for (const l of [casa, lienzo]) delete l.dataset.viva;
       gl.getExtension("WEBGL_lose_context")?.loseContext(); // devuelve la memoria gráfica en el acto, sin esperar al recolector
       cv.remove();
     },

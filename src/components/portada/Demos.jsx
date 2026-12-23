@@ -1,7 +1,10 @@
 /* eslint-disable react-refresh/only-export-components -- archivo de piezas chicas que se exportan juntas en un mapa */
-import { useState } from "react";
+import { DueloIA, PreguntaIA } from "./ComparacionIA";
 
 // Una demostración pequeña por servicio, para tocar. Todo es ilustrativo y local: no consulta nada.
+// Cada una tiene su estado inicial, lo que dice (Resultado), lo que se toca (Demo) y, si mueve la maqueta de arriba, `maqueta`.
+
+const dos = (n) => String(n).padStart(2, "0");
 
 function Interruptor({ activo, alCambiar, children }) {
   return (
@@ -10,8 +13,10 @@ function Interruptor({ activo, alCambiar, children }) {
     </button>
   );
 }
+const Estado = ({ children }) => <p className="gd-estado" role="status">{children}</p>;
 
-// Plano con el ángulo de cada cámara. Cono: esquina, giro inicial y final en grados, alcance.
+/* ---------- Videovigilancia: plano con el ángulo de cada cámara ---------- */
+// cono: esquina, giro inicial y final en grados, alcance
 const CAMARAS = [
   { nombre: "Bodega", estado: "Movimiento", texto: "Cubre el pasillo y la zona de carga.", cono: [340, 20, 100, 170, 88] },
   { nombre: "Oficinas", estado: "Sin novedad", texto: "Cubre el área de trabajo.", cono: [20, 20, 10, 80, 66] },
@@ -22,151 +27,132 @@ const cono = ([x, y, a, b, r]) => {
   const p = (g) => `${(x + r * Math.cos((g * Math.PI) / 180)).toFixed(1)} ${(y + r * Math.sin((g * Math.PI) / 180)).toFixed(1)}`;
   return `M${x} ${y}L${p(a)}A${r} ${r} 0 0 1 ${p(b)}Z`;
 };
-
-function Video() {
-  const [sel, setSel] = useState(0);
-  const c = CAMARAS[sel];
-  return (
+const video = {
+  inicial: 0,
+  Resultado: ({ e }) => <><Estado>{CAMARAS[e].nombre}</Estado><p>{CAMARAS[e].texto}</p></>,
+  Demo: ({ e, alCambiar }) => (
     <div className="gd-video">
-      <div>
-        <svg className="gd-plano" viewBox="0 0 360 210" role="img" aria-label={`Plano con cuatro cámaras. Seleccionada: ${c.nombre}`}>
-          {CAMARAS.map((k, i) => <path key={k.nombre} d={cono(k.cono)} className={i === sel ? "angulo si" : "angulo"} />)}
-          <path d="M10 10H350V122M350 122H296M250 122H146M146 10V52M146 86V122M10 10V200H146V122M10 112H60M94 112H146" className="pared" />
-          <path d="M146 200H350V122" className="lindero" />
-          {CAMARAS.map((k, i) => <circle key={k.nombre} cx={k.cono[0]} cy={k.cono[1]} r="6" className={i === sel ? "lente si" : "lente"} />)}
-          <text x="136" y="102" textAnchor="end">Oficinas</text><text x="136" y="136" textAnchor="end">Recepción</text>
-          <text x="158" y="112">Bodega</text><text x="158" y="190">Parqueo</text>
-        </svg>
-        <p role="status">{c.texto}</p>
-      </div>
+      <svg className="gd-plano" viewBox="0 0 360 210" role="img" aria-label={`Plano con cuatro cámaras. Seleccionada: ${CAMARAS[e].nombre}`}>
+        {CAMARAS.map((k, i) => <path key={k.nombre} d={cono(k.cono)} className={i === e ? "angulo si" : "angulo"} />)}
+        <path d="M10 10H350V122M350 122H296M250 122H146M146 10V52M146 86V122M10 10V200H146V122M10 112H60M94 112H146" className="pared" />
+        <path d="M146 200H350V122" className="lindero" />
+        {CAMARAS.map((k, i) => <circle key={k.nombre} cx={k.cono[0]} cy={k.cono[1]} r="6" className={i === e ? "lente si" : "lente"} />)}
+        <text x="136" y="102" textAnchor="end">Oficinas</text><text x="136" y="136" textAnchor="end">Recepción</text>
+        <text x="158" y="112">Bodega</text><text x="158" y="190">Parqueo</text>
+      </svg>
       <div className="gd-camaras" role="group" aria-label="Cámaras">
         {CAMARAS.map((k, i) => (
-          <button key={k.nombre} type="button" aria-pressed={i === sel} onClick={() => setSel(i)}>
+          <button key={k.nombre} type="button" aria-pressed={i === e} onClick={() => alCambiar(i)}>
             {k.nombre}<span className={k.estado === "Movimiento" ? "aviso" : ""}>{k.estado}</span>
           </button>
         ))}
       </div>
     </div>
-  );
-}
-
-function Alarmas() {
-  const [z, setZ] = useState([true, true, false]);
-  const n = z.filter(Boolean).length;
-  return (
-    <>
-      <p className="gd-estado" role="status">{n === 3 ? "Todo armado" : n ? `${n} de 3 zonas armadas` : "Todo desarmado"}</p>
-      {["Perímetro", "Oficinas", "Bodega"].map((t, i) => (
-        <Interruptor key={t} activo={z[i]} alCambiar={(v) => setZ(z.map((a, j) => (j === i ? v : a)))}>{t}</Interruptor>
-      ))}
-    </>
-  );
-}
-
-const GAFETES = {
-  vigente: ["ok", "Puerta abierta", "Gafete vigente, dentro de su horario."],
-  horario: ["no", "Puerta cerrada", "Gafete vigente, pero fuera de su horario."],
-  vencido: ["no", "Puerta cerrada", "Gafete vencido. El intento queda registrado."],
+  ),
 };
-function Acceso() {
-  const [g, setG] = useState("vigente");
-  const [tipo, titulo, texto] = GAFETES[g];
-  return (
-    <>
-      <div className={`gd-puerta es-${tipo}`} role="status">
-        <svg viewBox="0 0 90 110" aria-hidden="true"><path d="M12 106V6H66V106" stroke="#7C8296" strokeWidth="3" fill="#0B0D16" />
-          {tipo === "ok" ? <path d="M12 6L40 18V100L12 106Z" fill="#C9CEDA" /> : <path d="M15 9H63V106H15Z" fill="#C9CEDA" />}
-          <rect x="74" y="50" width="12" height="20" rx="3" className="gd-lector" /></svg>
-        <div><p className="gd-estado">{titulo}</p><p>{texto}</p></div>
-      </div>
-      <div className="gd-opciones" role="group" aria-label="Acercar un gafete">
-        {[["vigente", "Vigente"], ["horario", "Fuera de horario"], ["vencido", "Vencido"]].map(([k, t]) => (
-          <button key={k} type="button" aria-pressed={g === k} onClick={() => setG(k)}>{t}</button>
-        ))}
-      </div>
-    </>
-  );
-}
 
+/* ---------- Alarmas ---------- */
+const alarmas = {
+  inicial: [true, true, false],
+  Resultado: ({ e }) => { const n = e.filter(Boolean).length; return <Estado>{n === 3 ? "Todo armado" : n ? `${n} de 3 zonas armadas` : "Todo desarmado"}</Estado>; },
+  Demo: ({ e, alCambiar }) => (
+    <div className="gd-lista">
+      {["Perímetro", "Oficinas", "Bodega"].map((t, i) => (
+        <Interruptor key={t} activo={e[i]} alCambiar={(v) => alCambiar(e.map((a, j) => (j === i ? v : a)))}>{t}</Interruptor>
+      ))}
+    </div>
+  ),
+};
+
+/* ---------- Control de acceso: el estado son los últimos cuatro pasos, el más nuevo primero ---------- */
+const GAFETES = {
+  vigente: { nombre: "Vigente", abre: true, titulo: "Puerta abierta", texto: "Gafete vigente, dentro de su horario." },
+  horario: { nombre: "Fuera de horario", abre: false, titulo: "Puerta cerrada", texto: "Gafete vigente, pero fuera de su horario." },
+  vencido: { nombre: "Vencido", abre: false, titulo: "Puerta cerrada", texto: "Gafete vencido. El intento queda registrado." },
+};
+const acceso = {
+  inicial: ["vigente", "vencido", "horario"],
+  maqueta: ([ultimo]) => ({ puerta: GAFETES[ultimo].abre }),
+  Resultado: ({ e }) => <><Estado>{GAFETES[e[0]].titulo}</Estado><p>{GAFETES[e[0]].texto}</p></>,
+  Demo: ({ e, alCambiar }) => (
+    <div className="gd-acceso">
+      <div className="gd-ops" role="group" aria-label="Acercar un gafete">
+        {Object.entries(GAFETES).map(([k, g]) => <button key={k} type="button" aria-pressed={e[0] === k} onClick={() => alCambiar([k, ...e].slice(0, 4))}>{g.nombre}</button>)}
+      </div>
+      <div className="gd-registro">
+        <h3>Registro de cada paso</h3>
+        <ul>{e.map((k, i) => <li key={i}><span>{GAFETES[k].nombre}</span><b className={GAFETES[k].abre ? "ok" : "mal"}>{GAFETES[k].titulo}</b></li>)}</ul>
+      </div>
+    </div>
+  ),
+};
+
+/* ---------- Redes y cableado ---------- */
 const PUERTOS = ["Recepción", "Gerencia", "Contabilidad", "Impresora", "Wi-Fi piso 1", "Wi-Fi piso 2", "Cámara entrada", "Cámara bodega", "Lector puerta", "Teléfonos", "Libre", "Libre"];
-function Redes() {
-  const [p, setP] = useState(7);
-  return (
-    <>
-      <p className="gd-estado" role="status">Puerto {String(p + 1).padStart(2, "0")}: {PUERTOS[p]}</p>
-      <div className="gd-puertos" role="group" aria-label="Puertos del panel">
-        {PUERTOS.map((n, i) => (
-          <button key={i} type="button" className={n === "Libre" ? "libre" : ""} aria-pressed={i === p} aria-label={`Puerto ${i + 1}: ${n}`} onClick={() => setP(i)}>
-            <svg viewBox="0 0 24 20" aria-hidden="true"><path d="M3 18V6h4V2h10v4h4v12z" /></svg><span>{String(i + 1).padStart(2, "0")}</span>
-          </button>
-        ))}
-      </div>
-    </>
-  );
-}
+const redes = {
+  inicial: 7,
+  Resultado: ({ e }) => <Estado>Puerto {dos(e + 1)}: {PUERTOS[e]}</Estado>,
+  Demo: ({ e, alCambiar }) => (
+    <div className="gd-puertos" role="group" aria-label="Puertos del panel">
+      {PUERTOS.map((n, i) => (
+        <button key={i} type="button" className={n === "Libre" ? "libre" : ""} aria-pressed={i === e} aria-label={`Puerto ${i + 1}: ${n}`} onClick={() => alCambiar(i)}>
+          <svg viewBox="0 0 24 20" aria-hidden="true"><path d="M3 18V6h4V2h10v4h4v12z" /></svg><span>{dos(i + 1)}</span>
+        </button>
+      ))}
+    </div>
+  ),
+};
 
-function Enlaces() {
-  const [fibra, setFibra] = useState(true);
-  return (
-    <>
-      <p className="gd-estado" role="status">{fibra ? "Conectados por fibra" : "Conectados por radioenlace"}</p>
-      <svg className={`gd-enlace ${fibra ? "" : "cortada"}`} viewBox="0 0 400 156" role="img" aria-label={fibra ? "La fibra lleva el tráfico y el radioenlace espera" : "La fibra está cortada y el radioenlace lleva el tráfico"}>
+/* ---------- Fibra y radioenlaces ---------- */
+const enlaces = {
+  inicial: true,
+  maqueta: (fibra) => ({ radio: !fibra }),
+  Resultado: ({ e }) => <Estado>{e ? "Conectados por fibra" : "Conectados por radioenlace"}</Estado>,
+  Demo: ({ e, alCambiar }) => (
+    <div className="gd-enlaces">
+      <svg className={`gd-enlace ${e ? "" : "cortada"}`} viewBox="0 0 400 156" role="img" aria-label={e ? "La fibra lleva el tráfico y el radioenlace espera" : "La fibra está cortada y el radioenlace lleva el tráfico"}>
         <path d="M61 56V18H339V56" className="via v-radio" /><path d="M61 100V138H339V100" className="via v-fibra" />
         <rect x="2" y="54" width="118" height="48" rx="8" className="nodo" /><rect x="280" y="54" width="118" height="48" rx="8" className="nodo" />
         <text x="61" y="84">Sede central</text><text x="339" y="84">Sucursal</text>
         <rect x="100" y="4" width="200" height="28" className="tapa" /><rect x="132" y="124" width="136" height="28" className="tapa" />
-        <text x="200" y="24" className={fibra ? "espera" : "uso"}>{fibra ? "Radioenlace en espera" : "Radioenlace en uso"}</text>
-        <text x="200" y="144" className={fibra ? "uso" : "corte"}>{fibra ? "Fibra en uso" : "Fibra cortada"}</text>
+        <text x="200" y="24" className={e ? "espera" : "uso"}>{e ? "Radioenlace en espera" : "Radioenlace en uso"}</text>
+        <text x="200" y="144" className={e ? "uso" : "corte"}>{e ? "Fibra en uso" : "Fibra cortada"}</text>
       </svg>
-      <Interruptor activo={fibra} alCambiar={setFibra}>Fibra principal</Interruptor>
-    </>
-  );
-}
-
-function Firewall() {
-  const [on, setOn] = useState(true);
-  return (
-    <>
-      <Interruptor activo={on} alCambiar={setOn}>Firewall</Interruptor>
-      <ul className="gd-lista" aria-live="polite">
-        {[["Gerencia, acceso remoto", true], ["Sucursal, sistema de ventas", true], ["Origen desconocido, escritorio remoto", false], ["Origen desconocido, cámaras", false]].map(([t, bueno]) => (
-          <li key={t}><span>{t}</span><b className={bueno ? "ok" : on ? "no" : "mal"}>{bueno ? "Permitido" : on ? "Bloqueado" : "Adentro"}</b></li>
-        ))}
-      </ul>
-    </>
-  );
-}
-
-const ETAPAS = ["Solicitada", "Autorizada", "En camino", "Entregada"];
-function Sistemas() {
-  const [n, setN] = useState(1);
-  const fin = n === ETAPAS.length - 1;
-  return (
-    <>
-      <p className="gd-estado" role="status">Compra de material: {ETAPAS[n].toLowerCase()}</p>
-      <ol className="gd-etapas">{ETAPAS.map((t, i) => <li key={t} className={i <= n ? "ya" : ""}>{t}</li>)}</ol>
-      <p>{fin ? "Todos lo ven al mismo tiempo. Nadie tuvo que preguntar." : "Cada avance avisa a quien sigue, sin llamadas ni hojas sueltas."}</p>
-      <div className="gd-opciones"><button type="button" onClick={() => setN(fin ? 0 : n + 1)}>{fin ? "Empezar otra vez" : `Marcar ${ETAPAS[n + 1].toLowerCase()}`}</button></div>
-    </>
-  );
-}
-
-const Ia = () => (
-  <div className="gd-ia">
-    <p className="gd-estado">¿Cómo van mis ventas este mes?</p>
-    <p className="gd-tenue">Un chat te explica cómo averiguarlo.</p>
-    <p className="gd-clara">Una IA preparada para tu empresa te lo contesta.</p>
-    <div className="gd-opciones"><a href="#ia">Ver la diferencia</a></div>
-  </div>
-);
-
-export const DEMOS = {
-  video: [Video, "Elige una cámara y mira qué zona cubre."],
-  alarmas: [Alarmas, "Arma o desarma cada zona."],
-  acceso: [Acceso, "Acerca un gafete a la puerta."],
-  redes: [Redes, "Toca un puerto para saber qué conecta."],
-  enlaces: [Enlaces, "Apaga la fibra y mira qué pasa."],
-  firewall: [Firewall, "Apaga el firewall y mira quién entra."],
-  sistemas: [Sistemas, "Avanza el pedido paso a paso."],
-  ia: [Ia, null],
+      <Interruptor activo={e} alCambiar={alCambiar}>Fibra principal</Interruptor>
+    </div>
+  ),
 };
+
+/* ---------- Firewall ---------- */
+const CONEXIONES = [["Gerencia, acceso remoto", true], ["Sucursal, sistema de ventas", true], ["Origen desconocido, escritorio remoto", false], ["Origen desconocido, cámaras", false]];
+const firewall = {
+  inicial: true,
+  Resultado: ({ e, alCambiar }) => <div className="gd-grande"><Interruptor activo={e} alCambiar={alCambiar}>Firewall</Interruptor></div>,
+  Demo: ({ e }) => (
+    <ul className="gd-lista" aria-live="polite">
+      {CONEXIONES.map(([t, buena]) => (
+        <li key={t} className="gd-fila"><span>{t}</span><b className={buena ? "ok" : e ? "no" : "mal"}>{buena ? "Permitido" : e ? "Bloqueado" : "Adentro"}</b></li>
+      ))}
+    </ul>
+  ),
+};
+
+/* ---------- Sistemas a la medida ---------- */
+const ETAPAS = ["Solicitada", "Autorizada", "En camino", "Entregada"], FIN = ETAPAS.length - 1;
+const sistemas = {
+  inicial: 1,
+  Resultado: ({ e }) => (
+    <>
+      <Estado>Compra de material: {ETAPAS[e].toLowerCase()}</Estado>
+      <p>{e === FIN ? "Todos lo ven al mismo tiempo. Nadie tuvo que preguntar." : "Cada avance avisa a quien sigue, sin llamadas ni hojas sueltas."}</p>
+    </>
+  ),
+  Demo: ({ e, alCambiar }) => (
+    <div>
+      <ol className="gd-etapas">{ETAPAS.map((t, i) => <li key={t} className={i <= e ? "ya" : ""}>{t}</li>)}</ol>
+      <div className="gd-ops"><button type="button" onClick={() => alCambiar(e === FIN ? 0 : e + 1)}>{e === FIN ? "Empezar otra vez" : `Marcar ${ETAPAS[e + 1].toLowerCase()}`}</button></div>
+    </div>
+  ),
+};
+
+export const DEMOS = { video, alarmas, acceso, redes, enlaces, firewall, sistemas, ia: { inicial: 0, Resultado: PreguntaIA, Demo: DueloIA } };

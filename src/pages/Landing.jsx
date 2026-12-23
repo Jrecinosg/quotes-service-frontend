@@ -1,47 +1,46 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { flushSync } from "react-dom";
 import { Link } from "react-router-dom";
 import { ArrowRight, Lock, Menu, X } from "lucide-react";
 import cubo from "../components/portada/cubo.svg";
 import nombre from "../components/portada/nombre.svg";
 import logoOscuro from "../components/portada/logo-oscuro.svg";
-import Apertura from "../components/portada/Apertura";
-import Soluciones from "../components/portada/Soluciones";
-import ComparacionIA from "../components/portada/ComparacionIA";
+import Servicios from "../components/portada/Servicios";
 import Contacto from "../components/portada/Contacto";
 import { PASOS, RAZONES } from "../components/portada/datos";
 import "../components/portada/portada.css";
+import "../components/portada/servicios.css"; // después de portada.css: parte de sus estilos de base
+import "../components/portada/demos.css";
 
 const MENU = [["soluciones", "Servicios"], ["ia", "Inteligencia artificial"], ["nosotros", "Nosotros"], ["contacto", "Contacto"]];
 
-// Baja hasta un elemento dejando libre la barra fija. La portada empieza en 0.
-function irA(el, behavior, aire = 0) {
-  if (!el) return;
-  const barra = document.querySelector(".gp-barra").offsetHeight;
-  window.scrollTo({ top: el.id === "inicio" ? 0 : el.getBoundingClientRect().top + window.scrollY - barra - aire, behavior });
-}
-const ritmo = () => (window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
+const ritmo = () => (window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth");
 
 export default function Landing() {
-  const raiz = useRef(null), barra = useRef(null);
+  const raiz = useRef(null), servicios = useRef(null);
   const [menu, setMenu] = useState(false);
   const [activa, setActiva] = useState("");
+  const [solida, setSolida] = useState(false);
+  const [tapada, setTapada] = useState(false); // la barra de servicios ocupa su lugar
   const [elegidos, setElegidos] = useState([]);
-  const [abierto, setAbierto] = useState("video"); // servicio desplegado en la sección Servicios
   const cotizar = useCallback((id) => setElegidos((e) => (e.includes(id) ? e : [...e, id])), []);
 
   // El sitio usa HashRouter (las rutas viven en el # de la URL), así que un ancla href="#soluciones" NO puede
   // quedar nativa: el router la tomaría como la ruta "/soluciones" y terminaría en el login. Se intercepta el clic
   // en toda la portada y se hace el scroll a mano, sin tocar la URL. Las rutas reales ("#/login") pasan de largo.
+  // "#soluciones" es la barra completa para elegir; "#ia" no es una sección: es la ficha de Asesoría en IA. El alto que dejan libre las barras es el scroll-margin de cada sección.
   useEffect(() => {
     const nodo = raiz.current;
+    const irA = (id, behavior) => {
+      if (id === "ia") servicios.current.elegir("ia", behavior);
+      else document.getElementById(id)?.scrollIntoView({ block: "start", behavior });
+    };
     const alClic = (e) => {
       const a = e.target.closest?.('a[href^="#"]');
       const id = a?.getAttribute("href").slice(1);
       if (!id || id.startsWith("/")) return;
       e.preventDefault();
       setMenu(false);
-      irA(document.getElementById(id), ritmo());
+      irA(id, ritmo());
     };
     nodo.addEventListener("click", alClic);
 
@@ -49,15 +48,15 @@ export default function Landing() {
     let espera;
     try {
       const ancla = sessionStorage.getItem("gac-ancla");
-      if (ancla) espera = setTimeout(() => { sessionStorage.removeItem("gac-ancla"); irA(document.getElementById(ancla), "auto"); }, 120);
+      if (ancla) espera = setTimeout(() => { sessionStorage.removeItem("gac-ancla"); irA(ancla, "instant"); }, 120);
     } catch { /* sin almacenamiento */ }
 
-    const alMover = () => barra.current?.classList.toggle("solida", window.scrollY > 24);
+    const alMover = () => setSolida(window.scrollY > 24);
     alMover();
     window.addEventListener("scroll", alMover, { passive: true });
 
     const io = new IntersectionObserver((xs) => xs.forEach((x) => { if (x.isIntersecting) setActiva(x.target.id); }), { rootMargin: "-45% 0px -50% 0px" });
-    nodo.querySelectorAll("section[id]").forEach((s) => io.observe(s));
+    nodo.querySelectorAll("section[id], #soluciones").forEach((s) => io.observe(s));
 
     return () => {
       clearTimeout(espera);
@@ -67,13 +66,7 @@ export default function Landing() {
     };
   }, []);
 
-  // "Ver qué incluye": abre ese servicio más abajo y lleva a su detalle. En celular el detalle va bajo su nombre, así que se llega al nombre.
-  const verServicio = useCallback((id) => {
-    flushSync(() => setAbierto(id));
-    const boton = document.getElementById(`ver-${id}`), detalle = document.getElementById(`serv-${id}`);
-    irA(window.matchMedia("(max-width: 820px)").matches ? boton : detalle, ritmo(), 24);
-    boton.focus({ preventScroll: true });
-  }, []);
+  const alTapar = useCallback((si) => { setTapada(si); if (si) setMenu(false); }, []);
 
   // La barra del navegador del teléfono toma el color de la portada y lo devuelve al salir.
   useEffect(() => {
@@ -92,7 +85,7 @@ export default function Landing() {
   return (
     <div className="gac-landing" ref={raiz}>
       <a className="gp-saltar" href="#soluciones">Saltar al contenido</a>
-      <header className={`gp-barra ${menu ? "abierta" : ""}`} ref={barra}>
+      <header className={`gp-barra ${menu ? "abierta" : ""} ${solida ? "solida" : ""} ${tapada ? "oculta" : ""}`}>
         <div className="gp-ancho">
           <a className="gp-marca" href="#inicio" aria-label="Grupo AC, inicio">
             <img src={cubo} alt="" width="44" height="45" /><img src={nombre} alt="" width="130" height="17" />
@@ -100,19 +93,23 @@ export default function Landing() {
           <nav className="gp-menu" id="gp-menu" aria-label="Secciones">
             {MENU.map(([id, t]) => <a key={id} href={`#${id}`} aria-current={activa === id ? "true" : undefined}>{t}</a>)}
           </nav>
-          <Link className="gp-b gp-b-tinta" to="/login" aria-label="Portal de clientes"><Lock aria-hidden="true" /><b>Portal<span> de clientes</span></b></Link>
+          <Link className="gp-b gp-b-tinta" to="/login"><Lock aria-hidden="true" /><b>Portal</b></Link>
           <button type="button" className="gp-hamb" aria-expanded={menu} aria-controls="gp-menu" aria-label={menu ? "Cerrar menú" : "Abrir menú"} onClick={() => setMenu(!menu)}>{menu ? <X /> : <Menu />}</button>
         </div>
       </header>
       {menu && <div className="gp-fondo" onClick={() => setMenu(false)} aria-hidden="true" />}
 
       <main>
-        <Apertura alVer={verServicio} alCotizar={cotizar} />
+        <Servicios ref={servicios} alCotizar={cotizar} alTapar={alTapar} />
 
-        <Soluciones sel={abierto} alElegir={setAbierto} alCotizar={cotizar} />
-        <ComparacionIA alCotizar={cotizar} />
+        <section className="gp-junto">
+          <div className="gp-ancho">
+            <h2>Ocho especialidades. Un solo equipo.</h2>
+            <p>Las cámaras necesitan red, la red necesita protección y todo necesita quien responda. Lo diseñamos junto desde el principio.</p>
+          </div>
+        </section>
 
-        <section className="gp-claro gp-sec" id="nosotros">
+        <section className="gp-nosotros gp-sec" id="nosotros">
           <div className="gp-ancho gp-dos">
             <div>
               <h2>Si algo falla, llamas a un solo lugar.</h2>
@@ -122,7 +119,7 @@ export default function Landing() {
               </dl>
             </div>
             <div className="gp-portal">
-              <h3>Portal de clientes</h3>
+              <h3>Portal</h3>
               <p>Pide un servicio y mira en qué va, sin perseguir a nadie.</p>
               <ul>
                 {[["Revisión de cámara de parqueo", "Nueva", 1], ["Mantenimiento de enlace", "En proceso", 2], ["Cambio de lector biométrico", "Resuelta", 3]].map(([t, estado, n]) => (
@@ -147,7 +144,7 @@ export default function Landing() {
       <footer className="gp-pie">
         <div className="gp-ancho">
           <img src={logoOscuro} alt="Grupo AC, Tecnoseguridad e Informática" width="150" height="158" />
-          <nav aria-label="Pie de página">{MENU.map(([id, t]) => <a key={id} href={`#${id}`}>{t}</a>)}<Link to="/login">Portal de clientes</Link></nav>
+          <nav aria-label="Pie de página">{MENU.map(([id, t]) => <a key={id} href={`#${id}`}>{t}</a>)}<Link to="/login">Portal</Link></nav>
           <p>© 2026 Tecnoseguridad e Informática, S.A.<br />Guatemala</p>
         </div>
       </footer>

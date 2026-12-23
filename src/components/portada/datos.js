@@ -1,38 +1,33 @@
 // Textos de la portada pública. Aquí solo hay contenido: nada de cifras, clientes ni casos de la empresa.
 
+// corte: dónde se parte el nombre en su tecla · corto: el nombre cuando hay poco espacio · ayuda: qué se puede tocar en su demostración
 export const GRUPOS = [
-  { nombre: "Protege", servicios: [
+  { nombre: "Seguridad electrónica", servicios: [
     { id: "video", nombre: "Videovigilancia", texto: "Mira lo que pasa en tu operación, en vivo o en la grabación, desde un solo lugar.",
-      incluye: ["Cámaras IP y grabadores", "Analítica de video con avisos", "Monitoreo centralizado de varias sedes"] },
+      incluye: ["Cámaras IP y grabadores", "Analítica de video con avisos", "Monitoreo centralizado de varias sedes"], ayuda: "Elige una cámara y mira qué zona cubre." },
     { id: "alarmas", nombre: "Alarmas", texto: "Detecta una intrusión y te indica en qué zona fue.",
-      incluye: ["Sensores de puerta, movimiento y perímetro", "Armado independiente por zonas", "Integración con tus cámaras"] },
-    { id: "acceso", nombre: "Control de acceso", texto: "Decide quién entra, a dónde y en qué horario, y conserva el registro de cada paso.",
-      incluye: ["Biometría y tarjetas", "Puertas y torniquetes", "Integración con horarios y nómina"] },
+      incluye: ["Sensores de puerta, movimiento y perímetro", "Armado independiente por zonas", "Integración con tus cámaras"], ayuda: "Arma o desarma cada zona." },
+    { id: "acceso", nombre: "Control de acceso", corte: ["Control de", "acceso"], texto: "Decide quién entra, a dónde y en qué horario, y conserva el registro de cada paso.",
+      incluye: ["Biometría y tarjetas", "Puertas y torniquetes", "Integración con horarios y nómina"], ayuda: "Acerca un gafete a la puerta." },
   ] },
-  { nombre: "Conecta", servicios: [
-    { id: "redes", nombre: "Redes y cableado", texto: "Una red ordenada y documentada, lista para crecer sin volver a romper paredes.",
-      incluye: ["Cableado estructurado de datos y eléctrico", "Racks, switches y Wi-Fi empresarial", "Puntos identificados y certificados"] },
-    { id: "enlaces", nombre: "Fibra y radioenlaces", texto: "Une sedes, bodegas y sucursales sin depender de un único camino.",
-      incluye: ["Fibra óptica", "Radioenlaces punto a punto", "Rutas de respaldo"] },
+  { nombre: "Redes y conexión", servicios: [
+    { id: "redes", nombre: "Redes y cableado", corte: ["Redes y", "cableado"], texto: "Una red ordenada y documentada, lista para crecer sin volver a romper paredes.",
+      incluye: ["Cableado estructurado de datos y eléctrico", "Racks, switches y Wi-Fi empresarial", "Puntos identificados y certificados"], ayuda: "Toca un puerto para saber qué conecta." },
+    { id: "enlaces", nombre: "Fibra y radioenlaces", corte: ["Fibra y", "radioenlaces"], texto: "Une sedes, bodegas y sucursales sin depender de un único camino.",
+      incluye: ["Fibra óptica", "Radioenlaces punto a punto", "Rutas de respaldo"], ayuda: "Apaga la fibra y mira qué pasa." },
     { id: "firewall", nombre: "Firewall", texto: "Controla lo que entra y lo que sale de tu red, y separa lo que no debe mezclarse.",
-      incluye: ["Bloqueo de conexiones no autorizadas", "Acceso remoto seguro", "Redes separadas para invitados, cámaras y oficina"] },
+      incluye: ["Bloqueo de conexiones no autorizadas", "Acceso remoto seguro", "Redes separadas para invitados, cámaras y oficina"], ayuda: "Apaga el firewall y mira quién entra." },
   ] },
-  { nombre: "Automatiza", servicios: [
-    { id: "sistemas", nombre: "Sistemas a la medida", texto: "Programas y equipos que siguen tu forma de trabajar, en vez de otra hoja de cálculo.",
-      incluye: ["Sistemas a la medida de tu proceso", "Servidores, equipos y respaldos", "Soporte técnico"] },
-    { id: "ia", nombre: "Asesoría en IA", texto: "Inteligencia artificial preparada para un área concreta de tu empresa, no un chat más.",
-      incluye: ["Ventas y seguimiento a clientes", "Mercadeo y contenido", "Análisis y operación"] },
+  { nombre: "Sistemas", servicios: [
+    { id: "sistemas", nombre: "Sistemas a la medida", corte: ["Sistemas", "a la medida"], texto: "Programas y equipos que siguen tu forma de trabajar, en vez de otra hoja de cálculo.",
+      incluye: ["Sistemas a la medida de tu proceso", "Servidores, equipos y respaldos", "Soporte técnico"], ayuda: "Avanza el pedido paso a paso." },
+    { id: "ia", nombre: "Asesoría en inteligencia artificial", corte: ["Asesoría en", "inteligencia artificial"], corto: "Asesoría en IA", nuevo: true,
+      texto: "Inteligencia artificial preparada para un área concreta de tu empresa, no un chat más.",
+      incluye: ["Ventas y seguimiento a clientes", "Mercadeo y contenido", "Análisis y operación"], cotizar: "Quiero una IA para mi empresa" },
   ] },
 ];
 export const SERVICIOS = GRUPOS.flatMap((g) => g.servicios);
-
-// Los mismos ocho servicios en la barra de la primera pantalla, con los grupos y nombres que aprobó el dueño para ahí.
-const EN_BARRA = {
-  sistemas: { nombre: "Sistemas a la medida", texto: "Programas que siguen tu forma de trabajar, en vez de otra hoja de cálculo." },
-  ia: { nombre: "Asesoría en inteligencia artificial", nuevo: true },
-};
-export const BARRA = [["Seguridad electrónica", ["video", "alarmas", "acceso"]], ["Redes y conexión", ["redes", "enlaces", "firewall"]], ["Sistemas", ["sistemas", "ia"]]]
-  .map(([nombre, ids]) => ({ nombre, servicios: ids.map((id) => ({ ...SERVICIOS.find((s) => s.id === id), ...EN_BARRA[id] })) }));
+export const nombreCorto = (s) => s.corto ?? s.nombre;
 
 // Misma pregunta, dos respuestas. Todas las cifras son de ejemplo y así se rotulan en pantalla.
 export const PREGUNTAS = [
