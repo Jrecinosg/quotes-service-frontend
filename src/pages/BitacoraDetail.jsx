@@ -1,291 +1,295 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { FileText, Plus, Pencil, Trash2, ChevronRight, AlertCircle, CheckCircle2, RotateCcw, Users, Flag, CornerDownRight } from "lucide-react";
-import Swal from "sweetalert2";
-import { bitacoraService } from "../services/bitacora.service";
-import { StatusChip, TypeChip, KindChip, QuotationChip, StaleChip, ApartadoChip } from "../components/BitacoraChips";
-import { APARTADOS, ORDEN_APARTADOS } from "../config/informes";
-import BitacoraInformeMenu from "../components/BitacoraInformeMenu";
-import BitacoraPhoto from "../components/BitacoraPhoto";
-import BitacoraPendings from "../components/BitacoraPendings";
+import { AlertTriangle, CalendarDays, CheckCircle2, ChevronLeft, Clock, FileText, Flag, MoonStar, Pencil, Plus, RotateCcw, Trash2, UserRound } from "lucide-react";
+import BitacoraDia from "../components/BitacoraDia";
 import BitacoraEntryModal from "../components/BitacoraEntryModal";
+import BitacoraInformeMenu from "../components/BitacoraInformeMenu";
+import BitacoraLightbox from "../components/BitacoraLightbox";
+import BitacoraPendings from "../components/BitacoraPendings";
+import BitacoraPhoto from "../components/BitacoraPhoto";
+import { LogoCliente } from "../components/BitacoraPiezas";
 import BitacoraProjectModal from "../components/BitacoraProjectModal";
 import BitacoraSummaryModal from "../components/BitacoraSummaryModal";
-import BitacoraLightbox from "../components/BitacoraLightbox";
-import { STAGES, displayStatus, formatLongDate, formatRange, formatShortDate, isDaily, isDone, isStale, isSupport, quotationNumber, sortEntries } from "../utils/bitacora";
+import { useAvisos } from "../components/plataforma/avisos";
+import { preguntar } from "../components/plataforma/preguntar";
+import { APARTADOS } from "../config/informes";
+import { useAuth } from "../context/AuthContext";
+import { bitacoraService } from "../services/bitacora.service";
+import { STALE_DAYS, displayStatus, formatLongDate, formatRange, formatShortDate, isDaily, isOverdue, isStale, isSupport, openPendings, quotationNumber, sortEntries, toIsoDay } from "../utils/bitacora";
+import { ICONO_BIT } from "../utils/bitacoraIconos";
+import { detalleGuardado, foto, guardarDetalle, memoriaDe, olvidarDetalle, pedirLogos } from "../utils/bitacoraMemoria";
+import { MESES, fotoDePortada, partes } from "../utils/bitacoraVista";
+import { useAngosta } from "../utils/useAngosta";
+import { plural } from "../utils/vigencia";
+import "./bitacora.css";
+import "./bitacora-detalle.css";
 
-const toast = (title) => Swal.fire({ toast: true, position: "bottom-end", icon: "success", title, showConfirmButton: false, timer: 2500 });
+const LISTA = "/app/bitacora";
+const ESTADO = { EN_CURSO: ["En curso", Clock], CON_PENDIENTES: ["Con pendientes", Flag], TERMINADO: ["Terminado", CheckCircle2] };
+const RESALTE_MS = 1600;
 
-function EntryCard({ entry, number, total, support, daily, born, closed, onEdit, onDelete, onOpenPhoto, onGoToEntry, entriesById }) {
-  const people = Array.isArray(entry.personnel) ? entry.personnel : [];
-  const photos = entry.photos || [];
-  const apartados = ORDEN_APARTADOS.map((key) => ({
-    key,
-    texto: (entry.sections || []).find((x) => x.system === key)?.body,
-    fotos: photos.filter((ph) => ph.system === key),
-  })).filter((a) => a.texto || a.fotos.length);
-  const sueltas = photos.filter((ph) => !ORDEN_APARTADOS.includes(ph.system));
-  // El visor sigue recorriendo todas las fotos: se usa el indice dentro de `photos`.
-  const grilla = (lista) => lista.length > 0 && (
-    <ul className="mt-3 grid grid-cols-2 md:grid-cols-3 gap-2">
-      {lista.map((ph) => {
-        const i = photos.indexOf(ph);
+function Volver({ project }) {
+  return <Link className="bit-atras" to={project?.client ? `${LISTA}?cliente=${project.client.id}` : LISTA} aria-label="Volver a la Bitácora" title="Volver a la Bitácora"><ChevronLeft aria-hidden="true" /></Link>;
+}
+
+function Portada({ project: p, logo, vencidos, onVencidos }) {
+  const estado = displayStatus(p);
+  const [nombreEstado, IconoEstado] = ESTADO[estado];
+  const f = fotoDePortada(p.entries);
+  const soporte = isSupport(p);
+  const diario = isDaily(p);
+  const tipo = soporte ? "Soporte mensual" : diario ? "Reporte diario" : p.type === "VARIOS_DIAS" ? "Proyecto de varios días" : "Proyecto de 1 día";
+  const IconoTipo = ICONO_BIT[p.kind] || ICONO_BIT.PROYECTO;
+  const largo = p.name.length;
+  return (
+    <section className="bit-tapa es-proyecto sobre-marino">
+      <span className="bit-corte es-naranja" /><span className="bit-corte es-azul" />
+      <span className={`bit-corte ${f ? "" : logo ? "es-logo" : "es-iniciales"}`} aria-hidden="true">
+        {f ? <BitacoraPhoto key={f.id} photoId={f.id} alt="" eager fetcher={foto} className="bit-foto" /> : <LogoCliente nombre={p.client?.name} logo={logo} />}
+      </span>
+      <div className="bit-tapa-t">
+        <div className="bit-de-quien"><Volver project={p} /><LogoCliente nombre={p.client?.name} logo={logo} /><span>{p.client?.name}</span></div>
+        <h1 className={`tit ${largo > 75 ? "es-largo2" : largo > 38 ? "es-largo1" : ""}`}>{p.name}</h1>
+        <div className="bit-ficha-datos">
+          <span className={`bit-chip es-${estado}`}><IconoEstado aria-hidden="true" />{nombreEstado}</span>
+          {vencidos > 0 && <button type="button" className="bit-chip es-vencidos" onClick={onVencidos}><Flag aria-hidden="true" />{plural(vencidos, "pendiente vencido", "pendientes vencidos")}</button>}
+          {isStale(p) && <span className="bit-chip es-quieto" title={`Sin actividad desde hace ${STALE_DAYS} días o más`}><MoonStar aria-hidden="true" />Sin movimiento</span>}
+          <span><IconoTipo aria-hidden="true" />{tipo}</span>
+          <span><CalendarDays aria-hidden="true" />{soporte || (p.status === "EN_CURSO" && p.type === "VARIOS_DIAS" && !p.endDate) ? `Desde el ${formatShortDate(p.startDate)}` : formatRange(p.startDate, p.endDate)}</span>
+          {quotationNumber(p) && <span><FileText aria-hidden="true" />{quotationNumber(p)}</span>}
+          {(p.systems || []).map((k) => { const I = ICONO_BIT[k]; return <span key={k}><I aria-hidden="true" />{APARTADOS[k]?.corto || k}</span>; })}
+          {p.technicianName && <span><UserRound aria-hidden="true" />Responsable técnico: {p.technicianName}</span>}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+// Los días del proyecto en hexágonos, con el mes escrito cada vez que cambia. Queda marcado el que se está leyendo.
+function Dias({ entradas, clase, actual, onIr }) {
+  if (!entradas.length) return <div className="bit-dias"><span>Sin {clase === "visita" ? "visitas" : "días"} registrados</span></div>;
+  return (
+    <div className="bit-dias" role="group" aria-label="Ir a una fecha">
+      {entradas.map((e, i) => {
+        const dia = toIsoDay(e.date);
+        const p = partes(dia);
+        const cambia = i === 0 || toIsoDay(entradas[i - 1].date).slice(0, 7) !== dia.slice(0, 7);
         return (
-          <li key={ph.id} className="min-w-0">
-            <BitacoraPhoto photoId={ph.id} alt={ph.caption || `Foto ${i + 1}`} onClick={() => onOpenPhoto(i)} className="w-full aspect-[4/3] rounded-lg" />
-            <p className="text-xs text-ink-muted mt-1 truncate" title={ph.caption || ""}>{ph.stage && STAGES[ph.stage] ? `${STAGES[ph.stage]} · ` : ""}{ph.caption || "Sin pie de foto"}</p>
-            {ph.includeInReport === false && <p className="text-[11px] mt-0.5" style={{ color: "rgb(var(--c-accent))" }}>No va en el informe</p>}
-          </li>
+          <span key={e.id} className="bit-dias-uno">
+            {cambia && <span>{i === 0 && clase !== "jornada" ? `${plural(entradas.length, clase, clase === "visita" ? "visitas" : "días")}, ` : ""}{MESES[p.mes]}</span>}
+            <button type="button" aria-current={actual === e.id ? "true" : undefined} title={formatLongDate(e.date)} aria-label={`Ir al ${formatLongDate(e.date).toLowerCase()}, ${plural((e.photos || []).length, "foto", "fotos")}`} onClick={() => onIr(e.id)}>{p.dia}</button>
+          </span>
         );
       })}
-    </ul>
-  );
-
-  return (
-    <article className="card p-5" id={`bitacora-entry-${entry.id}`} style={{ scrollMarginTop: "88px" }}>
-      <header className="flex items-start justify-between gap-3">
-        <div>
-          <h3 className="text-ink font-semibold text-base">{formatLongDate(entry.date)}</h3>
-          <p className="text-xs text-ink-muted mt-0.5">{daily ? "Jornada" : support ? `Visita ${number} de ${total}` : `Día ${number} de ${total}`}</p>
-        </div>
-        <div className="flex shrink-0 -mr-2 -mt-2">
-          <button type="button" onClick={onEdit} className="btn btn-ghost btn-icon w-11 h-11" aria-label={`Editar ${formatLongDate(entry.date)}`}><Pencil size={16} /></button>
-          {!daily && <button type="button" onClick={onDelete} className="btn btn-ghost btn-icon w-11 h-11" aria-label={`Eliminar ${formatLongDate(entry.date)}`}><Trash2 size={16} /></button>}
-        </div>
-      </header>
-      {entry.body && <p className="mt-3 text-[15px] leading-relaxed text-ink whitespace-pre-line" style={{ maxWidth: "68ch" }}>{entry.body}</p>}
-      {apartados.map(({ key, texto, fotos }) => (
-        <section key={key} className="mt-5 pt-4 border-t border-line" aria-label={APARTADOS[key]?.titulo || key}>
-          <h4 className="text-sm font-bold uppercase tracking-wider" style={{ color: `rgb(var(--c-${APARTADOS[key]?.token || "ink-muted"}))` }}>{APARTADOS[key]?.titulo || key}</h4>
-          {texto && <p className="mt-1 text-[15px] leading-relaxed text-ink whitespace-pre-line" style={{ maxWidth: "68ch" }}>{texto}</p>}
-          {grilla(fotos)}
-        </section>
-      ))}
-      {[["Pruebas realizadas", entry.tests], ["Resultados", entry.results]].map(([label, value]) => value && (
-        <div key={label} className="mt-3">
-          <h4 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">{label}</h4>
-          <p className="mt-1 text-[15px] leading-relaxed text-ink whitespace-pre-line" style={{ maxWidth: "68ch" }}>{value}</p>
-        </div>
-      ))}
-      {people.length > 0 && (
-        <p className="mt-3 text-xs text-ink-muted flex items-center gap-1.5"><Users size={13} aria-hidden="true" /> {people.join(", ")}</p>
-      )}
-      {(born.length > 0 || closed.length > 0) && (
-        <div className="mt-3 pt-3 border-t border-line space-y-1.5 text-xs">
-          {born.map((p) => (
-            <p key={`b${p.id}`} className="flex items-start gap-1.5" style={{ color: "rgb(var(--c-warn))" }}><Flag size={12} className="mt-0.5 shrink-0" aria-hidden="true" /> <span className="break-words">Pendiente que nació aquí: <span className="text-ink">{p.text}</span>{isDone(p) ? <span className="text-ok"> · ya cerrado</span> : null}</span></p>
-          ))}
-          {closed.map((p) => (
-            <p key={`c${p.id}`} className="flex items-start gap-1.5 text-ok"><CheckCircle2 size={12} className="mt-0.5 shrink-0" aria-hidden="true" /> <span className="break-words">Pendiente que se cerró aquí: <span className="text-ink">{p.text}</span>
-              {p.createdFromEntryId && entriesById.get(p.createdFromEntryId) && (
-                <button type="button" className="ml-2 inline-flex items-center gap-1 text-info hover:text-ink underline-offset-2 hover:underline" onClick={() => onGoToEntry(p.createdFromEntryId)}><CornerDownRight size={11} aria-hidden="true" /> nació el {formatShortDate(entriesById.get(p.createdFromEntryId).date, false)}</button>
-              )}</span></p>
-          ))}
-        </div>
-      )}
-      {sueltas.length > 0 && apartados.length > 0 && <h4 className="mt-5 pt-4 border-t border-line text-xs font-semibold uppercase tracking-wider text-ink-muted">Fotos generales</h4>}
-      {grilla(sueltas)}
-    </article>
+    </div>
   );
 }
 
 export default function BitacoraDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const [project, setProject] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [entryModal, setEntryModal] = useState(null); // null | { entry? }
-  const [summaryModal, setSummaryModal] = useState(null); // null | "close" | "edit"
-  const [projectModal, setProjectModal] = useState(false);
-  const [lightbox, setLightbox] = useState(null); // { photos, index }
+  const { user } = useAuth();
+  const { avisar, fallo } = useAvisos();
+  const [project, setProject] = useState(() => { memoriaDe(user?.uid); return detalleGuardado(id); });
+  const [error, setError] = useState(""); // "" | "red" | "404"
+  const [cargando, setCargando] = useState(true);
+  const [logos, setLogos] = useState({});
+  const [dia, setDia] = useState(null); // null | { entry? }: agregar o editar una jornada
+  const [ventana, setVentana] = useState(null); // null | "proyecto" | "close" | "edit"
+  const [visor, setVisor] = useState(null); // { entrada, i }
+  const [vista, setVista] = useState("trabajo"); // en pantallas angostas: trabajo | pendientes | informes
+  const [resaltada, setResaltada] = useState(null); // id de una jornada o "pendientes"
+  const [actual, setActual] = useState(null);
+  const angosta = useAngosta(840);
 
   const load = useCallback(async () => {
     try {
-      const data = await bitacoraService.getProject(id);
-      setProject(data);
+      setProject(guardarDetalle(await bitacoraService.getProject(id)));
       setError("");
-    } catch (err) {
-      setError(err.response?.status === 404 ? "Este proyecto no existe o fue archivado." : "No se pudo cargar el proyecto.");
+    } catch (e) {
+      console.error(e);
+      setError(e.response?.status === 404 ? "404" : "red");
     } finally {
-      setLoading(false);
+      setCargando(false);
     }
   }, [id]);
+  useEffect(() => {
+    let vivo = true;
+    Promise.resolve().then(load);
+    pedirLogos().then((l) => { if (vivo) setLogos(l); });
+    return () => { vivo = false; };
+  }, [load]);
 
-  useEffect(() => { load(); }, [load]);
+  const entradas = useMemo(() => sortEntries(project?.entries), [project]);
+  const porId = useMemo(() => new Map(entradas.map((e) => [e.id, e])), [entradas]);
 
-  const entriesAsc = useMemo(() => sortEntries(project?.entries), [project]);
-  const entriesDesc = useMemo(() => [...entriesAsc].reverse(), [entriesAsc]);
-  const entriesById = useMemo(() => new Map(entriesAsc.map((e) => [e.id, e])), [entriesAsc]);
+  /* ---------- barra fija, columna de al lado y día que se está leyendo ---------- */
+  const pagina = useRef(null);
+  const barra = useRef(null);
+  const marco = useRef(null);
+  const columna = useRef(null);
+  const corrida = useRef(0); // al crecer, la columna se queda donde se abrió en vez de saltar
 
-  // Vinculo "nacio en / se cerro en": lleva a la entrada y la resalta un momento (HashRouter: no se usan anclas #).
-  const goToEntry = useCallback((entryId) => {
-    const el = document.getElementById(`bitacora-entry-${entryId}`);
-    if (!el) return;
-    el.scrollIntoView({ behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
-    el.style.transition = "box-shadow 240ms ease-out";
-    el.style.boxShadow = "0 0 0 2px #2bb8ff";
-    setTimeout(() => { el.style.boxShadow = ""; }, 1600);
+  const marcar = useCallback(() => {
+    const fichas = [...(pagina.current?.querySelectorAll(".bit-dia[id]") || [])];
+    if (!fichas.length) return;
+    const y = barra.current.offsetHeight + window.innerHeight * 0.3;
+    const alFinal = window.scrollY > 0 && window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
+    const cual = alFinal ? fichas.at(-1) : fichas.filter((f) => f.getBoundingClientRect().top < y).at(-1) || fichas[0];
+    setActual(Number(cual.id.replace("bit-dia-", "")));
   }, []);
+  const medir = useCallback(() => {
+    const c = columna.current;
+    if (!c) return;
+    const alto = getComputedStyle(barra.current).position === "sticky" ? barra.current.offsetHeight : 0;
+    pagina.current.style.setProperty("--barra", `${alto}px`);
+    const larga = !angosta && c.offsetHeight > window.innerHeight - alto - 28;
+    c.classList.toggle("es-larga", larga);
+    c.style.marginTop = larga && corrida.current ? `${corrida.current}px` : "";
+    if (!larga) corrida.current = 0;
+  }, [angosta]);
+  useLayoutEffect(medir); // el alto cambia con casi cualquier cosa que se toque
+  useEffect(() => {
+    let cuadro = 0;
+    const alMover = () => {
+      cuadro ||= requestAnimationFrame(() => {
+        cuadro = 0;
+        marcar();
+        const c = columna.current;
+        if (!corrida.current || !c?.classList.contains("es-larga")) return;
+        const sobra = c.getBoundingClientRect().top - barra.current.offsetHeight - 14; // al subir, la columna larga sube con la página
+        if (sobra > 0) { corrida.current = Math.max(0, corrida.current - sobra); c.style.marginTop = `${corrida.current}px`; }
+      });
+    };
+    window.addEventListener("scroll", alMover, { passive: true });
+    window.addEventListener("resize", medir);
+    alMover();
+    return () => { window.removeEventListener("scroll", alMover); window.removeEventListener("resize", medir); cancelAnimationFrame(cuadro); };
+  }, [marcar, medir, project, vista]);
+  const alCrecer = () => {
+    const c = columna.current;
+    if (!angosta && !c.classList.contains("es-larga")) corrida.current = Math.max(0, c.getBoundingClientRect().top - marco.current.getBoundingClientRect().top);
+  };
 
-  if (loading) {
+  const reloj = useRef(null);
+  const resaltar = useCallback((que) => { setResaltada(que); clearTimeout(reloj.current); reloj.current = setTimeout(() => setResaltada(null), RESALTE_MS); }, []);
+  useEffect(() => () => clearTimeout(reloj.current), []);
+  const [destino, setDestino] = useState(null); // jornada a la que hay que llegar en cuanto esté pintada
+  const irA = (entradaId) => { setVista("trabajo"); setDestino(entradaId); };
+  useLayoutEffect(() => {
+    if (!destino) return;
+    const el = document.getElementById(`bit-dia-${destino}`);
+    if (!el) return;
+    el.scrollIntoView({ block: "start" });
+    resaltar(destino);
+    setDestino(null);
+  }, [destino, project, vista, resaltar]);
+  const verVencidos = () => {
+    if (!angosta) { resaltar("pendientes"); return; }
+    cambiarVista("pendientes");
+  };
+  const cambiarVista = (v) => {
+    setVista(v);
+    const tope = barra.current.offsetTop; // si ya se bajó, la vista nueva se empieza a leer desde su comienzo
+    if (window.scrollY > tope + 90) requestAnimationFrame(() => barra.current?.scrollIntoView());
+  };
+
+  if (!project) {
     return (
-      <div className="max-w-6xl mx-auto" aria-busy="true">
-        <div className="skeleton h-8 w-64 mb-3" /><div className="skeleton h-5 w-80 mb-8" />
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6"><div className="lg:col-span-8 skeleton h-64" /><div className="lg:col-span-4 skeleton h-64" /></div>
+      <div className="pantalla bit">
+        {cargando && !error ? (
+          <div aria-busy="true" aria-label="Cargando el proyecto">
+            <div className="bit-tapa es-proyecto"><span className="bit-corte es-naranja" /><span className="bit-corte es-azul" /><span className="bit-corte" /><div className="bit-tapa-t"><i className="hueso" style={{ width: "44%", height: 18 }} /><i className="hueso" style={{ width: "88%", height: 34, marginTop: 20 }} /><i className="hueso" style={{ width: "62%", height: 16, marginTop: 20 }} /></div></div>
+            <div className="bit-barra es-proyecto" />
+            <div className="bit-dos"><div className="bit-dia"><header /><div className="bit-dia-cuerpo" style={{ minHeight: 300 }}><i className="hueso" style={{ width: "92%", height: 16 }} /><i className="hueso" style={{ width: "74%", height: 16 }} /></div></div><div className="bit-lado"><div className="bit-pends" style={{ minHeight: 240 }}><i className="hueso" style={{ width: "60%", height: 20 }} /></div></div></div>
+          </div>
+        ) : (
+          <section className="bit-hoja bit-nada" role="alert">
+            <AlertTriangle aria-hidden="true" />
+            <h2 className="tit">{error === "404" ? "Este proyecto no existe o fue archivado" : "No se pudo cargar el proyecto"}</h2>
+            <p>{error === "404" ? "Búsquelo desde la Bitácora." : "Revise su conexión. Todo sigue guardado."}</p>
+            <div className="bit-nada-pie"><button type="button" className="bot bot-azul" disabled={cargando} onClick={() => { setCargando(true); load(); }}>{cargando ? "Cargando..." : "Reintentar"}</button><Link to={LISTA} className="bot bot-linea">Volver a la Bitácora</Link></div>
+          </section>
+        )}
       </div>
     );
   }
-  if (error || !project) {
-    return (
-      <div className="max-w-xl mx-auto card p-8 text-center">
-        <AlertCircle className="mx-auto mb-2 text-bad" size={32} />
-        <p className="text-ink font-semibold">{error || "No se pudo cargar el proyecto."}</p>
-        <div className="mt-4 flex justify-center gap-3">
-          <button className="btn btn-primary px-4 py-2" onClick={() => { setLoading(true); load(); }}>Reintentar</button>
-          <Link to="/app/bitacora" className="btn btn-secondary px-4 py-2">Volver a la bitácora</Link>
-        </div>
-      </div>
-    );
-  }
 
-  const lightboxPhotos = lightbox ? (entriesAsc.find((e) => e.id === lightbox.entryId)?.photos || []) : [];
-  const status = displayStatus(project);
-  const support = isSupport(project);
-  const daily = isDaily(project);
+  const soporte = isSupport(project);
+  const diario = isDaily(project);
+  const clase = diario ? "jornada" : soporte ? "visita" : "día";
+  const vencidos = openPendings(project).filter((p) => isOverdue(p)).length;
+  const abiertos = openPendings(project).length;
+  const cerrado = project.status === "TERMINADO";
 
   // Reporte diario equivocado: se archiva completo (no se borra de la base).
-  const archiveReport = async () => {
-    const r = await Swal.fire({ title: "¿Eliminar este reporte?", text: "El reporte, sus fotos y sus pendientes dejarán de verse.", icon: "warning", showCancelButton: true, confirmButtonColor: "#ef4444", cancelButtonColor: "#6b7280", confirmButtonText: "Sí, eliminar", cancelButtonText: "Cancelar" });
-    if (!r.isConfirmed) return;
-    try { await bitacoraService.archiveProject(project.id); navigate("/app/bitacora"); } catch (err) { Swal.fire("Error", err.response?.data?.error || "No se pudo eliminar el reporte.", "error"); }
+  const eliminarReporte = async () => {
+    if (!(await preguntar({ titulo: "¿Eliminar este reporte?", contenido: "El reporte, sus fotos y sus pendientes dejarán de verse.", si: "Sí, eliminar", rojo: true }))) return;
+    try {
+      await bitacoraService.archiveProject(project.id);
+      olvidarDetalle(project.id);
+      avisar("Reporte eliminado");
+      navigate(`${LISTA}?cliente=${project.client?.id}`);
+    } catch (e) { fallo("No se pudo eliminar el reporte", e.response?.data?.error || "Revise su conexión e intente de nuevo."); }
   };
-
-  const deleteEntry = async (entry) => {
-    const r = await Swal.fire({ title: `¿Eliminar ${formatLongDate(entry.date)}?`, text: "El día y sus fotos dejarán de verse en la bitácora y en el informe.", icon: "warning", showCancelButton: true, confirmButtonColor: "#ef4444", cancelButtonColor: "#6b7280", confirmButtonText: "Sí, eliminar", cancelButtonText: "Cancelar" });
-    if (!r.isConfirmed) return;
-    try { await bitacoraService.deleteEntry(entry.id); await load(); } catch (err) { Swal.fire("Error", err.response?.data?.error || "No se pudo eliminar el día.", "error"); }
+  const eliminarDia = async (entrada) => {
+    const cuando = formatLongDate(entrada.date);
+    if (!(await preguntar({ titulo: `¿Eliminar ${cuando.charAt(0).toLowerCase()}${cuando.slice(1)}?`, contenido: `${soporte ? "La visita" : "El día"} y sus fotos dejarán de verse en la bitácora y en el informe.`, si: "Sí, eliminar", rojo: true }))) return;
+    try { await bitacoraService.deleteEntry(entrada.id); await load(); avisar(soporte ? "Visita eliminada" : "Día eliminado"); } catch (e) { fallo("No se pudo eliminar", e.response?.data?.error || "Revise su conexión e intente de nuevo."); }
   };
-
-  const reopen = async () => {
-    try { await bitacoraService.reopenProject(project.id); await load(); toast("Proyecto reabierto"); } catch (err) { Swal.fire("Error", err.response?.data?.error || "No se pudo reabrir.", "error"); }
+  const reabrir = async () => {
+    try { await bitacoraService.reopenProject(project.id); await load(); avisar(soporte ? "Soporte reabierto" : "Proyecto reabierto"); } catch (e) { fallo("No se pudo reabrir", e.response?.data?.error || "Revise su conexión e intente de nuevo."); }
   };
+  const editarTitulo = diario ? "Título y cotización" : "Editar proyecto";
+  const agregarTitulo = soporte ? "Agregar visita" : "Agregar día";
+  const fotosVisor = visor ? porId.get(visor.entrada)?.photos || [] : [];
 
   return (
-    <div className="max-w-6xl mx-auto pb-10">
-      {/* Cabecera */}
-      <nav aria-label="Migas" className="flex items-center gap-1 text-sm text-ink-muted mb-3">
-        <Link to="/app/bitacora" className="hover:text-ink">Bitácora</Link>
-        <ChevronRight size={14} aria-hidden="true" />
-        <span className="text-ink-2">{project.client?.name}</span>
-      </nav>
-      <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4 mb-6">
-        <div className="min-w-0">
-          <h1 className="title-xl break-words">{project.name}</h1>
-          <div className="flex flex-wrap items-center gap-2 mt-3">
-            <StatusChip status={status} />
-            <KindChip kind={project.kind} />
-            {!support && !daily && <TypeChip type={project.type} />}
-            <QuotationChip number={quotationNumber(project)} />
-            {isStale(project) && <StaleChip />}
-            {(project.systems || []).map((k) => <ApartadoChip key={k} system={k} />)}
-            {/* Bitacora interna: aqui si se ven las fechas. En el informe al cliente no salen. */}
-            <span className="text-[13px] text-ink-muted">{support ? `Desde ${formatShortDate(project.startDate)}` : formatRange(project.startDate, project.endDate)}</span>
-          </div>
-          {project.technicianName && <p className="text-[13px] text-ink-muted mt-2">Responsable técnico: <span className="text-ink">{project.technicianName}</span></p>}
-          <div className="flex flex-wrap gap-2 mt-3">
-            <button type="button" className="btn btn-ghost px-3 py-1.5 text-sm flex items-center gap-2" onClick={() => setProjectModal(true)}><Pencil size={16} /> {daily ? "Título y cotización" : "Editar proyecto"}</button>
-            {daily ? (
-              <button type="button" className="btn btn-ghost px-3 py-1.5 text-sm flex items-center gap-2" onClick={archiveReport}><Trash2 size={16} /> Eliminar reporte</button>
-            ) : project.status === "EN_CURSO" ? (
-              <button type="button" className="btn btn-secondary px-3 py-1.5 text-sm flex items-center gap-2" onClick={() => setSummaryModal("close")}><CheckCircle2 size={16} /> {support ? "Cerrar soporte" : "Cerrar proyecto"}</button>
-            ) : (
-              <>
-                <button type="button" className="btn btn-secondary px-3 py-1.5 text-sm flex items-center gap-2" onClick={reopen}><RotateCcw size={16} /> Reabrir</button>
-                <button type="button" className="btn btn-ghost px-3 py-1.5 text-sm flex items-center gap-2" onClick={() => setSummaryModal("edit")}><Pencil size={16} /> Editar resumen</button>
-              </>
-            )}
-          </div>
+    <div className="pantalla bit bit-uno" ref={pagina}>
+      <Portada project={project} logo={logos[project.client?.id]} vencidos={vencidos} onVencidos={verVencidos} />
+      <div className="bit-barra es-proyecto sobre-marino" ref={barra} data-vista={vista}>
+        <div className="bit-vistas" role="group" aria-label="Qué ver">
+          {[["trabajo", diario ? "Trabajo" : soporte ? "Visitas" : "Días", entradas.length], ["pendientes", "Pendientes", abiertos], ["informes", diario ? "Informe" : "Informes"]].map(([k, nombre, n]) => (
+            <button key={k} type="button" aria-pressed={vista === k} onClick={() => cambiarVista(k)}>{nombre}{n !== undefined && <i>{n}</i>}{k === "pendientes" && vencidos > 0 && <em>{plural(vencidos, "vencido", "vencidos")}</em>}</button>
+          ))}
         </div>
-        <div className="shrink-0"><BitacoraInformeMenu project={project} /></div>
+        <Dias entradas={entradas} clase={clase} actual={actual} onIr={irA} />
+        <div className="bit-hacer">
+          <button type="button" className="bot-ic" aria-label={editarTitulo} title={editarTitulo} onClick={() => setVentana("proyecto")}><Pencil aria-hidden="true" /></button>
+          {diario ? <button type="button" className="bot bot-marino" onClick={eliminarReporte}><Trash2 aria-hidden="true" />Eliminar reporte</button>
+            : cerrado ? <button type="button" className="bot bot-marino" onClick={reabrir}><RotateCcw aria-hidden="true" />Reabrir</button>
+              : <button type="button" className="bot bot-marino" onClick={() => setVentana("close")}><CheckCircle2 aria-hidden="true" />{soporte ? "Cerrar soporte" : "Cerrar proyecto"}</button>}
+          {!diario && <button type="button" className="bot bot-naranja" onClick={() => setDia({})}><Plus aria-hidden="true" />{agregarTitulo}</button>}
+        </div>
       </div>
 
-      {project.finalSummary && (
-        <section className="card p-5 mb-6" aria-label="Resumen del informe">
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-ink-muted mb-2">Resumen del informe</h2>
-          <p className="text-[15px] leading-relaxed text-ink whitespace-pre-line" style={{ maxWidth: "68ch" }}>{project.finalSummary}</p>
-        </section>
-      )}
-
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* Línea de tiempo */}
-        <section className="lg:col-span-8" aria-label="Línea de tiempo diaria">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-ink font-semibold text-base">{daily ? "Trabajo realizado" : support ? "Visitas" : "Trabajo por día"}</h2>
-            {!daily && <button type="button" className="btn btn-secondary px-4 py-2 flex items-center gap-2" onClick={() => setEntryModal({})}><Plus size={16} /> {support ? "Agregar visita" : "Agregar día"}</button>}
-          </div>
-          {entriesDesc.length === 0 ? (
-            <div className="card p-10 text-center">
-              <FileText className="mx-auto mb-2 text-ink-muted" size={32} />
-              <p className="text-ink font-medium">{support ? "Aún no hay visitas registradas" : "Aún no hay días registrados"}</p>
-              <p className="text-sm text-ink-muted mt-1">Registra lo que se hizo y sube las fotos de la visita.</p>
-              <button type="button" className="btn btn-primary px-4 py-2 mt-4" onClick={() => setEntryModal({})}>{support ? "Agregar la primera visita" : "Agregar el primer día"}</button>
-            </div>
-          ) : (
-            <ol className="relative space-y-4 pl-8">
-              <span className="absolute left-3 top-2 bottom-2 w-0.5 -translate-x-1/2" style={{ background: "rgb(var(--c-line-strong))" }} aria-hidden="true" />
-              {entriesDesc.map((entry) => {
-                const number = entriesAsc.findIndex((e) => e.id === entry.id) + 1;
-                return (
-                  <li key={entry.id} className="relative">
-                    <span className="absolute top-6 w-3 h-3 rounded-full" style={{ left: "-20px", background: "#0A62FF", boxShadow: "0 0 0 4px rgba(10,98,255,.2)", transform: "translateX(-50%)" }} aria-hidden="true" />
-                    <EntryCard
-                      entry={entry}
-                      number={number}
-                      total={entriesAsc.length}
-                      support={support}
-                      daily={daily}
-                      born={(project.pendings || []).filter((p) => p.createdFromEntryId === entry.id)}
-                      closed={(project.pendings || []).filter((p) => p.resolvedInEntryId === entry.id)}
-                      entriesById={entriesById}
-                      onGoToEntry={goToEntry}
-                      onEdit={() => setEntryModal({ entry })}
-                      onDelete={() => deleteEntry(entry)}
-                      onOpenPhoto={(i) => setLightbox({ entryId: entry.id, index: i })}
-                    />
-                  </li>
-                );
-              })}
-            </ol>
+      <div className="bit-dos" ref={marco} data-vista={vista}>
+        <div className="bit-trabajo">
+          {(project.finalSummary || (cerrado && !diario)) && (
+            <section className="bit-resumen" aria-label="Resumen del informe">
+              <header><h2 className="tit">Resumen del informe</h2>{cerrado && !diario && <button type="button" className="bot bot-suave" onClick={() => setVentana("edit")}><Pencil aria-hidden="true" />Editar resumen</button>}</header>
+              <p className="bit-parrafo">{project.finalSummary || "Aún no tiene resumen final."}</p>
+            </section>
           )}
-        </section>
-
-        {/* Pendientes */}
-        <aside className="lg:col-span-4"><BitacoraPendings project={project} entries={entriesAsc} onChanged={load} onGoToEntry={goToEntry} /></aside>
+          {entradas.length ? [...entradas].reverse().map((e) => (
+            <BitacoraDia key={e.id} entrada={e} numero={entradas.indexOf(e) + 1} total={entradas.length} clase={clase} entradas={porId} resaltada={resaltada === e.id}
+              nacidos={(project.pendings || []).filter((p) => p.createdFromEntryId === e.id)} cerrados={(project.pendings || []).filter((p) => p.resolvedInEntryId === e.id)}
+              onEditar={() => setDia({ entry: e })} onEliminar={diario ? null : () => eliminarDia(e)} onFoto={(i) => setVisor({ entrada: e.id, i })} onIr={irA} />
+          )) : (
+            <section className="bit-hoja bit-nada"><FileText aria-hidden="true" /><h2 className="tit">{soporte ? "Aún no hay visitas registradas" : "Aún no hay días registrados"}</h2><p>Registre lo que se hizo y suba las fotos de la visita.</p>
+              <button type="button" className="bot bot-azul" onClick={() => setDia({})}><Plus aria-hidden="true" />{soporte ? "Agregar la primera visita" : "Agregar el primer día"}</button></section>
+          )}
+        </div>
+        <aside className="bit-lado" ref={columna}>
+          <BitacoraPendings project={project} entradas={porId} angosta={angosta} resaltados={resaltada === "pendientes"} onCrecer={alCrecer} onChanged={load} onIr={irA} />
+          <BitacoraInformeMenu project={project} />
+        </aside>
       </div>
 
-      {entryModal && (
-        <BitacoraEntryModal
-          project={project}
-          entry={entryModal.entry}
-          onClose={() => setEntryModal(null)}
-          onSaved={async () => { setEntryModal(null); await load(); toast(daily ? "Reporte guardado" : support ? "Visita guardada" : "Día guardado"); }}
-        />
-      )}
-      {projectModal && (
-        <BitacoraProjectModal isOpen project={project} onClose={() => setProjectModal(false)} onCreated={async () => { setProjectModal(false); await load(); toast(daily ? "Reporte actualizado" : "Proyecto actualizado"); }} />
-      )}
-      {summaryModal && (
-        <BitacoraSummaryModal
-          project={project}
-          mode={summaryModal}
-          onClose={() => setSummaryModal(null)}
-          onSaved={async () => { setSummaryModal(null); await load(); toast(summaryModal === "close" ? (support ? "Soporte cerrado" : "Proyecto cerrado") : "Resumen guardado"); }}
-        />
-      )}
-      {lightbox && (lightboxPhotos.length > 0) && (
-        <BitacoraLightbox photos={lightboxPhotos} systems={project.client?.systems || []} startIndex={Math.min(lightbox.index, lightboxPhotos.length - 1)} onClose={() => setLightbox(null)} onChanged={load} />
-      )}
+      {dia && <BitacoraEntryModal project={project} entry={dia.entry} onClose={() => setDia(null)} onSaved={async () => { setDia(null); await load(); avisar(diario ? "Reporte guardado" : soporte ? "Visita guardada" : "Día guardado"); }} />}
+      {ventana === "proyecto" && <BitacoraProjectModal isOpen project={project} onClose={() => setVentana(null)} onCreated={async () => { setVentana(null); await load(); avisar(diario ? "Reporte actualizado" : "Proyecto actualizado"); }} />}
+      {(ventana === "close" || ventana === "edit") && <BitacoraSummaryModal project={project} mode={ventana} onClose={() => setVentana(null)} onSaved={async () => { const cierra = ventana === "close"; setVentana(null); await load(); avisar(cierra ? (soporte ? "Soporte cerrado" : "Proyecto cerrado") : "Resumen guardado"); }} />}
+      {visor && fotosVisor.length > 0 && <BitacoraLightbox photos={fotosVisor} systems={project.client?.systems || []} startIndex={Math.min(visor.i, fotosVisor.length - 1)} onClose={() => setVisor(null)} onChanged={load} />}
     </div>
   );
 }

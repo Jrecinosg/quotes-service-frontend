@@ -1,133 +1,149 @@
-import { useState } from "react";
-import { Lock, Plus, Trash2, CornerDownRight } from "lucide-react";
+import { useRef, useState } from "react";
+import { Check, Lock, Plus, Trash2, UserRound } from "lucide-react";
+import { useAvisos } from "./plataforma/avisos";
+import { preguntar } from "./plataforma/preguntar";
+import { BotonPdf, Elegir } from "./BitacoraPiezas";
 import { bitacoraService } from "../services/bitacora.service";
-import { formatShortDate, isDone, isOverdue, openPendings, ORIGINS, todayGuatemala } from "../utils/bitacora";
-import { OriginChip } from "./BitacoraChips";
-import Swal from "sweetalert2";
+import { ORIGINS, formatShortDate, isDone, isOverdue, openPendings, todayGuatemala } from "../utils/bitacora";
+import { downloadPendientesPdf } from "../utils/bitacoraPdfExport";
+import { masUrgentes } from "../utils/bitacoraVista";
+import { plural } from "../utils/vigencia";
 
-// Pendientes del proyecto/soporte (checklist interno). Nunca salen en el informe del cliente.
-// Cada pendiente muestra en qué reporte nació y en cuál se cerró (con vínculo a la entrada).
-export default function BitacoraPendings({ project, entries = [], onChanged, onGoToEntry }) {
-  const [text, setText] = useState("");
-  const [origin, setOrigin] = useState("CLIENTE");
-  const [assignee, setAssignee] = useState("");
-  const [dueDate, setDueDate] = useState("");
-  const [busy, setBusy] = useState(false);
-  const pendings = project.pendings || [];
-  const open = openPendings(project).length;
-  const entryById = new Map(entries.map((e) => [e.id, e]));
+const A_LA_VISTA = 3;
 
-  const run = async (fn, fallback) => {
-    setBusy(true);
+export function Casilla({ p, ocupado, onTocar }) {
+  const hecho = isDone(p);
+  return <button type="button" className="bit-casilla" role="checkbox" aria-checked={hecho} disabled={ocupado} aria-label={`Marcar «${p.text}» como ${hecho ? "abierto" : "hecho"}`} title={hecho ? "Reabrir" : "Marcar hecho"} onClick={() => onTocar(p)}><Check aria-hidden="true" /></button>;
+}
+
+const Fecha = ({ p }) => {
+  const vencido = isOverdue(p);
+  return <span className={vencido ? "es-vencido" : undefined}>{vencido ? "Venció" : "Para"} el {formatShortDate(p.dueDate, false)}</span>;
+};
+export const DatosPendiente = ({ p, sinFecha = false }) => (
+  <div className="bit-meta">
+    <span>{ORIGINS[p.origin] || p.origin}</span>
+    {p.assignee && <span><UserRound aria-hidden="true" />{p.assignee}</span>}
+    {!sinFecha && p.dueDate && !isDone(p) && <Fecha p={p} />}
+    {p.createdAt && <span>Registrado {formatShortDate(`${todayGuatemala(new Date(p.createdAt))}T12:00:00Z`)}</span>}
+  </div>
+);
+
+// Pendientes del proyecto: solo los ve el equipo, nunca salen en el informe del cliente. Al lado del trabajo se ven los más urgentes;
+// "Ver los N" muestra todos con dónde nacieron y se cerraron. onCrecer avisa antes de cambiar de alto.
+export default function BitacoraPendings({ project, entradas, angosta, resaltados, onCrecer, onChanged, onIr }) {
+  const { avisar, fallo } = useAvisos();
+  const [todos, setTodos] = useState(false);
+  const [alta, setAlta] = useState(false); // se ven los datos opcionales del pendiente nuevo
+  const [nuevo, setNuevo] = useState({ text: "", origin: "CLIENTE", assignee: "", dueDate: "" });
+  const [ocupado, setOcupado] = useState(false);
+  const campo = useRef(null);
+  const lista = project.pendings || [];
+  const abiertos = openPendings(project);
+  const vencidos = abiertos.filter((p) => isOverdue(p)).length;
+  const completa = angosta || todos;
+
+  const hacer = async (accion, titulo, bien) => {
+    setOcupado(true);
     try {
-      await fn();
+      await accion();
       await onChanged();
-    } catch (error) {
-      Swal.fire("Error", error.response?.data?.error || fallback, "error");
+      if (bien) avisar(bien);
+      return true;
+    } catch (e) {
+      console.error(e);
+      fallo(titulo, e.response?.data?.error || "Revise su conexión e intente de nuevo.");
+      return false;
     } finally {
-      setBusy(false);
+      setOcupado(false);
     }
   };
-
-  const add = (e) => {
+  const marcar = (p) => (isDone(p)
+    ? hacer(() => bitacoraService.updatePending(p.id, { done: false }), "No se pudo reabrir el pendiente", "Pendiente abierto de nuevo")
+    : hacer(() => bitacoraService.resolvePending(p.id), "No se pudo marcar el pendiente", "Pendiente marcado como hecho"));
+  const quitar = async (p) => {
+    if (await preguntar({ titulo: "¿Quitar este pendiente?", contenido: p.text, si: "Sí, quitar", rojo: true })) hacer(() => bitacoraService.deletePending(p.id), "No se pudo quitar el pendiente", "Pendiente quitado");
+  };
+  const agregar = async (e) => {
     e.preventDefault();
-    if (!text.trim()) return;
-    run(async () => {
-      await bitacoraService.createPendingV2({
-        clientId: project.client?.id ?? project.clientId,
-        projectId: project.id,
-        origin,
-        text: text.trim(),
-        ...(assignee.trim() ? { assignee: assignee.trim() } : {}),
-        ...(dueDate ? { dueDate } : {}),
-      });
-      setText(""); setAssignee(""); setDueDate("");
-    }, "No se pudo agregar el pendiente.");
+    if (!nuevo.text.trim() || ocupado) return;
+    const bien = await hacer(() => bitacoraService.createPendingV2({
+      clientId: project.client?.id ?? project.clientId,
+      projectId: project.id,
+      origin: nuevo.origin,
+      text: nuevo.text.trim(),
+      ...(nuevo.assignee.trim() ? { assignee: nuevo.assignee.trim() } : {}),
+      ...(nuevo.dueDate ? { dueDate: nuevo.dueDate } : {}),
+    }), "No se pudo agregar el pendiente", "Pendiente agregado");
+    if (bien) { setNuevo((n) => ({ ...n, text: "", assignee: "", dueDate: "" })); campo.current?.focus({ preventScroll: true }); }
   };
-
-  const toggle = (p) => run(
-    () => (isDone(p) ? bitacoraService.updatePending(p.id, { done: false }) : bitacoraService.resolvePending(p.id)),
-    "No se pudo actualizar el pendiente."
-  );
-
-  const remove = async (p) => {
-    const r = await Swal.fire({ title: "¿Quitar este pendiente?", text: p.text, icon: "warning", showCancelButton: true, confirmButtonColor: "#ef4444", cancelButtonColor: "#6b7280", confirmButtonText: "Sí, quitar", cancelButtonText: "Cancelar" });
-    if (r.isConfirmed) run(() => bitacoraService.deletePending(p.id), "No se pudo quitar el pendiente.");
+  const bajar = async () => {
+    try {
+      const conProyecto = lista.map((p) => ({ ...p, project: { id: project.id, name: project.name, kind: project.kind, quotation: project.quotation } }));
+      await downloadPendientesPdf({ clientName: project.client?.name, filterLabel: project.name, pendings: conProyecto });
+      avisar("Pendientes descargados");
+      return true;
+    } catch (e) {
+      console.error(e);
+      fallo("No se pudo generar el PDF", "Intente de nuevo.");
+      return false;
+    }
   };
+  const ver = (t) => { onCrecer(); setTodos(t); setAlta(false); };
+  const abrirAlta = () => { onCrecer(); setTodos(true); setAlta(true); requestAnimationFrame(() => { campo.current?.focus({ preventScroll: true }); campo.current?.form.scrollIntoView({ block: "nearest" }); }); };
+  const enlace = (id, texto) => { const e = entradas.get(id); return e && <button type="button" className="bit-enlace" onClick={() => onIr(id)}>{texto} {formatShortDate(e.date, false)}</button>; };
 
-  const EntryLink = ({ id, prefix }) => {
-    const entry = entryById.get(id);
-    if (!entry) return null;
-    return (
-      <button type="button" className="inline-flex items-center gap-1 text-info hover:text-ink underline-offset-2 hover:underline min-h-[24px]" onClick={() => onGoToEntry?.(id)}>
-        <CornerDownRight size={11} aria-hidden="true" /> {prefix} {formatShortDate(entry.date, false)}
-      </button>
-    );
-  };
-
+  const pdf = (texto, className) => <BotonPdf className={className} bajar={bajar} disabled={!abiertos.length} aria-label="Pendientes del personal (PDF)" title={abiertos.length ? "Pendientes del personal (PDF)" : "No hay pendientes abiertos"}>{texto}</BotonPdf>;
   return (
-    <section className="card p-5" aria-labelledby="bit-pend-title">
-      <div className="flex items-center justify-between gap-2">
-        <h2 id="bit-pend-title" className="text-ink font-semibold text-base">Pendientes</h2>
-        <span className="inline-flex items-center h-6 px-2.5 rounded-full text-xs font-semibold" style={{ background: "rgb(var(--c-tint) / .07)", color: "rgb(var(--c-ink-2))" }}>
-          {open} {open === 1 ? "abierto" : "abiertos"}
-        </span>
-      </div>
-      <p className="text-xs text-ink-muted mt-1 flex items-center gap-1.5"><Lock size={12} aria-hidden="true" /> Solo equipo · no sale en el informe del cliente</p>
-
-      {pendings.length === 0 ? (
-        <p className="text-sm text-ink-muted py-6 text-center">No hay pendientes. Agrega el primero abajo.</p>
-      ) : (
-        <ul className="mt-3 divide-y divide-line">
-          {pendings.map((p) => {
-            const over = isOverdue(p);
-            const done = isDone(p);
-            return (
-              <li key={p.id} className="flex items-start gap-1 py-2 min-h-[52px]">
-                <button type="button" onClick={() => toggle(p)} disabled={busy} role="checkbox" aria-checked={done} aria-label={`Marcar «${p.text}» como ${done ? "abierto" : "hecho"}`} className="w-11 h-11 -ml-2 shrink-0 flex items-center justify-center">
-                  <span className="w-5 h-5 rounded-md flex items-center justify-center border-2 transition-colors" style={{ borderColor: done ? "#0A62FF" : "rgb(var(--c-ink-soft))", background: done ? "#0A62FF" : "transparent" }}>
-                    {done && <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6.5 5 9.5 10 3" stroke="#fff" strokeWidth="2" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>}
-                  </span>
-                </button>
-                <div className="flex-1 min-w-0 pt-2.5">
-                  <p className={`text-sm break-words ${done ? "line-through text-ink-soft" : "text-ink"}`}>{p.text}</p>
-                  <div className="flex flex-wrap items-center gap-2 mt-1 text-xs">
-                    <OriginChip origin={p.origin} />
-                    {p.createdAt && <span className="text-ink-muted tabular-nums">Registrado {formatShortDate(`${todayGuatemala(new Date(p.createdAt))}T12:00:00Z`)}</span>}
-                    {p.assignee && <span className="px-2 py-0.5 rounded-full" style={{ background: "rgb(var(--c-tint) / .07)", color: "rgb(var(--c-ink-2))" }}>{p.assignee}</span>}
-                    {p.dueDate && !done && (
-                      <span style={{ color: over ? "rgb(var(--c-bad))" : "rgb(var(--c-ink-muted))" }} className="tabular-nums">
-                        {formatShortDate(p.dueDate, false)}{over ? " · Vencido" : ""}
-                      </span>
-                    )}
+    <section className={`bit-pends ${completa ? "" : "es-corta"} ${resaltados ? "es-resaltada" : ""}`} aria-labelledby="bit-pends-t">
+      <header><h2 className="tit" id="bit-pends-t">Pendientes</h2>{vencidos > 0 && <span className="bit-chip es-vencidos">{plural(vencidos, "vencido", "vencidos")}</span>}</header>
+      <p className="bit-solo"><Lock aria-hidden="true" />{plural(abiertos.length, "abierto", "abiertos")}, solo los ve el equipo</p>
+      {completa ? (
+        <>
+          <div className="bit-pends-pdf">{pdf(angosta ? "Pendientes del personal (PDF)" : "PDF del personal", "bot-suave")}{!angosta && <button type="button" className="bit-enlace" onClick={() => ver(false)}>Ver menos</button>}</div>
+          {lista.length === 0 ? <p className="bit-sin">No hay pendientes. Agregue el primero abajo.</p> : (
+            <ul>
+              {[...lista].sort((a, b) => isDone(a) - isDone(b)).map((p) => (
+                <li key={p.id} className={isDone(p) ? "es-hecho" : ""}>
+                  <Casilla p={p} ocupado={ocupado} onTocar={marcar} />
+                  <div>
+                    <p>{p.text}</p>
+                    <DatosPendiente p={p} />
+                    {(p.createdFromEntryId || isDone(p)) && <div className="bit-meta">{enlace(p.createdFromEntryId, "Nació el")}{p.resolvedInEntryId ? enlace(p.resolvedInEntryId, "Se cerró el") : isDone(p) && <span>Cerrado sin reporte asociado</span>}</div>}
                   </div>
-                  {(p.createdFromEntryId || p.resolvedInEntryId || (done && !p.resolvedInEntryId)) && (
-                    <div className="flex flex-col gap-0.5 mt-1 text-xs text-ink-muted">
-                      {p.createdFromEntryId && <EntryLink id={p.createdFromEntryId} prefix="Nació en el reporte del" />}
-                      {p.resolvedInEntryId
-                        ? <EntryLink id={p.resolvedInEntryId} prefix="Se cerró en el reporte del" />
-                        : done && <span>Cerrado sin reporte asociado</span>}
-                    </div>
-                  )}
-                </div>
-                <button type="button" onClick={() => remove(p)} disabled={busy} className="btn btn-ghost btn-icon w-11 h-11 shrink-0" aria-label={`Quitar pendiente «${p.text}»`}><Trash2 size={16} /></button>
-              </li>
-            );
-          })}
-        </ul>
+                  <button type="button" className="bot-ic es-rojo" disabled={ocupado} aria-label={`Quitar pendiente «${p.text}»`} title="Quitar" onClick={() => quitar(p)}><Trash2 aria-hidden="true" /></button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <form className="bit-alta" onSubmit={agregar}>
+            <input ref={campo} className="bit-campo" placeholder="Agregar un pendiente" aria-label="Nuevo pendiente" maxLength={1000} autoComplete="off" value={nuevo.text} onFocus={() => setAlta(true)} onChange={(e) => setNuevo({ ...nuevo, text: e.target.value })} />
+            {alta && (
+              <div className="bit-alta-mas">
+                <Elegir rotulo="Origen del pendiente" valor={nuevo.origin} onCambiar={(origin) => setNuevo({ ...nuevo, origin })} opciones={Object.entries(ORIGINS).map(([k, v]) => [k, `Origen: ${v}`])} />
+                <input className="bit-campo" placeholder="Responsable" aria-label="Responsable" maxLength={120} autoComplete="off" value={nuevo.assignee} onChange={(e) => setNuevo({ ...nuevo, assignee: e.target.value })} />
+                <input className="bit-campo" type="date" aria-label="Fecha límite" title="Fecha límite" value={nuevo.dueDate} onChange={(e) => setNuevo({ ...nuevo, dueDate: e.target.value })} />
+                <button type="submit" className="bot bot-azul" disabled={ocupado || !nuevo.text.trim()}><Plus aria-hidden="true" />Agregar pendiente</button>
+              </div>
+            )}
+          </form>
+        </>
+      ) : (
+        <>
+          {abiertos.length === 0 ? <p className="bit-sin">{lista.length ? "No queda ninguno abierto." : "No hay pendientes."}</p> : (
+            <ul>
+              {masUrgentes(lista).slice(0, A_LA_VISTA).map((p) => (
+                <li key={p.id}><Casilla p={p} ocupado={ocupado} onTocar={marcar} /><div><p title={p.text}>{p.text}</p><div className="bit-meta">{p.dueDate ? <Fecha p={p} /> : <span>Sin fecha</span>}{p.assignee && <span>{p.assignee}</span>}</div></div></li>
+              ))}
+            </ul>
+          )}
+          <div className="bit-pends-pie">
+            {lista.length > 0 && <button type="button" className="bit-enlace" onClick={() => ver(true)}>{lista.length > A_LA_VISTA ? `Ver los ${lista.length}` : "Ver detalle"}</button>}
+            <button type="button" className="bit-enlace" onClick={abrirAlta}>Agregar</button>
+            {pdf("PDF", "bot-texto")}
+          </div>
+        </>
       )}
-
-      <form onSubmit={add} className="mt-3 pt-3 border-t border-line space-y-2">
-        <input className="field w-full text-sm" placeholder="Nuevo pendiente…" maxLength={1000} aria-label="Nuevo pendiente" value={text} onChange={(e) => setText(e.target.value)} />
-        <div className="grid grid-cols-1 gap-2">
-          <select className="field text-sm w-full min-w-0" aria-label="Origen del pendiente" value={origin} onChange={(e) => setOrigin(e.target.value)}>
-            {Object.entries(ORIGINS).map(([k, v]) => <option key={k} value={k}>Origen: {v}</option>)}
-          </select>
-          <input className="field text-sm w-full min-w-0" placeholder="Responsable" maxLength={120} aria-label="Responsable" value={assignee} onChange={(e) => setAssignee(e.target.value)} />
-          <input type="date" className="field text-sm w-full min-w-0" aria-label="Fecha límite" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
-        </div>
-        <button type="submit" className="btn btn-secondary px-4 py-2 w-full flex items-center justify-center gap-2" disabled={busy || !text.trim()}><Plus size={16} /> Agregar</button>
-      </form>
     </section>
   );
 }
