@@ -8,6 +8,7 @@
 /* la entrada en cascada anterior (page-stagger) no aplica aquí: cada bloque declara la suya con .entra y --i */
 .page-stagger > .pantalla > * { animation: none; }
 .page-stagger > .pantalla > .entra, .entra { animation: entra .5s var(--sale) backwards; animation-delay: calc(var(--i, 0) * 55ms); }
+.plat-wrap[data-quieto] .entra { animation: none; }
 @keyframes entra { from { opacity: 0; transform: translateY(14px); } }
 @keyframes aparece { from { opacity: 0; } }
 
