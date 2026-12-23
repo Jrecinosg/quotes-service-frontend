@@ -105,7 +105,12 @@ export default function RequestsBoard({ requests, chico, onMove }) {
     overRef.current = null;
     setOver(null);
     let ok = false;
-    if (target && target !== p.r.status) ok = await onMoveRef.current(p.r, target);
+    if (target && target !== p.r.status) {
+      const llevada = ghostRef.current;
+      if (llevada) llevada.style.visibility = "hidden"; // que no asome detrás de la ventana de confirmación
+      ok = await onMoveRef.current(p.r, target);
+      if (llevada) llevada.style.visibility = "";
+    }
     if (ok) { setDrag(null); return; }
     // Sin cambio: la tarjeta vuelve a su lugar con resorte.
     const g = ghostRef.current;
