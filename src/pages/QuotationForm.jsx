@@ -89,7 +89,7 @@ export default function QuotationForm() {
             setProjectDescription(data.projectDescription || "");
             const guardados = data.items.length ? data.items.map(renglonDe) : [renglonNuevo()];
             setItems(guardados);
-            // un renglón antiguo que no cumple las reglas (p. ej. descuento con decimales) no suma: se señala desde el inicio
+            // un renglón antiguo que no cumple las reglas (p. ej. cantidad en cero) no suma: se señala desde el inicio
             setErrores({ malos: Object.fromEntries(guardados.map((it) => [it.clave, camposMalos(it)]).filter(([, l]) => l.length)) });
             setTerms(Object.fromEntries(CONDICIONES.map(([k]) => [k, data[k] || ""])));
             setEstado("listo");

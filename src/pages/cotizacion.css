@@ -59,7 +59,7 @@ html:has(.uc) { scroll-padding: 60px 0 150px; }
 .uc .uc-celda [aria-invalid="true"] { border: 0; box-shadow: inset 0 0 0 2px var(--bad); }
 .uc-cant input { padding: 14px 4px; text-align: center; font-weight: 800; }
 .uc-precio input { padding-left: 4px; text-align: right; font-weight: 700; }
-.uc-dcto input { padding-right: 30px; text-align: right; }
+.uc-dcto input { padding-left: 2px; padding-right: 30px; text-align: right; }
 .uc-dcto::after { content: "%"; position: absolute; right: 13px; top: 50%; margin-top: -11px; line-height: 22px; font-weight: 700; font-size: 14.5px; color: var(--ink2); }
 .uc-importe { min-width: 0; text-align: right; }
 .uc-importe b { display: block; font-size: 17.5px; font-stretch: 106%; }
@@ -110,7 +110,7 @@ html:has(.uc) { scroll-padding: 60px 0 150px; }
 .uc-quien b { font-weight: 800; color: var(--ink); }
 .uc-proyecto { max-width: 68ch; padding: 20px 28px 0; font-size: 16px; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
 .uc-equipos { padding: 8px 28px 0; }
-.uc-equipos li { display: grid; grid-template-columns: minmax(34px, auto) minmax(0, 1fr) auto; gap: 0 14px; align-items: start; padding: 16px 0; }
+.uc-equipos li { display: grid; grid-template-columns: max(34px, var(--cant, 0px)) minmax(0, 1fr) auto; gap: 0 14px; align-items: start; padding: 16px 0; }
 .uc-equipos li + li { border-top: 1px solid var(--line); }
 .uc-cuantos { font-size: 22px; line-height: 1.1; }
 .uc-equipos p { font-weight: 700; font-size: 16px; line-height: 1.4; text-wrap: pretty; overflow-wrap: anywhere; }
@@ -119,9 +119,10 @@ html:has(.uc) { scroll-padding: 60px 0 150px; }
 .uc-equipos em { margin-left: 4px; font-style: normal; font-weight: 800; color: var(--warn); }
 .uc-suma { font-size: 18.5px; line-height: 1.3; font-stretch: 106%; text-align: right; }
 .uc-totales { display: grid; gap: 6px; justify-content: end; margin: 10px 28px 28px; padding-top: 16px; border-top: 2px solid var(--ink); }
-.uc-totales div { display: grid; grid-template-columns: auto 160px; gap: 20px; font-weight: 600; font-size: 15.5px; color: var(--ink2); font-variant-numeric: tabular-nums; }
+.uc-totales div { display: grid; grid-template-columns: auto minmax(160px, auto); gap: 20px; font-weight: 600; font-size: 15.5px; color: var(--ink2); font-variant-numeric: tabular-nums; }
 .uc-totales dd { text-align: right; white-space: nowrap; }
 .uc-totales .es-gran { align-items: baseline; margin-top: 4px; font-size: 23px; font-weight: 800; color: var(--ink); }
+.uc-totales .es-gran .es-largo { font-size: 20px; letter-spacing: -.04em; }
 .uc-lado { position: sticky; top: 0; min-width: 0; }
 .uc-cond2 { margin: 0 28px; padding: 24px 0 30px; border-top: 1px solid var(--line); }
 .uc-cond2 h2, .uc-pagos h2 { font-size: 22px; }
@@ -162,11 +163,11 @@ html:has(.uc) { scroll-padding: 60px 0 150px; }
   .uc { --p: 24px; margin-top: 0; margin-bottom: -52px; }
   .uc-datos, .uc-cond-campos { column-gap: 16px; }
   .uc-datos { padding-top: 28px; padding-bottom: 24px; }
-  .uc-ren { --c: 50px minmax(0, 1fr) 116px 62px; grid-template-columns: minmax(0, 1fr) 132px 30px; gap: 0 10px; padding-right: 14px; }
+  .uc-ren { --c: 50px minmax(0, 1fr) 114px 68px; grid-template-columns: minmax(0, 1fr) 132px 30px; gap: 0 10px; padding-right: 14px; }
   .uc-celda :is(input, textarea) { padding: 14px 11px; font-size: 15px; }
   .uc-cant input { padding: 14px 2px; }
   .uc-precio input { padding-left: 4px; }
-  .uc-dcto input { padding-right: 25px; }
+  .uc-dcto input { padding-left: 1px; padding-right: 25px; }
   .uc-dcto::after { right: 9px; }
   .uc-tira .uc-caja span { padding: 0 11px; }
   .uc-tira .uc-caja span:nth-child(1) { padding: 0; }
@@ -195,7 +196,7 @@ html:has(.uc) { scroll-padding: 60px 0 150px; }
   .uc-hojas { grid-template-columns: minmax(0, 1fr) 262px; gap: 14px; margin: -18px 10px 0; }
   .uc-quien { padding: 38px 22px 18px; column-gap: 16px; }
   .uc-proyecto, .uc-equipos { padding-left: 22px; padding-right: 22px; }
-  .uc-equipos li { grid-template-columns: minmax(28px, auto) minmax(0, 1fr) auto; gap: 0 10px; }
+  .uc-equipos li { grid-template-columns: max(28px, var(--cant, 0px)) minmax(0, 1fr) auto; gap: 0 10px; }
   .uc-cuantos { font-size: 19px; }
   .uc-equipos p { font-size: 15.5px; }
   .uc-suma { font-size: 16.5px; }
@@ -206,8 +207,9 @@ html:has(.uc) { scroll-padding: 60px 0 150px; }
   .uc-saldo b { font-size: 27px; }
   .uc-saldo b.es-largo { font-size: 22px; }
 }
-@container main (max-width: 640px) {
-  .uc { --p: 18px; margin-top: -4px; margin-bottom: -42px; }
+/* tableta vertical y celular: todo apilado */
+@container main (max-width: 740px) {
+  .uc { --p: 18px; }
   .uc-cab { flex-wrap: wrap; margin-bottom: 16px; }
   .uc-cab h1 { flex: 1; font-size: 27px; }
   .uc-cab p { width: 100%; margin: -6px 0 0 50px; }
@@ -225,7 +227,7 @@ html:has(.uc) { scroll-padding: 60px 0 150px; }
   .uc-celda.uc-cant { border-left: 0; }
   .uc-cant input { text-align: left; }
   .uc-precio > span, .uc-dcto > span { text-align: right; }
-  .uc-dcto input { padding-right: 26px; }
+  .uc-dcto input { padding-left: 4px; padding-right: 26px; }
   .uc-dcto::after { top: auto; bottom: 10px; right: 10px; }
   .uc-importe { display: flex; align-items: baseline; justify-content: flex-end; gap: 12px; min-height: 42px; padding-top: 10px; }
   .uc-importe small { order: -1; margin: 0; }
@@ -262,9 +264,11 @@ html:has(.uc) { scroll-padding: 60px 0 150px; }
   .uc-quien p:last-child { text-align: left; }
   .uc-quien p:last-child br { display: none; }
   .uc-proyecto, .uc-equipos { padding-left: 18px; padding-right: 18px; }
-  .uc-equipos li { grid-template-columns: minmax(28px, auto) minmax(0, 1fr); }
+  .uc-equipos li { grid-template-columns: max(28px, var(--cant, 0px)) minmax(0, 1fr); }
   .uc-suma { grid-column: 2; margin-top: 6px; text-align: left; }
   .uc-totales { justify-content: stretch; margin: 8px 18px 24px; }
   .uc-totales div { grid-template-columns: 1fr auto; }
   .uc-cond2 { margin: 0 18px; }
 }
+/* el margen compensa el relleno de .plat-wrap, que cambia con la ventana y no con el panel */
+@media (max-width: 767px) { .pantalla.uc { margin-top: -4px; margin-bottom: -42px; } }

@@ -146,6 +146,9 @@ export default function QuotationDetails() {
 
     const { client } = quotation;
     const folio = formatQuotationId(quotation.correlativo);
+    // la columna de cantidad crece con la cifra más larga, igual en todos los renglones, para que los textos queden alineados
+    const cifras = Math.max(...quotation.items.map((i) => String(i.quantity).length), 1);
+    const anchoCant = cifras > 2 ? `${cifras * 13 + 2}px` : "0px";
     const { payments, gross, withheld, net, pending, avance } = cuadre;
 
     return (
@@ -175,11 +178,11 @@ export default function QuotationDetails() {
                                 <p>Elaborado por <br /><b>{quotation.elaboratedBy || "No especificado"}</b></p>
                             </section>
                             {quotation.projectDescription && <p className="uc-proyecto">{quotation.projectDescription}</p>}
-                            <ol className="uc-equipos" aria-label="Equipos y trabajos">{quotation.items.map((item, i) => <Renglon key={item.id ?? i} item={item} />)}</ol>
+                            <ol className="uc-equipos" style={{ "--cant": anchoCant }} aria-label="Equipos y trabajos">{quotation.items.map((item, i) => <Renglon key={item.id ?? i} item={item} />)}</ol>
                             <dl className="uc-totales">
                                 <div><dt>Subtotal</dt><dd>{formatCurrency(quotation.subtotal)}</dd></div>
                                 <div><dt>IVA (12%)</dt><dd>{formatCurrency(quotation.tax)}</dd></div>
-                                <div className="es-gran tit"><dt>Total</dt><dd>{formatCurrency(quotation.total)}</dd></div>
+                                <div className="es-gran tit"><dt>Total</dt><dd className={claseMonto(quotation.total).trim()}>{formatCurrency(quotation.total)}</dd></div>
                             </dl>
                             <section className="uc-cond2" aria-labelledby="uc-cond">
                                 <h2 className="tit" id="uc-cond">Condiciones</h2>

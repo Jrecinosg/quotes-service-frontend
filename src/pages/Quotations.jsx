@@ -5,6 +5,7 @@ import { quotationService } from "../services/quotation.service";
 import { formatQuotationId, formatCurrency } from "../utils/formatters";
 import { claseMonto } from "../utils/cotizacion";
 import { fechaCorta, plural, vigenciaDe } from "../utils/vigencia";
+import { useMedia } from "../utils/useMedia";
 import { useAuth } from "../context/AuthContext";
 import { useAvisos } from "../components/plataforma/avisos";
 import ConfirmarBorrado from "../components/plataforma/ConfirmarBorrado";
@@ -20,13 +21,13 @@ const sumar = (lista) => lista.reduce((acc, q) => acc + (Number(q.total) || 0), 
 
 // Agrupar por empresa y sumar lo vigente solo tiene sentido con el conjunto completo: se piden todas las páginas que haya.
 const traerTodas = async (busqueda) => {
-    const todas = [];
+    const todas = new Map(); // por id: si alguien crea o borra una mientras se piden las páginas, una misma puede venir en dos
     for (let pagina = 1; pagina <= MAX_PAGINAS; pagina += 1) {
         const r = await quotationService.getAll(pagina, POR_PETICION, busqueda);
-        todas.push(...(r.data || []));
+        for (const q of r.data || []) todas.set(q.id, q);
         if (pagina >= (r.totalPages || 1)) break;
     }
-    return todas;
+    return [...todas.values()];
 };
 
 function Hoja({ q, i, onEliminar }) {
@@ -63,7 +64,7 @@ function Empresa({ g, i, abierta, completa, onAbrir, onVerTodas, onEliminar }) {
                 {g.lista.slice(0, 3).map((q, k) => <i key={q.id} className="cot-asoma" style={{ "--k": k }} aria-hidden="true" />)}
                 <span className="cot-frente">
                     <span className="cot-nombre">
-                        <b className="tit">{nombre}</b>
+                        <b className="tit" title={nombre}>{nombre}</b>
                         <span>
                             {cuantas(g.lista.length)}
                             {g.proxima?.vig.estado === "pronto" && <>, <span className="vig-texto">una {g.proxima.vig.texto.toLowerCase()}</span></>}
@@ -87,7 +88,7 @@ function Empresa({ g, i, abierta, completa, onAbrir, onVerTodas, onEliminar }) {
                     <b className={`tit junto${claseMonto(g.dinero)}`}>{formatCurrency(g.dinero)}</b>
                     <span>{g.vigentes.length ? `en ${plural(g.vigentes.length, "cotización vigente", "cotizaciones vigentes")}` : "sin cotizaciones vigentes"}</span>
                 </span>
-                <span className={`cot-nombre ${nombre.length > 34 ? "es-extenso" : ""}`}><b className="tit">{nombre}</b><span>{cuantas(g.lista.length)}</span></span>
+                <span className={`cot-nombre ${nombre.length > 34 ? "es-extenso" : ""}`}><b className="tit" title={nombre}>{nombre}</b><span>{cuantas(g.lista.length)}</span></span>
                 <span className="flecha"><ChevronDown aria-hidden="true" /></span>
             </button>
             <ul className="cot-hojas">{visibles.map((q, k) => <Hoja key={q.id} q={q} i={k} onEliminar={onEliminar} />)}</ul>
@@ -118,6 +119,7 @@ export default function Quotations() {
     const [completas, setCompletas] = useState(() => new Set());
     const [backfilling, setBackfilling] = useState(false);
     const [porEliminar, setPorEliminar] = useState(null);
+    const angosto = useMedia("(max-width: 480px)");
     const peticion = useRef(0);
     const primera = useRef(true);
 
@@ -224,7 +226,7 @@ export default function Quotations() {
             <div className="cot-busca entra" style={{ "--i": 1 }}>
                 <label className="busca">
                     <Search aria-hidden="true" />
-                    <input type="search" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder="Buscar por cliente, número o proyecto" aria-label="Buscar por cliente, número o proyecto" />
+                    <input type="search" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder={angosto ? "Cliente, número o proyecto" : "Buscar por cliente, número o proyecto"} aria-label="Buscar por cliente, número o proyecto" />
                 </label>
             </div>
 

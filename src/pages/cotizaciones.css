@@ -3,7 +3,7 @@
 .cot-cab { display: flex; flex-wrap: wrap; gap: 14px 24px; justify-content: space-between; align-items: center; }
 .cot-cab > div:first-child { flex: 1 1 380px; }
 .cot-cab h1 { font-size: clamp(34px, 4.6cqi, 50px); }
-.cot-cab p { margin-top: 6px; font-size: 17px; font-weight: 600; color: var(--ink2); }
+.cot-cab p { text-wrap: balance; margin-top: 6px; font-size: 17px; font-weight: 600; color: var(--ink2); }
 .cot-cab p b { font-weight: 800; color: var(--ink); white-space: nowrap; }
 .cot-cab p .vig-texto { color: var(--warn); }
 .cot-cab p .hueso { display: inline-block; width: 260px; max-width: 70vw; height: 16px; background: var(--line2); opacity: .45; }
@@ -67,23 +67,33 @@
 .cot-cerrada.es-espera { pointer-events: none; }
 .cot-espera .cot-frente .hueso { background: var(--sup); opacity: .6; }
 
+/* panel mediano: el monto baja para no quedar debajo de la flecha */
+@container main (max-width: 1000px) {
+  .cot-lomo .cot-dinero { justify-content: flex-end; padding-bottom: 30px; }
+  .cot-lomo .cot-dinero b { font-size: clamp(31px, 3.5cqi, 35px); }
+  .cot-lomo .cot-dinero b.es-largo { font-size: clamp(24px, 2.9cqi, 28px); }
+}
 @container main (max-width: 860px) {
   .cot-hojas { grid-template-columns: 1fr 1fr; }
-  .cot-lomo .cot-dinero { justify-content: flex-end; padding-bottom: 30px; }
   .cot-lomo .cot-dinero b { font-size: 31px; }
   .cot-lomo .cot-dinero b.es-largo { font-size: 24px; }
   .cot-papel { min-height: 240px; }
   .cot-monto { font-size: 30px; }
   .cot-monto.es-largo { font-size: 25px; }
 }
-@container main (max-width: 640px) {
-  .cot-acciones { width: 100%; }
-  .cot-acciones .bot { flex: 1; }
+/* tableta vertical y celular: la carpeta abierta se apila, el dinero en su propia franja */
+@container main (max-width: 740px) {
   .cot-lomo { height: auto; flex-direction: column; align-items: flex-start; padding: 22px 20px 0; }
   .cot-lomo .cot-nombre, .cot-lomo .cot-dinero { width: auto; }
   .cot-pliegue-n, .cot-pliegue-a { display: none; }
+  .cot-hojas { padding: 22px 20px 24px; }
+  .cot-mas { width: calc(100% - 40px); margin: -4px 20px 20px; }
   .cot-lomo .cot-nombre { padding-right: 50px; }
   .cot-lomo .cot-dinero { position: relative; order: 2; align-self: stretch; margin: 18px -20px 0; padding: 16px 20px; border-top: 9px solid #FF8A00; clip-path: none; }
+}
+@container main (max-width: 640px) {
+  .cot-acciones { width: 100%; }
+  .cot-acciones .bot { flex: 1; }
   .cot-hojas { grid-template-columns: 1fr; padding: 18px; }
   .cot-mas { width: calc(100% - 36px); margin: 0 18px 18px; }
   .cot-papel { min-height: 220px; }

@@ -13,7 +13,7 @@ export const sinMiles = (v) => (/^\d{1,3}(,\d{3})+(\.\d*)?$/.test(limpio(v)) ? l
 export const REGLAS = {
   quantity: { vale: (v) => esEntero(v) && numero(v) >= 1, texto: "Cantidad: un número entero, mínimo 1." },
   listPrice: { vale: (v) => limpio(v) === "" || esDecimal2(v), texto: "Precio: desde 0 y con 2 decimales como máximo. Los centavos van con punto." },
-  discount: { vale: (v) => limpio(v) === "" || (esEntero(v) && numero(v) <= 100), texto: "Descuento: un número entero de 0 a 100." },
+  discount: { vale: (v) => limpio(v) === "" || (esDecimal2(v) && numero(v) <= 100), texto: "Descuento: de 0 a 100, con 2 decimales como máximo. Los decimales van con punto." },
 };
 export const CAMPOS = Object.keys(REGLAS);
 export const camposMalos = (it) => CAMPOS.filter((k) => !REGLAS[k].vale(it[k]));
