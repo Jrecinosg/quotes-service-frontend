@@ -117,8 +117,9 @@ export function armarDiario({ project, entries, photoData = new Map(), issuedOn 
   };
 }
 
-// Una línea de tabla: texto sin saltos ni viñetas.
-const enUnaLinea = (t) => String(t || "").split(/\r?\n/).map((l) => l.trim().replace(/^[-*•]\s+/, "")).filter(Boolean).join(" ");
+// Una línea de tabla: texto sin saltos ni viñetas. Los renglones sin puntuación final se separan con punto y coma.
+const enUnaLinea = (t) => String(t || "").split(/\r?\n/).map((l) => l.trim().replace(/^[-*•]\s+/, "")).filter(Boolean)
+  .map((l, i, todas) => (i < todas.length - 1 && /[\p{L}\p{N}%)»"]$/u.test(l) ? `${l};` : l)).join(" ");
 const SOLO_FOTOS = "Registro fotográfico (ver informe diario).";
 const diasTexto = (isos) => {
   const d = [...new Set(isos)].sort().map((x) => String(Number(x.slice(8, 10))));
