@@ -1,34 +1,108 @@
-import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { ArrowLeft, Activity, LogIn, Download, MessageSquarePlus, ChevronLeft, ChevronRight, RotateCcw, AlertTriangle } from 'lucide-react';
-import { activityService } from '../services/activity.service';
-import { clientService } from '../services/client.service';
+import { createElement, useEffect, useMemo, useRef, useState } from "react";
+import { Activity, ChevronDown, ChevronLeft, ChevronRight, Download, LogIn, MessageSquarePlus, RotateCcw } from "lucide-react";
+import { activityService } from "../services/activity.service";
+import { clientService } from "../services/client.service";
+import "./actividad.css";
 
-// REGISTRO INTERNO DE ACTIVIDAD del portal del cliente. Solo ADMIN (ruta con AdminRoute + el servidor responde 403 a
-// cualquier otro rol). Solo lectura: no hay botones para editar ni borrar (el servidor tampoco tiene esas rutas).
+// REGISTRO INTERNO DE ACTIVIDAD del portal del cliente. Solo ADMIN (ruta con AdminRoute + el servidor responde 403 a cualquier otro rol).
+// Solo lectura: no hay botones para editar ni borrar (el servidor tampoco tiene esas rutas).
 const TIPOS = {
-  INGRESO: { label: 'Ingreso', Icon: LogIn, chip: 'bg-info/15 text-info' },
-  DESCARGA: { label: 'Descarga', Icon: Download, chip: 'bg-ok/15 text-ok' },
-  SOLICITUD: { label: 'Solicitud', Icon: MessageSquarePlus, chip: 'bg-accent/15 text-accent' },
+  INGRESO: { uno: "Ingreso", varios: "Ingresos", icono: LogIn },
+  DESCARGA: { uno: "Descarga", varios: "Descargas", icono: Download },
+  SOLICITUD: { uno: "Solicitud", varios: "Solicitudes", icono: MessageSquarePlus },
 };
-
-const FILTROS_VACIOS = { desde: '', hasta: '', clientId: '', tipo: '' };
+const FILTROS_VACIOS = { desde: "", hasta: "", clientId: "", tipo: "" };
 
 // Fecha y hora en Guatemala, sin depender de la zona del equipo de quien mira.
-const fechaHora = (iso) => new Intl.DateTimeFormat('es-GT', {
-  timeZone: 'America/Guatemala', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true,
-}).format(new Date(iso));
+const formato = (opciones) => { const f = new Intl.DateTimeFormat("es-GT", { timeZone: "America/Guatemala", ...opciones }); return (x) => f.format(new Date(x)); };
+const hora = formato({ hour: "2-digit", minute: "2-digit", hour12: true });
+const semana = formato({ weekday: "long" });
+const numero = formato({ day: "numeric" });
+const mes = formato({ month: "long", year: "numeric" });
+const calendario = formato({ day: "2-digit", month: "2-digit", year: "numeric" });
+const DIA = 864e5; // Guatemala no cambia de horario: un día siempre son 24 horas
+
+// Seguidos y del mismo día: mismo panel; seguidos y de la misma persona: misma visita. El orden del servidor no cambia.
+const porDias = (eventos) => {
+  const dias = [];
+  for (const e of eventos) {
+    const clave = calendario(e.createdAt);
+    let dia = dias[dias.length - 1];
+    if (dia?.clave !== clave) dias.push(dia = { clave, fecha: e.createdAt, visitas: [] });
+    let visita = dia.visitas[dia.visitas.length - 1];
+    if (!visita || visita.email !== e.email || visita.empresa !== e.clientName) dia.visitas.push(visita = { email: e.email, empresa: e.clientName, eventos: [] });
+    visita.eventos.push(e);
+  }
+  return dias;
+};
+
+function Visita({ email, empresa, eventos }) {
+  const arroba = Math.max(0, String(email).indexOf("@"));
+  return (
+    <div className="act-visita">
+      <div>
+        <h3 className={empresa ? undefined : "es-falta"}>{empresa || "Sin empresa"}</h3>
+        {email && <p>{email.slice(0, arroba)}<wbr />{email.slice(arroba)}</p>}
+      </div>
+      <ul className="act-eventos">
+        {eventos.map((e) => {
+          const tipo = TIPOS[e.type] ? e.type : "INGRESO";
+          return (
+            <li key={e.id} className={`act-${tipo}`}>
+              <i className="act-punto">{createElement(TIPOS[tipo].icono, { "aria-hidden": true })}</i>
+              <div className="act-hora"><time dateTime={e.createdAt}>{hora(e.createdAt)}</time><span>{TIPOS[tipo].uno}</span></div>
+              <div className="act-que"><p>{e.detail}</p>{e.projectName && <small>{e.projectName}</small>}</div>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+function Dia({ dia, i }) {
+  const { clave, fecha, visitas } = dia;
+  const [ahora] = useState(() => Date.now());
+  const esHoy = clave === calendario(ahora);
+  const antes = esHoy ? "Hoy, " : clave === calendario(ahora - DIA) ? "Ayer, " : "";
+  const nombre = semana(fecha);
+  return (
+    <section className={`act-dia entra ${esHoy ? "es-hoy" : ""}`} style={{ "--i": Math.min(i, 4) + 1 }}>
+      <header>
+        <span className="act-hoja tit" aria-hidden="true">{numero(fecha)}</span>
+        <div>
+          <h2 className="tit">{antes ? antes + nombre : nombre[0].toUpperCase() + nombre.slice(1)}</h2>
+          <p>{numero(fecha)} de {mes(fecha)}</p>
+        </div>
+      </header>
+      {visitas.map((v) => <Visita key={v.eventos[0].id} {...v} />)}
+    </section>
+  );
+}
+
+const Hueso = ({ w, h }) => <i className="hueso" style={{ width: w, height: h }} />;
+const Espera = () => [2, 3].map((n) => (
+  <section key={n} className="act-dia" aria-hidden="true">
+    <header><Hueso w={58} h={58} /><Hueso w="28%" h={20} /></header>
+    {Array.from({ length: n }, (_, k) => <div key={k} className="act-visita"><div><Hueso w="82%" h={16} /><br /><Hueso w="64%" h={12} /></div><div><Hueso w="90%" h={16} /><br /><Hueso w="56%" h={12} /></div></div>)}
+  </section>
+));
+
+const Aviso = ({ titulo, children, ...resto }) => <div className="act-aviso entra" {...resto}><h2 className="tit">{titulo}</h2>{children}</div>;
 
 export default function AdminActividad() {
   const [filtros, setFiltros] = useState(FILTROS_VACIOS);
   const [page, setPage] = useState(1);
+  const [intento, setIntento] = useState(0);
   const [clients, setClients] = useState([]);
-  // Respuesta de la última consulta, marcada con los filtros que la pidieron: "cargando" = aún no llega la de los actuales.
+  const [abierto, setAbierto] = useState(false); // en celular los filtros se despliegan
+  // Respuesta de la última consulta, marcada con los filtros que la pidieron. Mientras llega la nueva se ve la anterior, atenuada.
   const [res, setRes] = useState({ clave: null, data: null, error: null }); // error: { sinMigrar, texto }
-  const clave = JSON.stringify({ ...filtros, page });
+  const clave = JSON.stringify({ ...filtros, page, intento });
   const loading = res.clave !== clave;
-  const data = loading ? null : res.data;
+  const { data } = res;
   const error = loading ? null : res.error;
+  const zonas = useRef(null);
 
   useEffect(() => {
     clientService.getAll().then(setClients).catch(() => {});
@@ -45,137 +119,86 @@ export default function AdminActividad() {
           clave,
           data: null,
           error: {
-            sinMigrar: r?.status === 503 && r?.data?.code === 'REGISTRO_SIN_MIGRAR',
-            texto: r?.data?.error || 'No se pudo cargar el registro. Revisa tu conexión e inténtalo de nuevo.',
+            sinMigrar: r?.status === 503 && r?.data?.code === "REGISTRO_SIN_MIGRAR",
+            texto: r?.data?.error || "Revise su conexión e intente de nuevo.",
           },
         });
       });
     return () => { vivo = false; };
   }, [filtros, page, clave]);
 
-  const cambiar = (campo) => (e) => { setPage(1); setFiltros((f) => ({ ...f, [campo]: e.target.value })); };
-  const hayFiltros = Object.values(filtros).some(Boolean);
+  // Al cambiar de filtro o de página se vuelve al inicio del registro.
+  const pedir = (nuevos, pagina = 1) => {
+    setFiltros(nuevos);
+    setPage(pagina);
+    if (zonas.current?.getBoundingClientRect().top < 0) zonas.current.scrollIntoView();
+  };
+  const cambiar = (campo, valor) => pedir({ ...filtros, [campo]: valor });
+  const puestos = Object.values(filtros).filter(Boolean).length;
+  const quitarFiltros = () => pedir(FILTROS_VACIOS);
+
+  const dias = useMemo(() => porDias(data?.items || []), [data]);
   const total = data?.total || 0;
-  const desdeN = total ? (data.page - 1) * data.pageSize + 1 : 0;
   const hastaN = total ? Math.min(data.page * data.pageSize, total) : 0;
+  const rango = total > 0 && <><b>{(data.page - 1) * data.pageSize + 1} a {hastaN}</b> de {total} {total === 1 ? "evento" : "eventos"}</>;
+
+  let registro;
+  if (error) {
+    registro = error.sinMigrar ? (
+      <Aviso titulo="El registro todavía no está activado"><p>Falta preparar la base de datos para guardar la actividad (un paso que autoriza el dueño del sistema). Mientras tanto el portal funciona normal, pero no se anota nada.</p></Aviso>
+    ) : (
+      <Aviso titulo="No se pudo cargar el registro" role="alert"><p>{error.texto}</p><button type="button" className="bot bot-azul" onClick={() => setIntento((n) => n + 1)}>Reintentar</button></Aviso>
+    );
+  } else if (!data) registro = <Espera />;
+  else if (!total) {
+    registro = puestos ? (
+      <Aviso titulo="No hay eventos con estos filtros"><p>Pruebe con otras fechas, otra empresa u otro tipo.</p><button type="button" className="bot bot-linea" onClick={quitarFiltros}>Quitar filtros</button></Aviso>
+    ) : <Aviso titulo="Todavía no hay actividad"><p>Aquí aparecerá cada ingreso, descarga y solicitud de los clientes en el portal.</p></Aviso>;
+  } else {
+    registro = (
+      <>
+        {dias.map((d, i) => <Dia key={d.clave} dia={d} i={i} />)}
+        {total > data.pageSize && (
+          <nav className="act-paginas" aria-label="Páginas">
+            <span className="act-rango">{rango}</span>
+            <button type="button" className="bot bot-linea" disabled={loading || page <= 1} onClick={() => pedir(filtros, page - 1)}><ChevronLeft aria-hidden="true" />Anterior</button>
+            <button type="button" className="bot bot-linea" disabled={loading || hastaN >= total} onClick={() => pedir(filtros, page + 1)}>Siguiente<ChevronRight aria-hidden="true" /></button>
+          </nav>
+        )}
+      </>
+    );
+  }
 
   return (
-    <div className="max-w-6xl mx-auto space-y-6">
-      <div>
-        <Link to="/app/admin" className="inline-flex items-center gap-1 text-sm text-ink-muted hover:text-ink">
-          <ArrowLeft size={16} /> Gestión de usuarios
-        </Link>
-        <h1 className="title-xl mt-2">Registro de <span className="serif-accent">actividad</span></h1>
-        <p className="text-ink-muted">
-          Quién entró al portal del cliente, qué descargó y qué solicitudes creó. Es un registro: nadie puede editar ni borrar estas filas.
-        </p>
-      </div>
-
-      <div className="card p-5">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 items-end">
-          <div>
-            <label htmlFor="act-desde" className="block text-sm font-medium text-ink-2 mb-1">Desde</label>
-            <input id="act-desde" type="date" value={filtros.desde} max={filtros.hasta || undefined} onChange={cambiar('desde')} className="field w-full py-2" />
+    <div className="pantalla act">
+      <header className="act-cab entra">
+        <h1 className="tit">Actividad del portal</h1>
+        <p className="act-rango" role="status">{!error && rango}</p>
+      </header>
+      <div className="act-zonas" ref={zonas}>
+        <aside className={`act-filtros entra ${abierto ? "es-abierto" : ""}`} style={{ "--i": 1 }} aria-label="Filtros">
+          <button type="button" className="bot bot-linea act-abre" aria-expanded={abierto} onClick={() => setAbierto((v) => !v)}>{puestos ? `Filtros (${puestos})` : "Filtrar"}<ChevronDown aria-hidden="true" /></button>
+          <div className="act-tipos" role="group" aria-label="Tipo de evento">
+            <button type="button" aria-pressed={!filtros.tipo} onClick={() => cambiar("tipo", "")}><Activity aria-hidden="true" />Todo</button>
+            {Object.entries(TIPOS).map(([tipo, { varios, icono }]) => (
+              <button key={tipo} type="button" className={`act-${tipo}`} aria-pressed={filtros.tipo === tipo} onClick={() => cambiar("tipo", tipo)}>{createElement(icono, { "aria-hidden": true })}{varios}</button>
+            ))}
           </div>
-          <div>
-            <label htmlFor="act-hasta" className="block text-sm font-medium text-ink-2 mb-1">Hasta</label>
-            <input id="act-hasta" type="date" value={filtros.hasta} min={filtros.desde || undefined} onChange={cambiar('hasta')} className="field w-full py-2" />
+          <div className="act-campo">
+            <label htmlFor="act-cliente">Empresa</label>
+            <span>
+              <select id="act-cliente" value={filtros.clientId} onChange={(e) => cambiar("clientId", e.target.value)}>
+                <option value="">Todas</option>
+                {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+              <ChevronDown aria-hidden="true" />
+            </span>
           </div>
-          <div>
-            <label htmlFor="act-cliente" className="block text-sm font-medium text-ink-2 mb-1">Empresa</label>
-            <select id="act-cliente" value={filtros.clientId} onChange={cambiar('clientId')} className="field w-full py-2">
-              <option value="">Todas</option>
-              {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
-          </div>
-          <div>
-            <label htmlFor="act-tipo" className="block text-sm font-medium text-ink-2 mb-1">Tipo de evento</label>
-            <select id="act-tipo" value={filtros.tipo} onChange={cambiar('tipo')} className="field w-full py-2">
-              <option value="">Todos</option>
-              {Object.entries(TIPOS).map(([k, t]) => <option key={k} value={k}>{t.label}</option>)}
-            </select>
-          </div>
-          <button type="button" className="btn btn-ghost" disabled={!hayFiltros} onClick={() => { setPage(1); setFiltros(FILTROS_VACIOS); }}>
-            <RotateCcw size={16} /> Quitar filtros
-          </button>
-        </div>
-      </div>
-
-      <div className="card overflow-hidden">
-        <div className="px-6 py-4 border-b border-surface-border flex items-center justify-between gap-4 flex-wrap">
-          <h2 className="text-lg font-semibold text-ink flex items-center gap-2">
-            <Activity size={18} className="text-info" /> Eventos
-          </h2>
-          {!loading && !error && (
-            <span className="text-sm text-ink-muted">{total ? `${desdeN}–${hastaN} de ${total}` : 'Sin eventos'}</span>
-          )}
-        </div>
-
-        {error ? (
-          <div className="px-6 py-10 flex items-start gap-3 max-w-2xl">
-            <AlertTriangle size={20} className={error.sinMigrar ? 'text-warn shrink-0 mt-0.5' : 'text-bad shrink-0 mt-0.5'} />
-            <div>
-              <p className="font-medium text-ink">{error.sinMigrar ? 'El registro todavía no está activado' : 'No se pudo cargar el registro'}</p>
-              <p className="text-sm text-ink-muted mt-1">
-                {error.sinMigrar
-                  ? 'Falta preparar la base de datos para guardar la actividad (un paso que autoriza el dueño del sistema). Mientras tanto el portal funciona normal, pero no se anota nada.'
-                  : error.texto}
-              </p>
-            </div>
-          </div>
-        ) : loading ? (
-          <div className="px-6 py-10 text-center text-ink-muted">Cargando registro...</div>
-        ) : total === 0 ? (
-          <div className="px-6 py-10 text-center text-ink-muted">
-            {hayFiltros ? 'No hay eventos con estos filtros.' : 'Todavía no hay actividad de clientes en el portal.'}
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead className="bg-surface-base text-ink-2 uppercase text-xs font-bold">
-                <tr>
-                  <th className="px-6 py-3 whitespace-nowrap">Fecha y hora</th>
-                  <th className="px-6 py-3">Tipo</th>
-                  <th className="px-6 py-3">Empresa</th>
-                  <th className="px-6 py-3">Persona</th>
-                  <th className="px-6 py-3">Detalle</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-surface-border">
-                {data.items.map((f) => {
-                  const t = TIPOS[f.type] || TIPOS.INGRESO;
-                  return (
-                    <tr key={f.id} className="hover:bg-surface-hover transition-colors align-top">
-                      <td className="px-6 py-3 text-sm text-ink-2 whitespace-nowrap tabular-nums">{fechaHora(f.createdAt)}</td>
-                      <td className="px-6 py-3">
-                        <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-bold ${t.chip}`}>
-                          <t.Icon size={12} /> {t.label}
-                        </span>
-                      </td>
-                      <td className="px-6 py-3 text-sm text-ink">{f.clientName || <span className="text-ink-muted">Sin empresa</span>}</td>
-                      <td className="px-6 py-3 text-sm text-ink-2 whitespace-nowrap">{f.email}</td>
-                      <td className="px-6 py-3 text-sm text-ink">
-                        {f.detail}
-                        {f.projectName && <span className="block text-xs text-ink-muted mt-0.5">{f.projectName}</span>}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-
-        {!error && total > (data?.pageSize || 0) && (
-          <div className="px-6 py-3 border-t border-surface-border flex items-center justify-end gap-2">
-            <button type="button" className="btn btn-secondary" disabled={loading || page <= 1} onClick={() => setPage((p) => p - 1)}>
-              <ChevronLeft size={16} /> Anterior
-            </button>
-            <button type="button" className="btn btn-secondary" disabled={loading || hastaN >= total} onClick={() => setPage((p) => p + 1)}>
-              Siguiente <ChevronRight size={16} />
-            </button>
-          </div>
-        )}
+          <div className="act-campo"><label htmlFor="act-desde">Desde</label><input id="act-desde" type="date" value={filtros.desde} max={filtros.hasta || undefined} onChange={(e) => cambiar("desde", e.target.value)} /></div>
+          <div className="act-campo"><label htmlFor="act-hasta">Hasta</label><input id="act-hasta" type="date" value={filtros.hasta} min={filtros.desde || undefined} onChange={(e) => cambiar("hasta", e.target.value)} /></div>
+          <button type="button" className="bot bot-linea" disabled={!puestos} onClick={quitarFiltros}><RotateCcw aria-hidden="true" />Quitar filtros</button>
+        </aside>
+        <div className={`act-registro ${loading && data ? "se-actualiza" : ""}`} aria-busy={loading}>{registro}</div>
       </div>
     </div>
   );
