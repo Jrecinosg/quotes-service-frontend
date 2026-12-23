@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { ChevronDown, Undo2 } from "lucide-react";
 import { formatRequestId } from "../utils/formatters";
 import { ETAPAS, NOMBRE, dia, diasDe, porAtencion } from "../utils/solicitudes";
@@ -12,7 +12,7 @@ const VACIO = { PENDING: "Nada pendiente", IN_PROGRESS: "Nada en proceso", DONE:
 const hace = (n) => (n < 1 ? "De hoy" : n === 1 ? "De ayer" : `Hace ${n} días`);
 
 function Abrir({ r }) {
-  const { search } = window.location;
+  const { search } = useLocation(); // con los filtros puestos, para volver a ellos
   return <Link className="soli-titulo" draggable={false} data-abre={r.id} to={`/app/requests/${r.id}`} state={{ busqueda: search }} title={r.title}>{r.title}</Link>;
 }
 

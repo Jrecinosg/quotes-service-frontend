@@ -113,7 +113,7 @@ body:has(.soli) .aviso-breve.is-visible { transform: translate(-50%, 0); }
 .soli-texto { margin-top: 8px; font-size: 16px; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
 .soli-autor { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 30px; font-size: 14px; font-weight: 600; color: var(--ink2); white-space: nowrap; }
 .soli-autor > span { overflow: hidden; text-overflow: ellipsis; }
-.soli-autor a { flex: 0 1 auto; min-width: 0; display: flex; gap: 6px; align-items: center; min-height: 30px; font-weight: 800; color: var(--info); text-decoration: underline; text-underline-offset: 4px; }
+.soli-autor a { flex: none; max-width: 62%; display: flex; gap: 6px; align-items: center; min-height: 30px; font-weight: 800; color: var(--info); text-decoration: underline; text-underline-offset: 4px; }
 .soli-autor a span { overflow: hidden; text-overflow: ellipsis; }
 .soli-autor a span:last-child { flex: none; max-width: 100%; }
 .soli-autor a svg { font-size: 13px; }
