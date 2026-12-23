@@ -1,0 +1,105 @@
+/* DASHBOARD (aprobado 2026-12-22): la semana hecha con cubos arriba, los totales, las últimas cotizaciones y el tiempo por solicitud. */
+.das-semana { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 10px; min-height: 330px; overflow: hidden; border-radius: 26px; color: #fff; background: radial-gradient(70% 120% at 0 100%, #123F7C, transparent), var(--marino); box-shadow: var(--pop); }
+[data-theme="noche"] .das-semana { box-shadow: inset 0 0 0 1px #33507C, 0 24px 40px -20px #000; }
+.das-saludo { display: flex; flex-direction: column; justify-content: center; min-width: 0; padding: 32px 0 32px 32px; }
+.das-hoy { font-size: 14.5px; font-weight: 700; color: var(--marino-txt); }
+.das h1 { margin-top: 10px; font-size: clamp(30px, 4cqi, 46px); overflow-wrap: anywhere; }
+.das-resumen { max-width: 34ch; min-height: 51px; margin-top: 14px; font-size: 17px; line-height: 1.5; color: #D7E3F2; text-wrap: pretty; }
+.das-resumen b { font-weight: 800; color: #fff; white-space: nowrap; }
+.das-resumen .hueso { width: 100%; height: 14px; margin-top: 7px; background: #2A4A78; }
+.das-resumen .hueso + .hueso { width: 64%; margin-top: 12px; }
+.das-botones { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
+
+.das-torres { display: flex; flex-direction: column; min-width: 0; padding: 20px 22px 14px 0; }
+.das-leyenda { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px 16px; min-height: 22px; font-size: 14px; font-weight: 700; color: #D7E3F2; }
+.das-leyenda b { margin-right: auto; padding-left: 22px; font-weight: 800; color: #fff; }
+.das-leyenda .das-pista { display: none; }
+.das-leyenda span { display: flex; gap: 7px; align-items: center; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.das-leyenda i { width: 13px; height: 14px; background: #FF8A00; clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%); }
+.das-leyenda span + span i { background: #19A7FF; }
+.pantalla .das-torres svg { flex: 1; width: 100%; height: 250px; min-height: 0; margin-top: 8px; }
+.das-torres text { font: 700 13px var(--ui); fill: #D7E3F2; text-anchor: middle; }
+.das-torres .es-total { font: 800 17px var(--tit); fill: #fff; }
+.das-piso { fill: #1D4273; }
+.das-torres .es-elegido .das-piso { fill: #3E6CAB; }
+.das-torres .es-elegido text { fill: #fff; }
+
+.das-cifras { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 24px 0 28px; }
+.das-cifras a { padding: 8px 20px; border-left: 2px solid var(--line2); transition: border-color .15s; }
+.das-cifras a:hover { border-color: var(--naranja); }
+.das-cifras span { display: block; font-weight: 800; font-size: 15px; }
+.das-cifras b { display: block; min-height: 42px; margin: 4px 0; font-size: 38px; }
+.das-cifras .hueso { width: 84px; height: 30px; margin: 6px 0; background: var(--line2); opacity: .45; }
+.das-cifras small { display: block; font-size: 14px; font-weight: 600; line-height: 1.4; color: var(--ink2); }
+
+.das-dos { display: grid; grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr); gap: 28px; }
+.das-panel { display: flex; flex-direction: column; min-width: 0; padding: 22px 24px; border-radius: 26px; background: var(--sup); box-shadow: var(--carta); }
+.das-panel > header { display: flex; gap: 16px; align-items: flex-start; justify-content: space-between; }
+.das-panel h2 { font-size: 20px; line-height: 1.2; text-wrap: balance; }
+.das-panel > header p { margin-top: 4px; font-size: 14.5px; font-weight: 600; color: var(--ink2); }
+.das-todas { flex: none; display: flex; align-items: center; min-height: 44px; margin: -8px 0; font-weight: 800; color: var(--info); }
+.das-todas:hover { text-decoration: underline; text-underline-offset: 4px; }
+.das-nada, .das-falla { margin: auto; padding: 32px 0; text-align: center; font-weight: 600; color: var(--ink2); text-wrap: balance; }
+.das-falla .bot { margin-top: 14px; }
+
+.das-titulos, .das-fila { display: grid; grid-template-columns: minmax(0, 1fr) 76px 122px 132px; gap: 16px; align-items: center; }
+.das-titulos { margin-top: 16px; padding-bottom: 8px; border-bottom: 1px solid var(--line2); font-size: 14px; font-weight: 700; color: var(--ink2); }
+.das-titulos span:nth-child(3) { text-align: right; }
+.das-lista { flex: 1; display: grid; grid-auto-rows: minmax(66px, 1fr); margin-bottom: -10px; }
+.das-lista li { display: grid; }
+.das-lista li + li { border-top: 1px solid var(--line); }
+.das-fila { margin: 0 -12px; padding: 10px 12px; border-radius: 12px; transition: background .15s; }
+a.das-fila:hover { background: var(--sup2); }
+.das-fila:focus-visible { outline-offset: -3px; border-radius: 12px; }
+.das-fila.es-espera { margin: 0; padding: 10px 0; grid-template-columns: minmax(0, 1fr); }
+.das-fila .hueso { height: 14px; }
+.das-cliente b { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-weight: 800; font-size: 15px; line-height: 1.3; overflow-wrap: anywhere; }
+.das-cliente small { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical; margin-top: 1px; font-size: 14px; font-weight: 600; line-height: 1.3; color: var(--ink2); overflow-wrap: anywhere; }
+.das-folio { font-weight: 800; color: var(--info); }
+.das-total { text-align: right; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.das-vigencia { font-size: 14px; line-height: 1.3; }
+
+.das-meses { display: grid; gap: 12px; margin: 18px 0 20px; }
+.das-meses li { display: grid; grid-template-columns: minmax(34px, auto) minmax(0, 1fr) 104px; gap: 10px; align-items: center; min-height: 42px; font-weight: 700; }
+.das-barra i { display: block; height: 16px; border-radius: 4px; background: var(--azul); }
+[data-theme="noche"] .das-barra i { background: #2E7BFF; }
+.das-meses li:last-child .das-barra i { background: var(--naranja); }
+.das-meses li > :last-child:not(.hueso) { text-align: right; line-height: 1.35; font-variant-numeric: tabular-nums; }
+.das-meses b { font-weight: 800; }
+.das-meses small { display: block; white-space: nowrap; font-size: 14px; font-weight: 600; color: var(--ink2); }
+.das-meses .hueso { height: 14px; }
+.das-accesos { display: grid; gap: 8px; margin-top: auto; }
+.das-accesos .bot { justify-content: flex-start; }
+
+@container main (max-width: 900px) {
+  .das-semana, .das-dos { grid-template-columns: minmax(0, 1fr); }
+  .das-saludo { padding: 28px 28px 0; }
+  .das-torres { padding: 8px 20px 14px; }
+  .das-leyenda { justify-content: flex-start; padding-left: 8px; }
+  .das-leyenda b { flex: 1 0 100%; padding: 0; }
+  .das-leyenda .das-pista { display: block; font-weight: 600; color: var(--marino-txt); }
+  .das-leyenda { min-height: 46px; align-content: flex-end; }
+  .das-accesos { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .das-accesos .bot { justify-content: center; padding: 0 8px; }
+}
+@container main (max-width: 640px) {
+  .das-saludo { padding: 24px 20px 0; }
+  .das-torres { padding: 8px 12px 12px; }
+  .pantalla .das-torres svg { height: 152px; flex: none; }
+  .das-torres text { font-size: 23px; }
+  .das-torres .es-total { font-size: 27px; }
+  .das-cifras { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px 0; }
+  .das-cifras a { padding: 4px 8px 4px 16px; }
+  .das-cifras small { text-wrap: balance; }
+  .das-dos { gap: 18px; }
+  .das-panel { padding: 20px; border-radius: 22px; }
+  .das-titulos { display: none; }
+  .das-lista { margin-top: 10px; }
+  .das-fila { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 12px; }
+  .das-cliente { grid-column: 1 / -1; }
+  .das-folio { order: 1; }
+  .das-vigencia { order: 2; text-align: right; }
+  .das-total { order: 0; grid-column: 1 / -1; font-size: 17px; text-align: left; }
+  .das-accesos { grid-template-columns: minmax(0, 1fr); }
+  .das-accesos .bot { justify-content: flex-start; padding: 0 18px; }
+}

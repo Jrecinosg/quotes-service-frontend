@@ -20,12 +20,5 @@ export function readStoredTheme() {
   return DEFAULT_THEME;
 }
 
-// Colores para las gráficas (recharts recibe colores como texto, no variables CSS)
-const CHART = {
-  light: { tick: "#546686", grid: "#D6E0F0", blue: "#0A62FF", orange: "#F07800", cursor: "rgba(10,98,255,0.07)" },
-  noche: { tick: "#7A8DA8", grid: "#1E2A3E", blue: "#2BA0FF", orange: "#FF8A00", cursor: "rgba(255,255,255,0.05)" },
-};
-export const chartColors = (theme) => (theme === "noche" ? CHART.noche : CHART.light);
-
 export const ThemeContext = createContext({ theme: DEFAULT_THEME, setTheme: () => {} });
 export const useTheme = () => useContext(ThemeContext);
