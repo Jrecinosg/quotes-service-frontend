@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { AlertTriangle, CalendarDays, CheckCircle2, ChevronLeft, Clock, FileText, Flag, MoonStar, Pencil, Plus, RotateCcw, Trash2, UserRound } from "lucide-react";
 import BitacoraDia from "../components/BitacoraDia";
-import BitacoraEntryModal from "../components/BitacoraEntryModal";
+import BitacoraEditor from "../components/BitacoraEditor";
 import BitacoraInformeMenu from "../components/BitacoraInformeMenu";
 import BitacoraLightbox from "../components/BitacoraLightbox";
 import BitacoraPendings from "../components/BitacoraPendings";
@@ -94,7 +94,10 @@ export default function BitacoraDetail() {
   const [error, setError] = useState(""); // "" | "red" | "404"
   const [cargando, setCargando] = useState(true);
   const [logos, setLogos] = useState({});
-  const [dia, setDia] = useState(null); // null | { entry? }: agregar o editar una jornada
+  // ?dia=nuevo | ?dia=<id>: agregar o editar una jornada en su propia página; el atrás del navegador vuelve al proyecto
+  const [params] = useSearchParams();
+  const { state: venia } = useLocation();
+  const dia = params.get("dia");
   const [ventana, setVentana] = useState(null); // null | "proyecto" | "close" | "edit"
   const [visor, setVisor] = useState(null); // { entrada, i }
   const [vista, setVista] = useState("trabajo"); // en pantallas angostas: trabajo | pendientes | informes
@@ -130,7 +133,10 @@ export default function BitacoraDetail() {
   const columna = useRef(null);
   const corrida = useRef(0); // al crecer, la columna se queda donde se abrió en vez de saltar
 
+  const llegada = useRef(null); // {id, y}: recién llegado a una jornada, esa es la marcada aunque sea corta
   const marcar = useCallback(() => {
+    if (llegada.current && Math.abs(window.scrollY - llegada.current.y) < 3) { setActual(llegada.current.id); return; }
+    llegada.current = null;
     const fichas = [...(pagina.current?.querySelectorAll(".bit-dia[id]") || [])];
     if (!fichas.length) return;
     const y = barra.current.offsetHeight + window.innerHeight * 0.3;
@@ -181,9 +187,11 @@ export default function BitacoraDetail() {
     const el = document.getElementById(`bit-dia-${destino}`);
     if (!el) return;
     el.scrollIntoView({ block: "start" });
+    llegada.current = { id: destino, y: window.scrollY };
+    marcar();
     resaltar(destino);
     setDestino(null);
-  }, [destino, project, vista, resaltar]);
+  }, [destino, project, vista, dia, resaltar, marcar]);
   const verVencidos = () => {
     if (!angosta) { resaltar("pendientes"); return; }
     cambiarVista("pendientes");
@@ -193,6 +201,15 @@ export default function BitacoraDetail() {
     const tope = barra.current.offsetTop; // si ya se bajó, la vista nueva se empieza a leer desde su comienzo
     if (window.scrollY > tope + 90) requestAnimationFrame(() => barra.current?.scrollIntoView());
   };
+
+  const abrirDia = (cual) => navigate({ search: `?dia=${cual}` }, { state: { interna: true } });
+  const cerrarDia = () => { if (venia?.interna) navigate(-1); else navigate({ search: "" }, { replace: true }); };
+  // al volver del formulario: a la jornada que se editó, o al comienzo si no se guardó una nueva
+  const [diaPrevio, setDiaPrevio] = useState(dia);
+  if (dia !== diaPrevio) {
+    setDiaPrevio(dia);
+    if (!dia && diaPrevio !== "nuevo") setDestino(Number(diaPrevio));
+  }
 
   if (!project) {
     return (
@@ -244,6 +261,14 @@ export default function BitacoraDetail() {
   const agregarTitulo = soporte ? "Agregar visita" : "Agregar día";
   const fotosVisor = visor ? porId.get(visor.entrada)?.photos || [] : [];
 
+  const enEdicion = dia && (dia === "nuevo" ? {} : porId.get(Number(dia)));
+  if (enEdicion) {
+    return (
+      <BitacoraEditor key={dia} project={project} entry={dia === "nuevo" ? undefined : enEdicion} onClose={cerrarDia}
+        onSaved={async (_, entradaId) => { cerrarDia(); await load(); setDestino(entradaId); avisar(diario ? "Reporte guardado" : soporte ? "Visita guardada" : "Día guardado"); }} />
+    );
+  }
+
   return (
     <div className="pantalla bit bit-uno" ref={pagina}>
       <Portada project={project} logo={logos[project.client?.id]} vencidos={vencidos} onVencidos={verVencidos} />
@@ -259,7 +284,7 @@ export default function BitacoraDetail() {
           {diario ? <button type="button" className="bot bot-marino" onClick={eliminarReporte}><Trash2 aria-hidden="true" />Eliminar reporte</button>
             : cerrado ? <button type="button" className="bot bot-marino" onClick={reabrir}><RotateCcw aria-hidden="true" />Reabrir</button>
               : <button type="button" className="bot bot-marino" onClick={() => setVentana("close")}><CheckCircle2 aria-hidden="true" />{soporte ? "Cerrar soporte" : "Cerrar proyecto"}</button>}
-          {!diario && <button type="button" className="bot bot-naranja" onClick={() => setDia({})}><Plus aria-hidden="true" />{agregarTitulo}</button>}
+          {!diario && <button type="button" className="bot bot-naranja" onClick={() => abrirDia("nuevo")}><Plus aria-hidden="true" />{agregarTitulo}</button>}
         </div>
       </div>
 
@@ -274,10 +299,10 @@ export default function BitacoraDetail() {
           {entradas.length ? [...entradas].reverse().map((e) => (
             <BitacoraDia key={e.id} entrada={e} numero={entradas.indexOf(e) + 1} total={entradas.length} clase={clase} entradas={porId} resaltada={resaltada === e.id}
               nacidos={(project.pendings || []).filter((p) => p.createdFromEntryId === e.id)} cerrados={(project.pendings || []).filter((p) => p.resolvedInEntryId === e.id)}
-              onEditar={() => setDia({ entry: e })} onEliminar={diario ? null : () => eliminarDia(e)} onFoto={(i) => setVisor({ entrada: e.id, i })} onIr={irA} />
+              onEditar={() => abrirDia(e.id)} onEliminar={diario ? null : () => eliminarDia(e)} onFoto={(i) => setVisor({ entrada: e.id, i })} onIr={irA} />
           )) : (
             <section className="bit-hoja bit-nada"><FileText aria-hidden="true" /><h2 className="tit">{soporte ? "Aún no hay visitas registradas" : "Aún no hay días registrados"}</h2><p>Registre lo que se hizo y suba las fotos de la visita.</p>
-              <button type="button" className="bot bot-azul" onClick={() => setDia({})}><Plus aria-hidden="true" />{soporte ? "Agregar la primera visita" : "Agregar el primer día"}</button></section>
+              <button type="button" className="bot bot-azul" onClick={() => abrirDia("nuevo")}><Plus aria-hidden="true" />{soporte ? "Agregar la primera visita" : "Agregar el primer día"}</button></section>
           )}
         </div>
         <aside className="bit-lado" ref={columna}>
@@ -286,8 +311,7 @@ export default function BitacoraDetail() {
         </aside>
       </div>
 
-      {dia && <BitacoraEntryModal project={project} entry={dia.entry} onClose={() => setDia(null)} onSaved={async () => { setDia(null); await load(); avisar(diario ? "Reporte guardado" : soporte ? "Visita guardada" : "Día guardado"); }} />}
-      {ventana === "proyecto" && <BitacoraProjectModal isOpen project={project} onClose={() => setVentana(null)} onCreated={async () => { setVentana(null); await load(); avisar(diario ? "Reporte actualizado" : "Proyecto actualizado"); }} />}
+      {ventana === "proyecto" && <BitacoraProjectModal project={project} onClose={() => setVentana(null)} onCreated={async () => { setVentana(null); await load(); avisar(diario ? "Reporte actualizado" : "Proyecto actualizado"); }} />}
       {(ventana === "close" || ventana === "edit") && <BitacoraSummaryModal project={project} mode={ventana} onClose={() => setVentana(null)} onSaved={async () => { const cierra = ventana === "close"; setVentana(null); await load(); avisar(cierra ? (soporte ? "Soporte cerrado" : "Proyecto cerrado") : "Resumen guardado"); }} />}
       {visor && fotosVisor.length > 0 && <BitacoraLightbox photos={fotosVisor} systems={project.client?.systems || []} startIndex={Math.min(visor.i, fotosVisor.length - 1)} onClose={() => setVisor(null)} onChanged={load} />}
     </div>

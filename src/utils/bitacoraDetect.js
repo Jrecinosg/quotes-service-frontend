@@ -1,4 +1,5 @@
-import Swal from "sweetalert2";
+import { Fragment, createElement } from "react";
+import { preguntar } from "../components/plataforma/preguntar";
 
 // Aviso de datos internos: ¿el texto trae fechas, horas de trabajo, tiempos o montos?
 // El informe al cliente publica los textos tal cual, así que esto SOLO AVISA (nunca bloquea). Está pensado para NO
@@ -62,24 +63,19 @@ export const detectInternalData = (text) => {
 export const scanFields = (fields) =>
   fields.map((f) => ({ label: f.label, hits: detectInternalData(f.text) })).filter((g) => g.hits.length > 0);
 
-const esc = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-
 /**
  * Confirmación (SOLO AVISO, nunca bloqueo). Devuelve true si no hay hallazgos o si la persona elige seguir.
  * `proceedText`: "Guardar así" / "Generar así".
  */
 export async function confirmInternalData(groups, proceedText = "Guardar así") {
   if (!groups.length) return true;
-  const list = groups.slice(0, 8).map((g) => `<li style="margin-bottom:4px"><b>${esc(g.label)}:</b> ${g.hits.slice(0, 5).map((h) => esc(h.text)).join(", ")}</li>`).join("");
-  const r = await Swal.fire({
-    icon: "warning",
-    title: "Este texto saldrá tal cual en el informe al cliente",
-    html: `<p style="margin-bottom:8px">Parece incluir fechas, horas, tiempos o montos:</p><ul style="text-align:left;padding-left:18px">${list}</ul><p style="margin-top:8px">¿Quitar fechas/horas? <i>Es solo un aviso: no se bloquea nada.</i></p>`,
-    showCancelButton: true,
-    confirmButtonText: proceedText,
-    cancelButtonText: "Editar",
-    reverseButtons: true,
-    focusCancel: true,
+  return preguntar({
+    titulo: "Este texto saldrá tal cual en el informe al cliente",
+    contenido: createElement(Fragment, null,
+      createElement("p", { style: { marginBottom: 12 } }, "Parece incluir fechas, horas, tiempos o montos. Es solo un aviso: no se bloquea nada."),
+      createElement("ul", { className: "bit-hallazgos" }, groups.slice(0, 8).map((g) =>
+        createElement("li", { key: g.label }, createElement("b", null, `${g.label}: `), g.hits.slice(0, 5).map((h) => h.text).join(", "))))),
+    si: proceedText,
+    no: "Editar",
   });
-  return r.isConfirmed;
 }

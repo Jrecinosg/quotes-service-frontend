@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { createPortal } from "react-dom";
-import { X, AlertTriangle } from "lucide-react";
+import AreaCrece from "./plataforma/AreaCrece";
+import Ventana from "./plataforma/Ventana";
 import { bitacoraService } from "../services/bitacora.service";
-import { toIsoDay, openPendings, isSupport } from "../utils/bitacora";
-import { OriginChip } from "./BitacoraChips";
+import { ORIGINS, toIsoDay, openPendings, isSupport } from "../utils/bitacora";
 import { scanFields, confirmInternalData } from "../utils/bitacoraDetect";
+import "../pages/bitacora-detalle.css";
 
 // Cerrar el proyecto con su resumen final (mode="close") o solo editar el resumen (mode="edit").
 // El resumen es lo primero que lee el cliente en el informe.
@@ -20,11 +20,12 @@ export default function BitacoraSummaryModal({ project, mode, onClose, onSaved }
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
-  const setAll = (value) => setChoices(Object.fromEntries(open.map((p) => [p.id, value])));
+  const setAll = (value) => setChoices((prev) => Object.fromEntries(Object.keys(prev).map((id) => [id, value]))); // sin volver a meter los ya procesados
   const remaining = open.filter((p) => choices[p.id]); // los ya procesados se quitan de `choices`
 
   const submit = async (e) => {
     e.preventDefault();
+    if (saving) return;
     if (!(await confirmInternalData(scanFields([{ label: "Resumen final", text: summary }]), "Guardar así"))) return;
     setSaving(true);
     setError("");
@@ -39,7 +40,7 @@ export default function BitacoraSummaryModal({ project, mode, onClose, onSaved }
             else await bitacoraService.updatePending(p.id, { projectId: null });
             setChoices((prev) => { const next = { ...prev }; delete next[p.id]; return next; });
           } catch (err) {
-            setError(err.response?.data?.error || `No se pudo procesar el pendiente «${p.text}». El proyecto sigue abierto; inténtalo de nuevo.`);
+            setError(err.response?.data?.error || `No se pudo procesar el pendiente «${p.text}». El proyecto sigue abierto; inténtelo de nuevo.`);
             return;
           }
         }
@@ -50,7 +51,7 @@ export default function BitacoraSummaryModal({ project, mode, onClose, onSaved }
       }
       onSaved(updated);
     } catch (err) {
-      setError(err.response?.data?.error || "No se pudo guardar.");
+      setError(err.response?.data?.error || "No se pudo guardar. Revise su conexión e intente de nuevo.");
     } finally {
       setSaving(false);
     }
@@ -58,58 +59,48 @@ export default function BitacoraSummaryModal({ project, mode, onClose, onSaved }
 
   const title = closing ? (support ? "Cerrar soporte" : "Cerrar proyecto") : "Resumen del informe";
 
-  return createPortal(
-    <div className="modal-overlay animate-overlay-in fixed inset-0 flex items-center justify-center z-50 p-4 overflow-y-auto">
-      <div className="card w-full max-w-lg max-h-[90vh] overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="bit-sum-title">
-        <div className="px-6 py-4 flex justify-between items-center border-b border-line">
-          <h2 id="bit-sum-title" className="text-ink font-semibold text-lg">{title}</h2>
-          <button type="button" onClick={onClose} className="btn btn-ghost btn-icon" aria-label="Cerrar"><X size={20} /></button>
+  const cerrar = () => { if (!saving) onClose(); };
+
+  return (
+    <Ventana titulo={title} className="bit-ventana" onCerrar={cerrar}>
+      <form onSubmit={submit}>
+        <div>
+          <label className="bit-rotulo" htmlFor="bit-summary">Resumen final <i>(lo lee el cliente)</i></label>
+          <AreaCrece id="bit-summary" data-foco="" rows={5} maxLength={5000} className="bit-campo" placeholder="Qué se pidió, qué se hizo y en qué estado quedó. Sin fechas ni horas." value={summary} onChange={setSummary} />
         </div>
-        <form onSubmit={submit} className="p-6 space-y-4">
+        {closing && (
           <div>
-            <label htmlFor="bit-summary" className="block text-sm font-medium text-ink-2">Resumen final (lo lee el cliente)</label>
-            <textarea id="bit-summary" rows={5} maxLength={5000} className="field mt-1 w-full" placeholder="Qué se pidió, qué se hizo y en qué estado quedó. Sin fechas ni horas." value={summary} onChange={(e) => setSummary(e.target.value)} />
+            <label className="bit-rotulo" htmlFor="bit-endd">Fecha de fin <i>(opcional, uso interno)</i></label>
+            <input id="bit-endd" type="date" min={toIsoDay(project.startDate)} className="bit-campo" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+            <p className="bit-ayuda">Si la deja vacía se usa hoy (o la fecha de inicio en proyectos de 1 día). No sale en el informe al cliente.</p>
           </div>
-          {closing && (
+        )}
+        {closing && open.length > 0 && (
+          <section className="bit-quedan">
+            <h3>{open.length === 1 ? "Queda 1 pendiente abierto" : `Quedan ${open.length} pendientes abiertos`}</h3>
+            <p>Elija qué pasa con cada uno. «Dejar al cliente» lo deja suelto, sin proyecto, para atenderlo después.</p>
             <div>
-              <label htmlFor="bit-endd" className="block text-sm font-medium text-ink-2">Fecha de fin (opcional, uso interno)</label>
-              <input id="bit-endd" type="date" min={toIsoDay(project.startDate)} className="field mt-1 w-full" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
-              <p className="text-xs text-ink-muted mt-1">Si la dejas vacía se usa hoy (o la fecha de inicio en proyectos de 1 día). No sale en el informe al cliente.</p>
+              <button type="button" className="bit-enlace" onClick={() => setAll("SUELTO")}>Todos al cliente</button>
+              <button type="button" className="bit-enlace" onClick={() => setAll("RESOLVER")}>Todos resueltos</button>
             </div>
-          )}
-
-          {closing && open.length > 0 && (
-            <fieldset className="rounded-xl p-4" style={{ background: "rgb(var(--c-warn) / .1)", border: "1px solid rgb(var(--c-warn) / .3)" }}>
-              <legend className="px-1 text-sm font-semibold flex items-center gap-1.5" style={{ color: "rgb(var(--c-warn))" }}>
-                <AlertTriangle size={14} aria-hidden="true" /> Quedan {open.length} {open.length === 1 ? "pendiente abierto" : "pendientes abiertos"}
-              </legend>
-              <p className="text-xs text-ink-2">Elige qué pasa con cada uno. «Pendiente del cliente» lo deja suelto, sin proyecto, para atenderlo después.</p>
-              <div className="flex gap-3 mt-2 text-xs">
-                <button type="button" className="underline text-ink" onClick={() => setAll("SUELTO")}>Todos al cliente</button>
-                <button type="button" className="underline text-ink" onClick={() => setAll("RESOLVER")}>Todos resueltos</button>
-              </div>
-              <ul className="mt-3 space-y-3">
-                {remaining.map((p) => (
-                  <li key={p.id}>
-                    <p className="text-sm text-ink break-words">{p.text} <span className="inline-flex align-middle ml-1"><OriginChip origin={p.origin} /></span></p>
-                    <div className="seg mt-1.5" role="group" aria-label={`Qué hacer con «${p.text}»`}>
-                      <button type="button" className="seg-item" aria-pressed={choices[p.id] === "SUELTO"} onClick={() => setChoices((c) => ({ ...c, [p.id]: "SUELTO" }))}>Pendiente del cliente</button>
-                      <button type="button" className="seg-item" aria-pressed={choices[p.id] === "RESOLVER"} onClick={() => setChoices((c) => ({ ...c, [p.id]: "RESOLVER" }))}>Resolver ahora</button>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </fieldset>
-          )}
-
-          {error && <p className="text-sm text-bad" role="alert">{error}</p>}
-          <div className="flex justify-end gap-3 pt-2">
-            <button type="button" onClick={onClose} className="btn btn-secondary px-4 py-2">Cancelar</button>
-            <button type="submit" className="btn btn-primary px-5 py-2" aria-busy={saving} disabled={saving}>{closing ? title : "Guardar"}</button>
-          </div>
-        </form>
-      </div>
-    </div>,
-    document.body
+            <ul>
+              {remaining.map((p) => (
+                <li key={p.id}>
+                  <p>{p.text} <span className="bit-meta" style={{ display: "inline" }}>({ORIGINS[p.origin] || p.origin})</span></p>
+                  <div className="bit-seg" role="group" aria-label={`Qué hacer con «${p.text}»`}>
+                    {[["SUELTO", "Dejar al cliente"], ["RESOLVER", "Resolver ahora"]].map(([k, nombre]) => <button key={k} type="button" aria-pressed={choices[p.id] === k} onClick={() => setChoices((c) => ({ ...c, [p.id]: k }))}>{nombre}</button>)}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        <div className="ventana-pie">
+          {error && <p className="campo-error es-de-pie" role="alert">{error}</p>}
+          <button type="button" className="bot bot-linea" disabled={saving} onClick={cerrar}>Cancelar</button>
+          <button type="submit" className="bot bot-azul" aria-busy={saving} disabled={saving}>{saving ? "Guardando..." : closing ? title : "Guardar"}</button>
+        </div>
+      </form>
+    </Ventana>
   );
 }

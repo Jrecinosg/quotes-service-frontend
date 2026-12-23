@@ -13,7 +13,7 @@
 .bit-elegir { position: relative; display: block; min-width: 0; }
 .bit-elegir select { appearance: none; display: block; width: 100%; min-width: 0; height: 48px; margin: 0; padding: 0 40px 0 14px; border: 1px solid var(--borde); border-radius: 13px; background: var(--sup); color: var(--ink); font-weight: 700; font-size: 15px; text-overflow: ellipsis; cursor: pointer; }
 .bit-elegir select:focus-visible { border-radius: 13px; }
-.bit-elegir select:disabled { background: var(--sup3); color: var(--mute); cursor: not-allowed; }
+.bit-elegir select:disabled { opacity: 1; background: var(--sup3); color: var(--mute); cursor: not-allowed; }
 .bit-elegir option { background: var(--sup); color: var(--ink); }
 .bit-elegir svg { position: absolute; right: 14px; top: 15px; color: var(--info); pointer-events: none; }
 .bit-seg { display: inline-flex; padding: 4px; border-radius: 14px; background: var(--sup); box-shadow: inset 0 0 0 1px var(--line2); }
@@ -160,7 +160,7 @@
 .bit-datos svg { font-size: 13.5px; }
 .bit-renglon .bot { grid-area: b; z-index: 1; min-width: 138px; }
 .bit-nada { padding: 48px 24px; color: var(--ink2); text-align: center; }
-.bit-nada > svg { font-size: 30px; color: var(--info); }
+.bit-nada > svg { display: block; margin: 0 auto; font-size: 30px; color: var(--info); }
 .bit-nada :is(h2, b) { display: block; margin: 10px 0 4px; font-size: 21px; color: var(--ink); }
 .bit-nada .bot { margin-top: 18px; }
 

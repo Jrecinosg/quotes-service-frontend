@@ -1,16 +1,17 @@
-import { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
-import { X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Elegir } from "./BitacoraPiezas";
+import Ventana from "./plataforma/Ventana";
 import { bitacoraService } from "../services/bitacora.service";
 import { quotationService } from "../services/quotation.service";
 import { formatQuotationId } from "../utils/formatters";
 import { toIsoDay, todayIso } from "../utils/bitacora";
 import { scanFields, confirmInternalData } from "../utils/bitacoraDetect";
+import "../pages/bitacora-detalle.css";
 
 // Ventana "Nuevo proyecto / soporte" y "Editar" de la Bitácora (edición: se pasa `project`; el cliente no se cambia).
 // Reglas: tipo (Proyecto o Soporte mensual), cliente, cotización del cliente (opcional) y nombre;
 // no deja guardar si no hay nombre ni cotización. Un cliente puede tener varios proyectos abiertos.
-export default function BitacoraProjectModal({ isOpen, onClose, onCreated, project = null, defaultClientId = "" }) {
+export default function BitacoraProjectModal({ onClose, onCreated, project = null, defaultClientId = "" }) {
   const editing = !!project;
   const [clients, setClients] = useState([]);
   const [form, setForm] = useState(() => (project
@@ -25,6 +26,7 @@ export default function BitacoraProjectModal({ isOpen, onClose, onCreated, proje
         technicianName: project.technicianName || "",
       }
     : { clientId: defaultClientId, kind: "PROYECTO", quotationId: "", name: "", type: "UN_DIA", startDate: todayIso(), endDate: "", technicianName: "" }));
+  const forma = useRef(null);
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
   const [serverError, setServerError] = useState("");
@@ -33,14 +35,14 @@ export default function BitacoraProjectModal({ isOpen, onClose, onCreated, proje
   const [quotesState, setQuotesState] = useState("idle"); // idle | loading | error
 
   useEffect(() => {
-    if (!isOpen || editing) return undefined;
+    if (editing) return undefined;
     let alive = true;
     bitacoraService.getClients().then((c) => { if (alive) setClients(c); }).catch(() => { if (alive) setServerError("No se pudo cargar la lista de clientes."); });
     return () => { alive = false; };
-  }, [isOpen, editing]);
+  }, [editing]);
 
   useEffect(() => {
-    if (!isOpen || !form.clientId) { setQuotations([]); return undefined; }
+    if (!form.clientId) { setQuotations([]); return undefined; }
     let alive = true;
     setQuotesState("loading");
     quotationService.getByClient(form.clientId)
@@ -51,9 +53,7 @@ export default function BitacoraProjectModal({ isOpen, onClose, onCreated, proje
       })
       .catch(() => { if (alive) { setQuotations([]); setQuotesState("error"); } });
     return () => { alive = false; };
-  }, [isOpen, form.clientId]);
-
-  if (!isOpen) return null;
+  }, [form.clientId]);
 
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
   const support = form.kind === "SOPORTE";
@@ -62,13 +62,17 @@ export default function BitacoraProjectModal({ isOpen, onClose, onCreated, proje
 
   const submit = async (e) => {
     e.preventDefault();
+    if (saving) return;
     const next = {};
-    if (!form.clientId) next.clientId = "Elige el cliente.";
-    if (!form.name.trim() && !form.quotationId) next.name = "Escribe el nombre o elige una cotización.";
-    if (!form.startDate) next.startDate = "Indica la fecha.";
+    if (!form.clientId) next.clientId = "Elija el cliente.";
+    if (!form.name.trim() && !form.quotationId) next.name = "Escriba el nombre o elija una cotización.";
+    if (!form.startDate) next.startDate = "Indique la fecha.";
     if (!support && form.type === "VARIOS_DIAS" && form.endDate && form.endDate < form.startDate) next.endDate = "La fecha de fin no puede ser anterior al inicio.";
     setErrors(next);
-    if (Object.keys(next).length) return;
+    if (Object.keys(next).length) {
+      requestAnimationFrame(() => forma.current?.querySelector('[aria-invalid="true"]')?.focus());
+      return;
+    }
     // Aviso (no bloqueo): el nombre y el responsable salen en la portada del informe al cliente.
     if (!(await confirmInternalData(scanFields([{ label: "Nombre", text: form.name }, { label: "Responsable técnico", text: form.technicianName }]), "Guardar así"))) return;
     setSaving(true);
@@ -91,102 +95,86 @@ export default function BitacoraProjectModal({ isOpen, onClose, onCreated, proje
         : await bitacoraService.createProject({ clientId: Number(form.clientId), ...common, ...(technicianName ? { technicianName } : {}) });
       onCreated(saved);
     } catch (error) {
-      setServerError(error.response?.data?.error || "No se pudo guardar.");
+      setServerError(error.response?.data?.error || "No se pudo guardar. Revise su conexión e intente de nuevo.");
     } finally {
       setSaving(false);
     }
   };
 
-  const err = (k) => (errors[k] ? <p className="text-xs text-bad mt-1" role="alert">{errors[k]}</p> : null);
+  const mal = (k) => (errors[k] ? { "aria-invalid": "true", "aria-describedby": `bit-mal-${k}` } : {});
+  const error = (k) => <div className="campo-error" id={`bit-mal-${k}`} role="alert">{errors[k]}</div>;
   const noun = daily ? "reporte diario" : support ? "soporte mensual" : "proyecto";
   const quoteLabel = (q) => {
     const extra = q.projectDescription || q.projectReference;
-    return `${formatQuotationId(q.correlativo)}${extra ? ` · ${String(extra).slice(0, 60)}` : ""}`;
+    return `${formatQuotationId(q.correlativo)}${extra ? `, ${String(extra).slice(0, 60)}` : ""}`;
   };
+  const cotizaciones = [
+    ["", !form.clientId ? "Elija primero el cliente" : quotesState === "loading" ? "Cargando cotizaciones..." : "Sin cotización"],
+    ...quotations.map((q) => [q.id, quoteLabel(q)]),
+    ...(form.quotationId && !quotations.some((q) => String(q.id) === form.quotationId) ? [[form.quotationId, project?.quotation?.number || "Cotización vinculada"]] : []),
+  ];
+  const dos = (rotulo, opciones, valor, onElegir) => (
+    <div className="bit-seg" role="group" aria-label={rotulo}>{opciones.map(([k, nombre]) => <button key={k} type="button" aria-pressed={valor === k} onClick={() => onElegir(k)}>{nombre}</button>)}</div>
+  );
+  const cerrar = () => { if (!saving) onClose(); };
 
-  return createPortal(
-    <div className="modal-overlay animate-overlay-in fixed inset-0 flex items-center justify-center z-50 p-4 overflow-y-auto">
-      <div className="card w-full max-w-lg max-h-[90vh] overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="bit-new-title">
-        <div className="px-6 py-4 flex justify-between items-center border-b border-line">
-          <h2 id="bit-new-title" className="text-ink font-semibold text-lg">{editing ? "Editar" : "Nuevo"} {noun}</h2>
-          <button type="button" onClick={onClose} className="btn btn-ghost btn-icon" aria-label="Cerrar"><X size={20} /></button>
+  return (
+    <Ventana titulo={`${editing ? "Editar" : "Nuevo"} ${noun}`} className="bit-ventana" onCerrar={cerrar}>
+      <form ref={forma} onSubmit={submit} noValidate>
+        {!daily && (
+          <div>
+            {dos("Tipo de bitácora", [["PROYECTO", "Proyecto"], ["SOPORTE", "Soporte mensual"]], form.kind, (kind) => set(kind === "SOPORTE" ? { kind, endDate: "" } : { kind }))}
+            {support && <p className="bit-ayuda">Visitas y pendientes del mes; no se cierra solo y no lleva tiempos.</p>}
+          </div>
+        )}
+        <div>
+          <label className="bit-rotulo" htmlFor="bit-client">Cliente</label>
+          <Elegir id="bit-client" rotulo="Cliente" disabled={editing} valor={form.clientId} {...mal("clientId")} onCambiar={(clientId) => set({ clientId, quotationId: "" })}
+            opciones={editing ? [[form.clientId, project.client?.name]] : [["", "Elija el cliente"], ...clients.map((c) => [c.id, c.name])]} />
+          {error("clientId")}
         </div>
-        <form onSubmit={submit} className="p-6 space-y-4" noValidate>
-          <div className={daily ? "hidden" : ""}>
-            <span className="block text-sm font-medium text-ink-2 mb-1">Qué vas a registrar</span>
-            <div className="seg" role="group" aria-label="Tipo de bitácora">
-              <button type="button" className="seg-item" aria-pressed={form.kind === "PROYECTO"} onClick={() => set({ kind: "PROYECTO" })}>Proyecto</button>
-              <button type="button" className="seg-item" aria-pressed={support} onClick={() => set({ kind: "SOPORTE", endDate: "" })}>Soporte mensual</button>
-            </div>
-            {support && <p className="text-xs text-ink-muted mt-1">Visitas y pendientes del mes; no se cierra solo y no lleva tiempos.</p>}
-          </div>
+        <div>
+          <label className="bit-rotulo" htmlFor="bit-quote">Cotización del cliente <i>(opcional)</i></label>
+          <Elegir id="bit-quote" rotulo="Cotización del cliente" disabled={!form.clientId || quotesState === "loading"} valor={form.quotationId} onCambiar={(quotationId) => set({ quotationId })} opciones={cotizaciones} />
+          {quotesState === "error" && <p className="bit-ayuda">No se pudieron cargar las cotizaciones; puede guardar sin vincularla.</p>}
+        </div>
+        <div>
+          <label className="bit-rotulo" htmlFor="bit-name">Nombre {form.quotationId && <i>(opcional con cotización)</i>}</label>
+          <input id="bit-name" className="bit-campo" data-foco={editing ? "" : undefined} maxLength={200} autoComplete="off" value={form.name} {...mal("name")} onChange={(e) => set({ name: e.target.value })}
+            placeholder={form.quotationId ? "Vacío: se usa el número y la descripción de la cotización" : support ? "Ej. Soporte mensual noviembre" : "Ej. Instalación de base de cámara en bodega"} />
+          {error("name")}
+        </div>
+        {!support && !daily && <div>{dos("Duración del proyecto", [["UN_DIA", "1 día"], ["VARIOS_DIAS", "Varios días"]], form.type, (type) => set(type === "UN_DIA" ? { type, endDate: "" } : { type }))}</div>}
+        {!daily && (
           <div>
-            <label htmlFor="bit-client" className="block text-sm font-medium text-ink-2">Cliente *</label>
-            <select id="bit-client" className="field mt-1 w-full" disabled={editing} value={form.clientId} onChange={(e) => set({ clientId: e.target.value, quotationId: "" })}>
-              {editing && <option value={form.clientId}>{project.client?.name}</option>}
-              <option value="">Selecciona un cliente…</option>
-              {clients.filter((c) => !editing || String(c.id) !== form.clientId).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
-            {err("clientId")}
-          </div>
-          <div>
-            <label htmlFor="bit-quote" className="block text-sm font-medium text-ink-2">Cotización del cliente (opcional)</label>
-            <select id="bit-quote" className="field mt-1 w-full" disabled={!form.clientId || quotesState === "loading"} value={form.quotationId} onChange={(e) => set({ quotationId: e.target.value })}>
-              <option value="">{!form.clientId ? "Elige primero el cliente" : quotesState === "loading" ? "Cargando cotizaciones…" : "Sin cotización"}</option>
-              {quotations.map((q) => <option key={q.id} value={q.id}>{quoteLabel(q)}</option>)}
-              {form.quotationId && !quotations.some((q) => String(q.id) === form.quotationId) && <option value={form.quotationId}>{project?.quotation?.number || "Cotización vinculada"}</option>}
-            </select>
-            {quotesState === "error" && <p className="text-xs text-warn mt-1">No se pudieron cargar las cotizaciones; puedes guardar sin vincularla.</p>}
-          </div>
-          <div>
-            <label htmlFor="bit-name" className="block text-sm font-medium text-ink-2">Nombre {form.quotationId ? "(opcional con cotización)" : "*"}</label>
-            <input
-              id="bit-name"
-              className="field mt-1 w-full"
-              maxLength={200}
-              placeholder={form.quotationId ? "Si lo dejas vacío se usa el número y la descripción de la cotización" : support ? "Ej. Soporte mensual noviembre" : "Ej. Instalación de base de cámara en bodega"}
-              value={form.name}
-              onChange={(e) => set({ name: e.target.value })}
-            />
-            {err("name")}
-          </div>
-          {!support && !daily && (
-            <div>
-              <span className="block text-sm font-medium text-ink-2 mb-1">Duración</span>
-              <div className="seg" role="group" aria-label="Duración del proyecto">
-                <button type="button" className="seg-item" aria-pressed={form.type === "UN_DIA"} onClick={() => set({ type: "UN_DIA", endDate: "" })}>1 día</button>
-                <button type="button" className="seg-item" aria-pressed={form.type === "VARIOS_DIAS"} onClick={() => set({ type: "VARIOS_DIAS" })}>Varios días</button>
-              </div>
-            </div>
-          )}
-          <div className={daily ? "hidden" : "grid grid-cols-1 sm:grid-cols-2 gap-4"}>
-            <div>
-              <label htmlFor="bit-start" className="block text-sm font-medium text-ink-2">{support ? "Desde *" : "Fecha de inicio *"}</label>
-              <input id="bit-start" type="date" className="field mt-1 w-full" value={form.startDate} onChange={(e) => set({ startDate: e.target.value })} />
-              {err("startDate")}
-            </div>
-            {!support && form.type === "VARIOS_DIAS" && (
+            <div className="bit-par">
               <div>
-                <label htmlFor="bit-end" className="block text-sm font-medium text-ink-2">Fecha de fin (opcional)</label>
-                <input id="bit-end" type="date" min={form.startDate} className="field mt-1 w-full" value={form.endDate} onChange={(e) => set({ endDate: e.target.value })} />
-                {err("endDate")}
+                <label className="bit-rotulo" htmlFor="bit-start">{support ? "Desde" : "Fecha de inicio"}</label>
+                <input id="bit-start" type="date" className="bit-campo" value={form.startDate} {...mal("startDate")} onChange={(e) => set({ startDate: e.target.value })} />
+                {error("startDate")}
               </div>
-            )}
+              {!support && form.type === "VARIOS_DIAS" && (
+                <div>
+                  <label className="bit-rotulo" htmlFor="bit-end">Fecha de fin <i>(opcional)</i></label>
+                  <input id="bit-end" type="date" min={form.startDate} className="bit-campo" value={form.endDate} {...mal("endDate")} onChange={(e) => set({ endDate: e.target.value })} />
+                  {error("endDate")}
+                </div>
+              )}
+            </div>
+            <p className="bit-ayuda">Las fechas son de uso interno: no salen en el informe al cliente.</p>
           </div>
-          <p className={daily ? "hidden" : "text-xs text-ink-muted -mt-2"}>Las fechas son de uso interno: no salen en el informe al cliente.</p>
-          <div>
-            <label htmlFor="bit-tech" className="block text-sm font-medium text-ink-2">Responsable técnico (opcional)</label>
-            <input id="bit-tech" className="field mt-1 w-full" maxLength={120} placeholder="Ej. Carlos Pérez" value={form.technicianName} onChange={(e) => set({ technicianName: e.target.value })} aria-describedby="bit-tech-help" />
-            <p id="bit-tech-help" className="text-xs text-ink-muted mt-1">Aparece en la portada y como firma del informe al cliente.</p>
-          </div>
-          {serverError && <p className="text-sm text-bad" role="alert">{serverError}</p>}
-          <div className="flex justify-end gap-3 pt-2">
-            <button type="button" onClick={onClose} className="btn btn-secondary px-4 py-2">Cancelar</button>
-            <button type="submit" className="btn btn-primary px-5 py-2" aria-busy={saving} disabled={saving}>{editing ? "Guardar cambios" : support ? "Crear soporte" : "Crear proyecto"}</button>
-          </div>
-        </form>
-      </div>
-    </div>,
-    document.body
+        )}
+        <div>
+          <label className="bit-rotulo" htmlFor="bit-tech">Responsable técnico <i>(opcional)</i></label>
+          <input id="bit-tech" className="bit-campo" maxLength={120} autoComplete="off" placeholder="Ej. Carlos Pérez" value={form.technicianName} onChange={(e) => set({ technicianName: e.target.value })} aria-describedby="bit-tech-help" />
+          <p id="bit-tech-help" className="bit-ayuda">Aparece en la portada y como firma del informe al cliente.</p>
+        </div>
+        <div className="ventana-pie">
+          {serverError && <p className="campo-error es-de-pie" role="alert">{serverError}</p>}
+          <button type="button" className="bot bot-linea" disabled={saving} onClick={cerrar}>Cancelar</button>
+          <button type="submit" className="bot bot-azul" aria-busy={saving} disabled={saving}>{saving ? "Guardando..." : editing ? "Guardar cambios" : support ? "Crear soporte" : "Crear proyecto"}</button>
+        </div>
+      </form>
+    </Ventana>
   );
 }

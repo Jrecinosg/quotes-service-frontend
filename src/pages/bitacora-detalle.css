@@ -7,7 +7,7 @@ textarea.bit-campo { height: auto; min-height: 98px; padding: 12px 14px; line-he
 .bit-campo:disabled { background: var(--sup3); color: var(--mute); }
 .bit-rotulo { display: block; margin-bottom: 6px; font-weight: 700; font-size: 14.5px; line-height: 1.35; }
 .bit-rotulo i { font-style: normal; font-weight: 600; color: var(--ink2); }
-.bit-rotulo svg { margin-right: 6px; font-size: 15px; vertical-align: -2px; color: var(--info); }
+.bit-rotulo svg { display: inline; margin-right: 6px; font-size: 15px; vertical-align: -2px; color: var(--info); }
 .bit-ayuda { margin-top: 6px; font-size: 14px; font-weight: 600; line-height: 1.4; color: var(--ink2); }
 .bit-enlace { min-height: 28px; font-weight: 800; color: var(--info); text-decoration: underline 1px; text-underline-offset: 4px; }
 .bit-enlace:hover { text-decoration-thickness: 2px; }
@@ -172,6 +172,116 @@ button.bit-chip.es-vencidos:hover { background: #A81D16; }
 .bit-alta-mas { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin-top: 12px; }
 .bit-nada-pie { display: flex; flex-wrap: wrap; gap: 0 10px; justify-content: center; }
 
+/* ---------- encabezado de las páginas de adentro ---------- */
+.bit-encabezado { display: flex; gap: 16px; align-items: center; margin-bottom: 24px; }
+.bit-encabezado h1 { margin-right: auto; font-size: clamp(30px, 4.4cqi, 46px); line-height: 1; }
+.bit-encabezado p { flex: 0 1 46%; font-size: 14.5px; font-weight: 600; line-height: 1.35; color: var(--ink2); text-align: right; text-wrap: balance; overflow-wrap: anywhere; }
+.bit-encabezado .bit-atras { background: var(--sup); color: var(--info); box-shadow: var(--carta); }
+.bit-encabezado .bit-atras:hover:not(:disabled) { background: var(--azul); color: #fff; }
+.bit-encabezado .bot { flex: none; min-height: 48px; }
+
+/* ---------- agregar o editar un día ---------- */
+.bit-editor { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+.bit-editor > section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; padding: 22px var(--p) 26px; border-radius: 22px; background: var(--sup); box-shadow: var(--carta); }
+.bit-editor h2 { display: flex; gap: 10px; align-items: center; font-size: 20px; }
+.bit-editor h2 svg { font-size: 18px; color: var(--info); }
+.bit-editor .bit-apartado { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; min-width: 0; }
+.bit-editor fieldset { margin: 0; padding: 22px 0 0; border: 0; border-top: 1px solid var(--line); }
+.bit-editor h3 { margin: 0; font-size: 18px; }
+.bit-ayuda.es-suelta { margin: 0; }
+.bit-nuevas .campo-error svg { display: inline; vertical-align: -.15em; }
+.bit-par { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+.bit-par.es-fecha { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); }
+.bit :is(.bit-campo, .bit-elegir select)[aria-invalid="true"] { border: 2px solid var(--bad); }
+.bit-soltar { padding: 20px; border: 2px dashed var(--borde); border-radius: 16px; font-weight: 600; color: var(--ink2); text-align: center; }
+.bit-soltar.es-encima { border-color: var(--info); background: var(--sup2); }
+.bit-soltar .bot { margin-top: 10px; }
+.bit-nuevas { display: grid; gap: 18px; }
+.bit-nuevas li { display: grid; grid-template-columns: 124px minmax(0, 1fr); gap: 12px 14px; align-items: start; }
+.bit-nuevas li + li { padding-top: 18px; border-top: 1px solid var(--line); }
+.bit-nuevas .bit-fx::after { content: none; }
+.bit-nuevas .bit-fx { display: grid; place-items: center; }
+.bit-nuevas .bit-fx img { width: 100%; height: 100%; object-fit: cover; }
+.bit-nuevas .bit-fx small { padding: 0 8px; font-size: 13px; font-weight: 700; text-align: center; color: var(--mute); }
+.bit-foto-pie { display: flex; gap: 6px; }
+.bit-foto-pie .bot-ic { width: 46px; height: 48px; }
+.bit-banderas { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin-top: 10px; }
+.bit-banderas .bit-elegir select { height: 44px; padding: 0 32px 0 12px; font-size: 14.5px; }
+.bit-banderas .bit-elegir svg { top: 13px; right: 10px; }
+.bit-marca { display: flex; gap: 10px; align-items: flex-start; min-height: 32px; font-weight: 600; font-size: 14.5px; line-height: 1.4; cursor: pointer; overflow-wrap: anywhere; }
+.bit-marca input { flex: none; width: 20px; height: 20px; margin: 1px 0 0; accent-color: var(--azul); }
+.bit-banderas .bit-marca { grid-column: 1 / -1; }
+.bit-faltantes li { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 12px 0; border-top: 1px solid var(--line); font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
+.bit-faltantes li:first-child { padding-top: 0; border: 0; }
+.bit-faltantes span { min-width: 0; }
+.bit-faltantes small { display: block; font-size: 14px; font-weight: 600; color: var(--ink2); }
+.bit-falta { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.bit-falta .es-todo { grid-column: 1 / -1; }
+.bit-falta .bot { padding: 0 8px; min-height: 48px; }
+.bit-resueltos li + li { margin-top: 12px; }
+.bit-pie { position: sticky; bottom: 16px; z-index: 7; display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: center; padding: 12px 12px 12px 22px; border-radius: 18px; background: var(--marino); color: #fff; box-shadow: 0 0 0 1px var(--marino-2), 0 24px 34px -20px rgba(10, 26, 47, .8); }
+.bit-editor > .bit-pie { grid-column: 1 / -1; }
+.bit-pie > p { flex: 1 1 160px; min-width: 0; font-weight: 800; line-height: 1.35; overflow-wrap: anywhere; }
+.bit-pie small { display: block; font-size: 14px; font-weight: 600; color: #D7E3F2; }
+.bit-pie .es-error { color: #FFB4AD; }
+.bit-pie .bot-naranja[aria-busy]::before { background: rgba(10, 26, 47, .2); }
+html:has(.bit-pie) { scroll-padding-bottom: 110px; }
+
+/* ---------- ventanas de la Bitácora ---------- */
+.ventana.bit-ventana { width: min(580px, 100%); }
+.bit-ventana form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; margin-top: 20px; }
+.bit-ventana form .bit-rotulo { margin: 0 0 6px; }
+.bit-ventana .bit-campo { margin: 0; }
+.bit-ventana .bit-seg { display: inline-flex; }
+.bit-ventana form .ventana-pie { position: sticky; bottom: -16px; z-index: 2; margin: 0 0 -28px; padding: 14px 0 16px; border-top: 1px solid var(--line); background: var(--sup); }
+.bit-ventana .es-de-pie { flex: 1 0 100%; margin: 0; }
+.bit-quedan { padding: 18px 18px 16px; border-radius: 16px; background: var(--sup2); }
+.bit-quedan h3 { font-weight: 800; font-size: 16px; line-height: 1.35; }
+.bit-quedan > p { margin-top: 4px; font-size: 14.5px; font-weight: 600; line-height: 1.45; color: var(--ink2); }
+.bit-quedan > div { display: flex; gap: 18px; margin-top: 6px; }
+.bit-quedan li { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line2); }
+.bit-quedan li p { margin-bottom: 8px; font-weight: 700; line-height: 1.4; overflow-wrap: anywhere; }
+.bit-hallazgos { display: grid; gap: 8px; margin: 0 0 20px; }
+.bit-hallazgos li { font-weight: 600; line-height: 1.4; color: var(--ink2); overflow-wrap: anywhere; }
+.bit-hallazgos b { color: var(--ink); }
+
+/* ---------- visor: la foto entera y, abajo, lo que se puede cambiar ---------- */
+html:has(.bit-visor) { overflow: hidden; }
+.bit-visor { position: fixed; inset: 0; z-index: 48; display: grid; grid-template-rows: minmax(0, 1fr) auto; background: #050C18; color: #fff; font-family: var(--ui); font-size: 15px; font-weight: 500; line-height: 1.5; }
+.bit-visor svg { width: 1.2em; height: 1.2em; flex: none; }
+.bit-visor figure { position: relative; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); min-height: 0; margin: 0; padding: 16px 84px; }
+.bit-visor .bit-visor-foto { width: 100%; height: 100%; background: none; }
+.bit-visor figure > button { position: absolute; display: grid; place-items: center; width: 50px; height: 50px; border-radius: 50%; background: #1C3557; color: #fff; font-size: 19px; }
+.bit-visor figure > button:hover { background: #0A55E6; }
+.bit-visor figure > button:focus-visible { border-radius: 50%; }
+.bit-visor .es-cerrar { right: 18px; top: 16px; }
+.bit-visor .es-antes { left: 18px; top: calc(50% - 25px); }
+.bit-visor .es-despues { right: 18px; top: calc(50% - 25px); }
+.bit-visor-datos { padding: 18px 28px 20px; background: var(--sup); color: var(--ink); }
+.bit-visor-datos > div { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; max-width: 1120px; margin: auto; }
+.bit-visor-datos > div + div { margin-top: 12px; }
+.bit-visor-datos b { min-width: 104px; font-weight: 800; white-space: nowrap; }
+.bit-visor-datos textarea.bit-campo { field-sizing: content; flex: 1 1 260px; width: auto; min-height: 0; max-height: 96px; padding: 11px 14px; line-height: 1.4; overflow: auto; }
+.bit-visor-datos .bit-banderas { display: contents; }
+.bit-visor-datos .bit-elegir { flex: 0 1 190px; }
+.bit-visor-datos .bit-marca { align-items: center; }
+.bit-visor-datos .bit-marca input { margin: 0; }
+.bit-visor-datos .es-quitar { margin-left: auto; background: var(--badbg); color: var(--bad); }
+.bit-visor-datos .es-quitar:hover:not(:disabled) { background: var(--badbtn); color: #fff; }
+@media (max-width: 760px) {
+  .bit-visor figure { padding: 72px 12px 12px; }
+  .bit-visor :is(.es-antes, .es-despues) { top: auto; bottom: 22px; }
+  .bit-visor-datos { max-height: 60vh; padding: 14px 16px 16px; overflow: auto; }
+  .bit-visor-datos b { flex: 1; }
+  .bit-visor-datos .bit-elegir { flex: 1 1 130px; }
+  .bit-visor-datos textarea.bit-campo { flex: 1 1 100%; order: 2; max-height: 120px; }
+  .bit-visor-datos .es-quitar { flex: 1 1 130px; }
+  .bit-visor-datos .bit-marca { order: 3; flex: 1 1 100%; }
+  .bit-nuevas li { grid-template-columns: 88px minmax(0, 1fr); }
+  .bit-ventana .bit-par { grid-template-columns: minmax(0, 1fr); }
+  .bit-ventana form .ventana-pie { bottom: 0; margin-bottom: -24px; padding-bottom: 20px; }
+}
+
 /* ---------- ancho real del contenido ---------- */
 @container main (max-width: 840px) {
   .bit-dos { grid-template-columns: minmax(0, 1fr); margin-top: 24px; }
@@ -204,7 +314,18 @@ button.bit-chip.es-vencidos:hover { background: #A81D16; }
   .es-proyecto h1, .es-proyecto h1.es-largo1 { font-size: 26px; }
   .es-proyecto h1.es-largo2 { font-size: 21px; }
 }
+@container main (max-width: 840px) { .bit-editor { grid-template-columns: minmax(0, 1fr); } }
+@container main (max-width: 740px) {
+  .bit-encabezado { flex-wrap: wrap; gap: 12px; }
+  .bit-encabezado h1 { flex: 1 0 calc(100% - 60px); margin: 0; }
+  .bit-encabezado p { flex: 1 0 100%; text-align: left; }
+  .bit-encabezado .bot { flex: 1 1 auto; }
+}
 @container main (max-width: 640px) {
+  .bit-editor .bit-par, .bit-falta { grid-template-columns: minmax(0, 1fr); }
+  .bit-pie { bottom: 8px; padding: 14px; }
+  .bit-pie > p { flex: 1 0 100%; }
+  .bit-pie .bot { flex: 1 1 auto; padding: 0 10px; }
   .bit-barra.es-proyecto { position: static; padding: 12px; }
   .bit-vistas { flex: 1 0 100%; display: grid; grid-template-columns: repeat(3, auto); }
   .bit-vistas button { padding: 0 6px; font-size: 14px; text-align: center; }

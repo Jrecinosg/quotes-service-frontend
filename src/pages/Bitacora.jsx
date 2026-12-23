@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { AlertTriangle, BookOpen, ListChecks, Plus, Search, X } from "lucide-react";
-import BitacoraEntryModal from "../components/BitacoraEntryModal";
+import BitacoraEditor from "../components/BitacoraEditor";
 import BitacoraProjectModal from "../components/BitacoraProjectModal";
 import { EmpresaAbierta, EmpresaCerrada, Renglon } from "../components/BitacoraEmpresas";
 import { useAvisos } from "../components/plataforma/avisos";
@@ -14,6 +14,7 @@ import { MESES, coincideRegistro, porEmpresa } from "../utils/bitacoraVista";
 import { plural, sinTildes } from "../utils/vigencia";
 import "./bitacora.css";
 
+const RUTA = "/app/bitacora";
 const NINGUNA = "ninguna"; // ?cliente=ninguna: todas cerradas (sin ?cliente se abre la primera)
 
 // Bitácora del equipo por empresa: una abierta a la vez, con sus reportes por mes. Empresa, pestaña y búsqueda viven en la dirección
@@ -32,7 +33,7 @@ export default function Bitacora() {
   const [ver, setVer] = useState(params.get("ver") || "");
   const [texto, setTexto] = useState(params.get("q") || "");
   const [vencidos, setVencidos] = useState(false);
-  const [ventana, setVentana] = useState(null); // "proyecto" | "reporte"
+  const [creando, setCreando] = useState(false); // ventana de proyecto o soporte nuevo
   const hoy = todayGuatemala();
 
   // se llegó por un enlace (menú): manda la dirección, no lo que quedó abierto
@@ -104,6 +105,12 @@ export default function Bitacora() {
     }
   };
 
+  // ?nuevo=reporte: el formulario ocupa la página; el atrás del navegador vuelve a esta lista
+  const nuevoReporte = () => navigate({ search: `?${new URLSearchParams({ ...Object.fromEntries(params), nuevo: "reporte" })}` }, { state: { interna: true, deLista: true } });
+  if (params.get("nuevo") === "reporte") {
+    return <BitacoraEditor defaultClientId={elegida} onClose={() => (state?.deLista ? navigate(-1) : navigate(RUTA, { replace: true }))} onSaved={(id) => { avisar("Reporte guardado"); navigate(`${RUTA}/${id}`, { replace: true }); }} />;
+  }
+
   let contenido;
   if (!projects && error) {
     contenido = (
@@ -123,7 +130,7 @@ export default function Bitacora() {
     contenido = (
       <section className="bit-hoja bit-nada">
         <BookOpen aria-hidden="true" /><h2 className="tit">Aún no hay registros</h2><p>Cree el primero al regresar de una visita.</p>
-        <button type="button" className="bot bot-naranja" onClick={() => setVentana("reporte")}><Plus aria-hidden="true" />Nuevo reporte diario</button>
+        <button type="button" className="bot bot-naranja" onClick={() => nuevoReporte()}><Plus aria-hidden="true" />Nuevo reporte diario</button>
       </section>
     );
   } else if (plano) {
@@ -159,15 +166,14 @@ export default function Bitacora() {
         </label>
         <div className="bit-acciones">
           <Link to="/app/bitacora/pendientes" className="bot bot-linea"><ListChecks aria-hidden="true" />Pendientes</Link>
-          <button type="button" className="bot bot-linea" aria-label="Nuevo proyecto o soporte" onClick={() => setVentana("proyecto")}><Plus aria-hidden="true" />Proyecto o soporte</button>
-          <button type="button" className="bot bot-naranja" onClick={() => setVentana("reporte")}><Plus aria-hidden="true" />Nuevo reporte diario</button>
+          <button type="button" className="bot bot-linea" aria-label="Nuevo proyecto o soporte" onClick={() => setCreando(true)}><Plus aria-hidden="true" />Proyecto o soporte</button>
+          <button type="button" className="bot bot-naranja" onClick={() => nuevoReporte()}><Plus aria-hidden="true" />Nuevo reporte diario</button>
         </div>
       </div>
       {projects && error && <p className="bit-viejo" role="alert">No se pudo actualizar la lista; se ve la última que cargó. <button type="button" disabled={cargando} onClick={reintentar}>Reintentar</button></p>}
       {contenido}
 
-      {ventana === "reporte" && <BitacoraEntryModal defaultClientId={elegida} onClose={() => setVentana(null)} onSaved={(id) => navigate(`/app/bitacora/${id}`)} />}
-      {ventana === "proyecto" && <BitacoraProjectModal isOpen defaultClientId={elegida} onClose={() => setVentana(null)} onCreated={(p) => navigate(`/app/bitacora/${p.id}`)} />}
+      {creando && <BitacoraProjectModal defaultClientId={elegida} onClose={() => setCreando(false)} onCreated={(p) => navigate(`${RUTA}/${p.id}`)} />}
     </div>
   );
 }

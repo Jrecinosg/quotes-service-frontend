@@ -59,7 +59,7 @@ export default function BitacoraDia({ entrada: e, numero, total, clase, nacidos,
         <b className="tit" aria-hidden="true">{dia}</b>
         <div>
           <h2 className="tit" id={`bit-dia-t${e.id}`}><span className="solo-lector">{largo}</span><span aria-hidden="true">{mayuscula(semana)}</span></h2>
-          <p>{MESES[mes]} de {anio}, {clase === "jornada" ? "jornada" : `${clase} ${numero} de ${total}`}</p>
+          <p>{MESES[mes]} de {anio}{clase !== "jornada" && `, ${clase} ${numero} de ${total}`}</p>
         </div>
         <button type="button" className="bot-ic" aria-label={`Editar ${largo}`} title="Editar" onClick={onEditar}><Pencil aria-hidden="true" /></button>
         {onEliminar && <button type="button" className="bot-ic es-rojo" aria-label={`Eliminar ${largo}`} title="Eliminar" onClick={onEliminar}><Trash2 aria-hidden="true" /></button>}
