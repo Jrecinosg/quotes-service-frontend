@@ -105,15 +105,16 @@ body:has(.soli) .aviso-breve.is-visible { transform: translate(-50%, 0); }
 .soli-acciones { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 12px; padding: 16px var(--p) 0; }
 .soli-acciones .bot { padding: 0 8px; }
 /* la descripción va primero y completa */
-.soli-cuerpo { min-height: 0; overflow: hidden auto; margin-right: 12px; padding: 10px calc(var(--p) - 16px) 16px var(--p); scrollbar-gutter: stable; }
+.soli-cuerpo { min-height: 0; overflow: hidden auto; margin-right: 12px; padding: 10px calc(var(--p) - 16px) 16px var(--p); scrollbar-gutter: stable; scrollbar-width: auto; scrollbar-color: auto; }
 .soli-cuerpo::-webkit-scrollbar { width: 4px; }
 .soli-cuerpo::-webkit-scrollbar-thumb { background: var(--borde); border-radius: 2px; }
 .soli-cuerpo:focus-visible { outline-offset: -4px; }
 .soli-cuerpo .hueso { margin-top: 14px; }
 .soli-texto { margin-top: 8px; font-size: 16px; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
+.soli-texto + .soli-texto { margin-top: 10px; }
 .soli-autor { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 30px; font-size: 14px; font-weight: 600; color: var(--ink2); white-space: nowrap; }
 .soli-autor > span { overflow: hidden; text-overflow: ellipsis; }
-.soli-autor a { flex: none; max-width: 62%; display: flex; gap: 6px; align-items: center; min-height: 30px; font-weight: 800; color: var(--info); text-decoration: underline; text-underline-offset: 4px; }
+.soli-autor a { flex: none; max-width: 44%; display: flex; gap: 6px; align-items: center; min-height: 30px; font-weight: 800; color: var(--info); text-decoration: underline; text-underline-offset: 4px; }
 .soli-autor a span { overflow: hidden; text-overflow: ellipsis; }
 .soli-autor a span:last-child { flex: none; max-width: 100%; }
 .soli-autor a svg { font-size: 13px; }
@@ -250,6 +251,7 @@ body:has(.soli) .aviso-breve.is-visible { transform: translate(-50%, 0); }
 .soli-hueco { display: grid; place-items: center; min-height: 300px; padding: 32px; border: 2px dashed var(--borde); border-radius: 26px; text-align: center; font-weight: 600; color: var(--ink2); }
 
 /* panel angosto */
+@container main (max-width: 960px) { .soli-filtro button { font-size: 14px; } }
 @container main (max-width: 860px) {
   .soli-cab, .soli-zonas, .soli-tira { --g: 28px; --p: 24px; --dos: minmax(0, 1fr) minmax(0, 1fr); }
   .soli-cab { grid-template-columns: minmax(0, 1fr) auto; }
@@ -258,7 +260,6 @@ body:has(.soli) .aviso-breve.is-visible { transform: translate(-50%, 0); }
   .soli-botones .soli-pdf { padding: 0 12px; }
   .soli-botones .bot-naranja { padding: 0 14px; gap: 7px; }
   .soli-vista button { padding: 0 10px; gap: 6px; }
-  .soli-filtro button { font-size: 14px; }
   .soli-renglon { column-gap: 6px; }
   .soli-renglon > span, .soli-renglon em i { font-size: 13.5px; letter-spacing: -.012em; }
   .soli-renglon em i { gap: 4px; }
@@ -281,6 +282,7 @@ body:has(.soli) .aviso-breve.is-visible { transform: translate(-50%, 0); }
   .soli-titulo { font-size: 15px; }
   .soli-pasar { font-size: 14px; }
 }
+@container main (min-width: 641px) and (max-width: 740px) { .soli-folio { flex-direction: column; gap: 0; } }
 /* una columna: el renglón abre la solicitud en su página */
 .es-una .soli-zonas { display: block; height: auto; min-height: 0; padding-bottom: 40px; }
 .es-una .soli-elegir { display: block; }

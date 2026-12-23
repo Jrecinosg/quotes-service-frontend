@@ -133,7 +133,7 @@ export default function FichaSolicitud({ r, notas, errorNotas, onReintentar, onP
               </a>
             )}
           </div>
-          <p className="soli-texto">{r.description}</p>
+          {(r.description || "").split(/\n\s*\n/).filter((t) => t.trim()).map((t, i) => <p key={i} className="soli-texto">{t.trim()}</p>)}
         </section>
         {notas ? <Historial notas={notas} nueva={nueva} />
           : errorNotas ? (
