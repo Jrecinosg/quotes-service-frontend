@@ -1,11 +1,11 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { Check, ChevronDown } from "lucide-react";
 import { DEMOS } from "./Demos";
 import { GRUPOS } from "./datos";
 
 // En escritorio: índice a la izquierda y detalle a la derecha. En celular el detalle se abre bajo su servicio.
-export default function Soluciones({ alCotizar }) {
-  const [sel, setSel] = useState("video");
+// El servicio abierto lo guarda la portada, porque "Ver qué incluye" de la primera pantalla también lo elige.
+export default function Soluciones({ sel, alElegir, alCotizar }) {
   const ancla = useRef(null);
 
   // Al cerrarse el detalle anterior la lista se encoge: se compensa para que el servicio tocado no salte.
@@ -18,7 +18,7 @@ export default function Soluciones({ alCotizar }) {
   const elegir = (id, nodo) => {
     if (id === sel) return;
     ancla.current = { nodo, y: nodo.getBoundingClientRect().top };
-    setSel(id);
+    alElegir(id);
   };
 
   return (
@@ -37,7 +37,7 @@ export default function Soluciones({ alCotizar }) {
                   const abierto = s.id === sel, [Demo, ayuda] = DEMOS[s.id];
                   return (
                     <li key={s.id}>
-                      <button type="button" className="gp-serv-b" aria-expanded={abierto} aria-controls={`serv-${s.id}`} onClick={(x) => elegir(s.id, x.currentTarget)}>
+                      <button type="button" className="gp-serv-b" id={`ver-${s.id}`} aria-expanded={abierto} aria-controls={`serv-${s.id}`} onClick={(x) => elegir(s.id, x.currentTarget)}>
                         {s.nombre}<ChevronDown aria-hidden="true" />
                       </button>
                       <div className="gp-detalle" id={`serv-${s.id}`} hidden={!abierto}>

@@ -340,9 +340,9 @@
    PORTADA PÚBLICA: tiene su propio aspecto (src/components/portada/portada.css),
    sin importar el ambiente elegido para el portal.
    ===================================================================== */
-html:has(.gac-landing) { background: #12141F; }
+html:has(.gac-landing) { background: #DAE0E8; }
 .gac-landing { font-feature-settings: "cv11", "ss01"; }
-html:has(.gac-landing) { scrollbar-color: rgba(255, 255, 255, 0.3) #12141F; }
+html:has(.gac-landing) { scrollbar-color: #8A92A3 #DAE0E8; }
 
 /* Anillo de foco con contraste >=3:1 sobre fondos claros (Cielo); en Noche se mantiene el cian */
 [data-theme="cielo"] { --ring: #0A4FD6; }

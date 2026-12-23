@@ -1,24 +1,5 @@
 // Textos de la portada pública. Aquí solo hay contenido: nada de cifras, clientes ni casos de la empresa.
 
-// Una noche en tu empresa. min = minutos desde las 18:30.
-export const NOCHE = [
-  { min: 0, hora: "18:30", servicio: "Control de acceso", titulo: "Sale el último turno.",
-    texto: "La puerta registra quién salió y a qué hora. Un gafete vencido ya no abre." },
-  { min: 105, hora: "20:15", servicio: "Alarmas", titulo: "La alarma se arma por zonas.",
-    texto: "Cerca, oficinas y bodega se activan por separado, cada una en su horario." },
-  { min: 250, hora: "22:40", servicio: "Videovigilancia", titulo: "Alguien se acerca a la cerca.",
-    texto: "La analítica ayuda a distinguir a una persona de una sombra y te avisa con la imagen." },
-  { min: 405, hora: "01:15", servicio: "Fibra y radioenlaces", titulo: "Se corta la fibra. La sucursal sigue trabajando.",
-    texto: "El radioenlace de respaldo toma el tráfico mientras se repara la línea." },
-  { min: 530, hora: "03:20", servicio: "Firewall", titulo: "Intentan entrar por internet.",
-    texto: "El firewall bloquea las conexiones no autorizadas." },
-  { min: 630, hora: "05:00", servicio: "Sistemas informáticos", titulo: "Termina el respaldo.",
-    texto: "Tu información queda copiada antes de que alguien encienda la primera computadora." },
-  { min: 735, hora: "06:45", servicio: "Inteligencia artificial", titulo: "Tu día empieza resuelto.",
-    texto: "Lo que pasó, lo que está pendiente y lo que necesita tu decisión ya te espera en un resumen." },
-];
-export const FIN = 735;
-
 export const GRUPOS = [
   { nombre: "Protege", servicios: [
     { id: "video", nombre: "Videovigilancia", texto: "Mira lo que pasa en tu operación, en vivo o en la grabación, desde un solo lugar.",
@@ -44,6 +25,14 @@ export const GRUPOS = [
   ] },
 ];
 export const SERVICIOS = GRUPOS.flatMap((g) => g.servicios);
+
+// Los mismos ocho servicios en la barra de la primera pantalla, con los grupos y nombres que aprobó el dueño para ahí.
+const EN_BARRA = {
+  sistemas: { nombre: "Sistemas a la medida", texto: "Programas que siguen tu forma de trabajar, en vez de otra hoja de cálculo." },
+  ia: { nombre: "Asesoría en inteligencia artificial", nuevo: true },
+};
+export const BARRA = [["Seguridad electrónica", ["video", "alarmas", "acceso"]], ["Redes y conexión", ["redes", "enlaces", "firewall"]], ["Sistemas", ["sistemas", "ia"]]]
+  .map(([nombre, ids]) => ({ nombre, servicios: ids.map((id) => ({ ...SERVICIOS.find((s) => s.id === id), ...EN_BARRA[id] })) }));
 
 // Misma pregunta, dos respuestas. Todas las cifras son de ejemplo y así se rotulan en pantalla.
 export const PREGUNTAS = [
