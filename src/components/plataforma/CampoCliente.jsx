@@ -6,7 +6,7 @@ import ClientModal from "../ClientModal";
 
 const MAX_VISIBLES = 40;
 
-// Elegir el cliente por nombre o NIT, o crearlo sin salir. Misma función que ClientSearch.jsx, que sigue en Garantías hasta su rediseño.
+// Elegir el cliente por nombre o NIT, o crearlo sin salir.
 export default function CampoCliente({ cliente, onElegir, error }) {
   const [texto, setTexto] = useState("");
   const [abierta, setAbierta] = useState(false);

@@ -1,379 +1,230 @@
-import { useState, useEffect } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { Save, Plus, Trash2, ArrowLeft, Package, FileText, Truck } from "lucide-react";
+import { ChevronDown, Plus, Trash2 } from "lucide-react";
 import { warrantyService } from "../services/warranty.service";
 import { supplierService } from "../services/supplier.service";
-import ClientSearch from "../components/ClientSearch";
 import SupplierModal from "../components/SupplierModal";
-import { toDateInputValue } from "../utils/formatters";
-import Swal from "sweetalert2";
+import CampoCliente from "../components/plataforma/CampoCliente";
+import { useAvisos } from "../components/plataforma/avisos";
+import { formatWarrantyId, toDateInputValue } from "../utils/formatters";
+import { useMedia } from "../utils/useMedia";
+import "./cotizacion.css";
+import "./solicitudes.css";
+import "./garantias.css";
 
-const emptyItem = () => ({
-  supplierId: "",
-  description: "",
-  quantity: 1,
-  purchaseDate: "",
-  supplierInvoiceNumber: "",
-  serialNumber: ""
-});
+const RUTA = "/app/warranties";
+let serie = 0; // identifica cada equipo en pantalla: quitar uno no mezcla los campos de los demás
+const equipoVacio = () => ({ clave: ++serie, supplierId: "", description: "", quantity: 1, purchaseDate: "", supplierInvoiceNumber: "", serialNumber: "" });
+const porNombre = (a, b) => a.name.localeCompare(b.name, "es");
 
+const OBLIGATORIOS = [["description", "Describa el equipo."], ["supplierId", "Elija el proveedor."], ["supplierInvoiceNumber", "Falta la factura."], ["purchaseDate", "Falta la fecha."]];
+
+function Campo({ nombre, rotulo, opcional, error, ayuda, ...resto }) {
+  return (
+    <>
+      <label>{rotulo}{opcional && <i> (opcional)</i>}
+        <input data-campo={nombre} autoComplete="off" aria-required={opcional ? undefined : "true"} aria-invalid={error ? "true" : undefined}
+          aria-describedby={`error-${nombre}${ayuda ? ` ayuda-${nombre}` : ""}`} {...resto} />
+      </label>
+      {ayuda && <p className="gar-ayuda" id={`ayuda-${nombre}`}>{ayuda}</p>}
+      <div className="campo-error" id={`error-${nombre}`} role="alert">{error}</div>
+    </>
+  );
+}
+
+// Registrar o editar un proyecto: a la izquierda de quién es, a la derecha qué se compró. Cada equipo lleva su proveedor, fecha y factura.
 export default function WarrantyProjectForm() {
   const navigate = useNavigate();
   const { id } = useParams();
-  const isEditing = Boolean(id);
-
-  const [loading, setLoading] = useState(false);
-  const [saving, setSaving] = useState(false);
-
+  const { avisar, fallo } = useAvisos();
+  const una = useMedia("(max-width: 787px)");
+  const [folio, setFolio] = useState(null);
+  const [cargando, setCargando] = useState(Boolean(id));
+  const [guardando, setGuardando] = useState(false);
   const [client, setClient] = useState(null);
-  const [header, setHeader] = useState({
-    title: "",
-    clientInvoiceNumber: "",
-    clientInvoiceDate: "" // opcional: se completa cuando de verdad se facture al cliente
-  });
-  const [items, setItems] = useState([emptyItem()]);
-
+  const [header, setHeader] = useState({ title: "", clientInvoiceNumber: "", clientInvoiceDate: "" });
+  const [items, setItems] = useState(() => [equipoVacio()]);
   const [suppliers, setSuppliers] = useState([]);
-  const [isSupplierModalOpen, setIsSupplierModalOpen] = useState(false);
-  // Fila que pidió crear el proveedor: al guardarlo se selecciona ahí mismo,
-  // para no perder el hilo de lo que estaba capturando.
-  const [supplierTargetIndex, setSupplierTargetIndex] = useState(null);
+  const [sinProveedores, setSinProveedores] = useState(false); // no se pudieron traer
+  const [paraEquipo, setParaEquipo] = useState(null); // equipo que pidió crear el proveedor: al guardarlo queda elegido ahí
+  const [errores, setErrores] = useState({});
+  const [nuevo, setNuevo] = useState(null);
+  const formulario = useRef(null);
+
+  const recibirProveedores = useCallback(() => supplierService.getAll()
+    .then((l) => { setSuppliers([...l].sort(porNombre)); setSinProveedores(false); })
+    .catch((e) => { console.error(e); setSinProveedores(true); }), []);
+  useEffect(() => { recibirProveedores(); }, [recibirProveedores]);
 
   useEffect(() => {
-    supplierService.getAll().then(setSuppliers).catch(console.error);
-  }, []);
-
-  useEffect(() => {
-    if (!id) return;
-    setLoading(true);
+    if (!id) return undefined;
+    let vivo = true;
     warrantyService.getById(id)
-      .then((data) => {
-        setClient(data.client);
-        setHeader({
-          title: data.title || "",
-          clientInvoiceNumber: data.clientInvoiceNumber || "",
-          clientInvoiceDate: toDateInputValue(data.clientInvoiceDate)
-        });
-        setItems(
-          (data.items || []).map((i) => ({
-            supplierId: String(i.supplierId),
-            description: i.description || "",
-            quantity: Number(i.quantity) || 1,
-            purchaseDate: toDateInputValue(i.purchaseDate),
-            supplierInvoiceNumber: i.supplierInvoiceNumber || "",
-            serialNumber: i.serialNumber || ""
-          }))
-        );
+      .then((g) => {
+        if (!vivo) return;
+        setFolio(formatWarrantyId(g.correlativo));
+        setClient(g.client);
+        setHeader({ title: g.title || "", clientInvoiceNumber: g.clientInvoiceNumber || "", clientInvoiceDate: toDateInputValue(g.clientInvoiceDate) });
+        setItems((g.items?.length ? g.items : [{}]).map((i) => ({
+          ...equipoVacio(),
+          supplierId: i.supplierId ? String(i.supplierId) : "",
+          description: i.description || "",
+          quantity: Number(i.quantity) || 1,
+          purchaseDate: toDateInputValue(i.purchaseDate),
+          supplierInvoiceNumber: i.supplierInvoiceNumber || "",
+          serialNumber: i.serialNumber || "",
+        })));
+        setCargando(false);
       })
-      .catch(() => {
-        Swal.fire("Error", "No se pudo cargar el proyecto de garantía", "error");
-        navigate("/app/warranties");
-      })
-      .finally(() => setLoading(false));
-  }, [id, navigate]);
+      .catch((e) => {
+        if (!vivo) return;
+        console.error(e);
+        fallo("No se pudo abrir el proyecto", e.response?.data?.error || "Revise su conexión e intente de nuevo.");
+        navigate(RUTA, { replace: true });
+      });
+    return () => { vivo = false; };
+  }, [id, navigate, fallo]);
 
-  const handleItemChange = (index, field, value) => {
-    setItems((prev) => prev.map((item, i) => (i === index ? { ...item, [field]: value } : item)));
+  // el equipo recién agregado recibe el foco
+  useEffect(() => { if (nuevo) formulario.current?.querySelector(`[data-campo="${nuevo}.description"]`)?.focus(); }, [nuevo]);
+
+  const limpiar = (k) => setErrores((e) => (e[k] ? { ...e, [k]: undefined } : e));
+  const cambiarItem = (clave, campo, valor) => {
+    setItems((prev) => prev.map((i) => (i.clave === clave ? { ...i, [campo]: valor } : i)));
+    limpiar(`${clave}.${campo}`);
+  };
+  const agregar = () => { const e = equipoVacio(); setItems((prev) => [...prev, e]); setNuevo(e.clave); };
+  const salir = (destino) => navigate(destino ? (una ? `${RUTA}/${destino}` : `${RUTA}?ver=${destino}`) : RUTA);
+
+  const revisar = () => {
+    const e = {};
+    if (!client) e.cliente = "Elija el cliente.";
+    if (!header.title.trim()) e.title = "Escriba un título.";
+    items.forEach((i) => {
+      OBLIGATORIOS.forEach(([k, t]) => { if (!i[k].trim()) e[`${i.clave}.${k}`] = t; });
+      if (!(Number(i.quantity) >= 1)) e[`${i.clave}.quantity`] = "Mínimo 1.";
+      else if (!Number.isInteger(Number(i.quantity))) e[`${i.clave}.quantity`] = "Sin decimales.";
+    });
+    // una fecha a medio escribir llega vacía: se avisa en vez de perderla
+    formulario.current.querySelectorAll('input[type="date"]').forEach((c) => { if (c.validity.badInput) e[c.dataset.campo] = "Complete la fecha."; });
+    return e;
   };
 
-  const addItem = () => setItems((prev) => [...prev, emptyItem()]);
-
-  const removeItem = (index) => {
-    if (items.length === 1) return;
-    setItems((prev) => prev.filter((_, i) => i !== index));
-  };
-
-  const openSupplierModal = (index) => {
-    setSupplierTargetIndex(index);
-    setIsSupplierModalOpen(true);
-  };
-
-  const handleSupplierCreated = async (newSupplier) => {
-    const fresh = await supplierService.getAll();
-    setSuppliers(fresh);
-    if (newSupplier && supplierTargetIndex !== null) {
-      handleItemChange(supplierTargetIndex, "supplierId", String(newSupplier.id));
+  const guardar = async (ev) => {
+    ev.preventDefault();
+    if (guardando) return;
+    const malos = revisar();
+    setErrores(malos);
+    if (Object.keys(malos).length) {
+      [...formulario.current.querySelectorAll("[data-campo]")].find((c) => malos[c.dataset.campo])?.focus();
+      return;
     }
-    setSupplierTargetIndex(null);
-  };
-
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (!client) return Swal.fire("Falta el cliente", "Selecciona a qué cliente pertenece este proyecto.", "warning");
-
     const payload = {
       clientId: client.id,
       title: header.title.trim(),
       clientInvoiceNumber: header.clientInvoiceNumber.trim(),
       clientInvoiceDate: header.clientInvoiceDate,
-      items: items.map((item) => ({
-        supplierId: Number(item.supplierId),
-        description: item.description.trim(),
-        quantity: Number(item.quantity) || 1,
-        purchaseDate: item.purchaseDate,
-        supplierInvoiceNumber: item.supplierInvoiceNumber.trim(),
-        serialNumber: item.serialNumber.trim()
-      }))
+      items: items.map((i) => ({
+        supplierId: Number(i.supplierId),
+        description: i.description.trim(),
+        quantity: Number(i.quantity),
+        purchaseDate: i.purchaseDate,
+        supplierInvoiceNumber: i.supplierInvoiceNumber.trim(),
+        serialNumber: i.serialNumber.trim(),
+      })),
     };
-
-    setSaving(true);
+    setGuardando(true);
     try {
-      if (isEditing) {
-        await warrantyService.update(id, payload);
-        Swal.fire("¡Actualizado!", "El proyecto de garantía se guardó correctamente.", "success");
-        navigate(`/app/warranties/${id}`);
-      } else {
-        const created = await warrantyService.create(payload);
-        Swal.fire("¡Registrado!", "El proyecto de garantía quedó guardado.", "success");
-        navigate(`/app/warranties/${created.id}`);
-      }
+      const guardado = id ? await warrantyService.update(id, payload) : await warrantyService.create(payload);
+      avisar(id ? "Cambios guardados" : `${formatWarrantyId(guardado.correlativo)} registrada`);
+      salir(id || guardado.id);
     } catch (error) {
-      Swal.fire("Error", error.response?.data?.error || "No se pudo guardar el proyecto.", "error");
-    } finally {
-      setSaving(false);
+      console.error(error);
+      setGuardando(false);
+      fallo("No se pudo guardar el proyecto", `Lo escrito sigue aquí. ${error.response?.data?.error || "Revise su conexión e intente de nuevo."}`);
     }
   };
 
-  // Enter dentro de un input no debe enviar el formulario a medio capturar
-  const handleKeyDown = (e) => {
-    if (e.key === "Enter" && e.target.tagName === "INPUT") e.preventDefault();
+  // Enter en un campo no envía el proyecto a medias. Las ventanas de cliente y proveedor quedan fuera: ahí Enter sí guarda la ficha.
+  const alTeclear = (e) => { if (e.key === "Enter" && e.target.tagName === "INPUT" && e.currentTarget.contains(e.target)) e.preventDefault(); };
+
+  const proveedorCreado = (p) => {
+    setSuppliers((prev) => [...prev.filter((x) => x.id !== p.id), p].sort(porNombre));
+    cambiarItem(paraEquipo, "supplierId", String(p.id));
   };
 
-  if (loading) return <div className="p-8 text-center text-ink-muted">Cargando proyecto...</div>;
-
-  const inputClass = "w-full border border-surface-border rounded-lg p-2 text-sm text-ink placeholder:text-ink-soft focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none";
-  const labelClass = "block text-xs font-semibold text-ink-2 uppercase tracking-wide mb-1";
+  const dato = (k) => ({ nombre: k, value: header[k], error: errores[k], onChange: (e) => { setHeader({ ...header, [k]: e.target.value }); limpiar(k); } });
+  const botones = (
+    <div className="gar-botones">
+      <button type="button" className="bot bot-linea" disabled={guardando} onClick={() => salir(id)}>Cancelar</button>
+      <button type="submit" className="bot bot-azul" disabled={guardando}>{guardando ? "Guardando..." : id ? "Guardar cambios" : "Registrar garantía"}</button>
+    </div>
+  );
 
   return (
-    <div className="max-w-5xl mx-auto pb-10">
-      {/* Encabezado */}
-      <div className="flex items-center gap-3 mb-6">
-        <button
-          type="button"
-          onClick={() => navigate("/app/warranties")}
-          className="p-2 hover:bg-surface-hover rounded-full text-ink-muted shrink-0"
-          aria-label="Volver"
-        >
-          <ArrowLeft size={22} />
-        </button>
-        <div>
-          <h1 className="title-xl">
-            {isEditing ? "Editar proyecto de" : "Nuevo proyecto de"} <span className="serif-accent">garantía</span>
-          </h1>
-          <p className="text-ink-muted text-sm">
-            Registra a quién se le facturó y de qué proveedor salió cada equipo
-          </p>
+    <div className={`pantalla soli gar gar-forma ${una ? "es-una" : ""}`}>
+      <header className="soli-cab entra"><h1 className="tit">{id ? `Editar ${folio || "proyecto"}` : "Nuevo proyecto"}</h1></header>
+      {cargando ? (
+        <div className="soli-zonas" aria-busy="true" aria-label="Cargando proyecto">
+          <div className="gar-proyecto">{[1, 2, 3].map((k) => <i key={k} className="hueso" style={{ height: 56 }} />)}</div>
+          <div className="soli-ficha"><header><i className="hueso" style={{ width: "46%", height: 26 }} /></header><div className="gar-equipo"><i className="hueso" style={{ height: 48 }} /></div></div>
         </div>
-      </div>
-
-      <form onSubmit={handleSubmit} onKeyDown={handleKeyDown} className="space-y-6">
-
-        {/* Datos del proyecto */}
-        <div className="card p-6">
-          <div className="flex items-center gap-2 mb-5">
-            <div className="w-9 h-9 rounded-full bg-info/10 text-info flex items-center justify-center">
-              <FileText size={18} />
-            </div>
-            <h2 className="font-semibold text-ink">Datos del proyecto</h2>
-          </div>
-
-          <div className="space-y-5">
-            <div>
-              <label className={labelClass}>Cliente *</label>
-              <ClientSearch onSelect={setClient} selectedClient={client} />
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="md:col-span-3">
-                <label className={labelClass}>Título del proyecto *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Ej. Instalación CCTV bodega 2"
-                  className={`${inputClass} bg-surface-base`}
-                  value={header.title}
-                  onChange={(e) => setHeader({ ...header, title: e.target.value })}
-                />
-              </div>
-
-              <div className="md:col-span-2">
-                <label className={labelClass}>No. de factura emitida al cliente</label>
-                <input
-                  type="text"
-                  placeholder="Se puede completar después, cuando factures"
-                  className={`${inputClass} bg-surface-base`}
-                  value={header.clientInvoiceNumber}
-                  onChange={(e) => setHeader({ ...header, clientInvoiceNumber: e.target.value })}
-                />
-              </div>
-
-              <div>
-                <label className={labelClass}>Fecha de esa factura</label>
-                <input
-                  type="date"
-                  className={`${inputClass} bg-surface-base`}
-                  value={header.clientInvoiceDate}
-                  onChange={(e) => setHeader({ ...header, clientInvoiceDate: e.target.value })}
-                />
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Equipos */}
-        <div className="card p-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
-            <div className="flex items-center gap-2">
-              <div className="w-9 h-9 rounded-full bg-violet/10 text-violet flex items-center justify-center">
-                <Package size={18} />
-              </div>
-              <div>
-                <h2 className="font-semibold text-ink">Equipos del proyecto</h2>
-                <p className="text-xs text-ink-muted">Cada equipo lleva su propio proveedor, compra y factura</p>
-              </div>
-            </div>
-            <span className="text-xs font-semibold text-ink-muted sm:ml-auto">
-              {items.length} equipo{items.length === 1 ? "" : "s"}
-            </span>
-          </div>
-
-          <div className="space-y-4">
-            {items.map((item, index) => (
-              <div key={index} className="rounded-xl border border-surface-border bg-surface-base p-4">
-                <div className="flex items-center justify-between mb-3">
-                  <span className="text-xs font-bold uppercase tracking-wider text-ink-muted">
-                    Equipo #{index + 1}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => removeItem(index)}
-                    disabled={items.length === 1}
-                    className="p-1.5 text-bad hover:bg-bad/10 rounded-lg disabled:opacity-30 disabled:cursor-not-allowed"
-                    title={items.length === 1 ? "El proyecto necesita al menos un equipo" : "Quitar este equipo"}
-                  >
-                    <Trash2 size={16} />
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-                  <div className="md:col-span-4">
-                    <label className={labelClass}>Proveedor *</label>
-                    <select
-                      required
-                      className={`${inputClass} bg-surface-card`}
-                      value={item.supplierId}
-                      onChange={(e) => handleItemChange(index, "supplierId", e.target.value)}
-                    >
-                      <option value="">Selecciona proveedor...</option>
-                      {suppliers.map((s) => (
-                        <option key={s.id} value={s.id}>{s.name}</option>
-                      ))}
-                    </select>
-                    <button
-                      type="button"
-                      onClick={() => openSupplierModal(index)}
-                      className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-info hover:text-info"
-                    >
-                      <Truck size={13} /> Nuevo proveedor
-                    </button>
-                  </div>
-
-                  <div className="md:col-span-6">
-                    <label className={labelClass}>Descripción del equipo *</label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="Ej. Cámara IP domo 4MP DS-2CD1143G0"
-                      className={`${inputClass} bg-surface-card`}
-                      value={item.description}
-                      onChange={(e) => handleItemChange(index, "description", e.target.value)}
-                    />
-                  </div>
-
-                  <div className="md:col-span-2">
-                    <label className={labelClass}>Cantidad *</label>
-                    <input
-                      type="number"
-                      min="1"
-                      required
-                      className={`${inputClass} bg-surface-card text-center`}
-                      value={item.quantity}
-                      onChange={(e) => handleItemChange(index, "quantity", e.target.value)}
-                    />
-                  </div>
-
-                  <div className="md:col-span-4">
-                    <label className={labelClass}>Fecha de compra *</label>
-                    <input
-                      type="date"
-                      required
-                      className={`${inputClass} bg-surface-card`}
-                      value={item.purchaseDate}
-                      onChange={(e) => handleItemChange(index, "purchaseDate", e.target.value)}
-                    />
-                  </div>
-
-                  <div className="md:col-span-4">
-                    <label className={labelClass}>Factura del proveedor *</label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="No. de factura que le dio el proveedor"
-                      className={`${inputClass} bg-surface-card`}
-                      value={item.supplierInvoiceNumber}
-                      onChange={(e) => handleItemChange(index, "supplierInvoiceNumber", e.target.value)}
-                    />
-                  </div>
-
-                  <div className="md:col-span-4">
-                    <label className={labelClass}>No. de serie</label>
-                    <input
-                      type="text"
-                      placeholder="Opcional"
-                      className={`${inputClass} bg-surface-card font-mono`}
-                      value={item.serialNumber}
-                      onChange={(e) => handleItemChange(index, "serialNumber", e.target.value)}
-                    />
+      ) : (
+        <form ref={formulario} className="soli-zonas" noValidate onSubmit={guardar} onKeyDown={alTeclear}>
+          <section className="gar-proyecto entra" style={{ "--i": 1 }} aria-label="Datos del proyecto">
+            <CampoCliente cliente={client} error={errores.cliente} onElegir={(c) => { setClient(c); limpiar("cliente"); }} />
+            <div><Campo {...dato("title")} rotulo="Título del proyecto" placeholder="Ej. Instalación CCTV bodega 2" /></div>
+            <div><Campo {...dato("clientInvoiceNumber")} rotulo="Factura al cliente" opcional ayuda="Puede completarla después" /></div>
+            <div><Campo {...dato("clientInvoiceDate")} rotulo="Fecha de esa factura" type="date" opcional /></div>
+            {!una && botones}
+          </section>
+          <section className="soli-ficha entra" style={{ "--i": 2 }} aria-label="Equipos comprados">
+            <header>
+              <h2 className="tit">Equipos comprados</h2>
+              <p>Cada equipo lleva su proveedor, su fecha de compra y su factura.</p>
+            </header>
+            {items.map((item, n) => {
+              const campo = (k) => ({ nombre: `${item.clave}.${k}`, value: item[k], error: errores[`${item.clave}.${k}`], onChange: (e) => cambiarItem(item.clave, k, e.target.value) });
+              const prov = campo("supplierId");
+              return (
+                <div key={item.clave} className={`gar-equipo ${item.clave === nuevo ? "es-nuevo" : ""}`}>
+                  <header>
+                    <h3 className="tit">Equipo {n + 1}</h3>
+                    {items.length > 1 && <button type="button" className="bot-ic es-rojo" aria-label={`Quitar equipo ${n + 1}`} title="Quitar este equipo" onClick={() => setItems((prev) => prev.filter((i) => i.clave !== item.clave))}><Trash2 aria-hidden="true" /></button>}
+                  </header>
+                  <div className="gar-campos">
+                    <div className="es-todo"><Campo {...campo("description")} rotulo="Descripción" placeholder="Ej. Cámara IP domo 4 MP" /></div>
+                    <div className="es-proveedor">
+                      <div className="gar-sobre">
+                        <label htmlFor={`prov-${item.clave}`}>Proveedor</label>
+                        <button type="button" className="soli-enlace" onClick={() => setParaEquipo(item.clave)}>Nuevo proveedor</button>
+                      </div>
+                      <span className="gar-elige">
+                        <select id={`prov-${item.clave}`} data-campo={prov.nombre} value={prov.value} onChange={prov.onChange} aria-required="true" aria-invalid={prov.error ? "true" : undefined} aria-describedby={`error-${prov.nombre}`}>
+                          <option value="">Elija un proveedor</option>
+                          {suppliers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                        </select>
+                        <ChevronDown aria-hidden="true" />
+                      </span>
+                      <div className="campo-error" id={`error-${prov.nombre}`} role="alert">
+                        {sinProveedores ? <>No se pudieron cargar los proveedores. <button type="button" className="soli-enlace" onClick={recibirProveedores}>Reintentar</button></> : prov.error}
+                      </div>
+                    </div>
+                    <div className="es-cantidad"><Campo {...campo("quantity")} rotulo="Cant." aria-label="Cantidad" type="number" min="1" /></div>
+                    <div className="es-factura"><Campo {...campo("supplierInvoiceNumber")} rotulo="Factura" placeholder="Del proveedor" /></div>
+                    <div><Campo {...campo("purchaseDate")} rotulo="Comprado el" type="date" /></div>
+                    <div><Campo {...campo("serialNumber")} rotulo="Serie" opcional /></div>
                   </div>
                 </div>
-              </div>
-            ))}
-          </div>
-
-          <button
-            type="button"
-            onClick={addItem}
-            className="mt-4 flex items-center gap-2 text-info hover:text-info font-semibold text-sm"
-          >
-            <Plus size={16} /> Agregar equipo
-          </button>
-        </div>
-
-        {/* Acciones */}
-        <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-3">
-          <button
-            type="button"
-            onClick={() => navigate("/app/warranties")}
-            className="px-5 py-3 rounded-lg text-ink bg-surface-card border border-surface-border hover:bg-surface-hover font-medium"
-          >
-            Cancelar
-          </button>
-          <button
-            type="submit"
-            disabled={saving}
-            className="btn btn-primary px-6 py-3 flex items-center justify-center gap-2"
-          >
-            <Save size={18} />
-            {saving ? "Guardando..." : isEditing ? "Guardar cambios" : "Registrar garantía"}
-          </button>
-        </div>
-      </form>
-
-      <SupplierModal
-        isOpen={isSupplierModalOpen}
-        onClose={() => { setIsSupplierModalOpen(false); setSupplierTargetIndex(null); }}
-        onSuccess={handleSupplierCreated}
-      />
+              );
+            })}
+            <button type="button" className="bot bot-suave gar-agrega" onClick={agregar}><Plus aria-hidden="true" />Agregar equipo</button>
+          </section>
+          {una && botones}
+        </form>
+      )}
+      {/* fuera del formulario: su Enter y su envío no le llegan al proyecto */}
+      <SupplierModal isOpen={paraEquipo !== null} onClose={() => setParaEquipo(null)} onSuccess={proveedorCreado} />
     </div>
   );
 }

@@ -155,7 +155,7 @@ function Ficha({ onClose, clientToEdit, onSuccess, foco, nombreInicial, clientes
   );
 }
 
-// Crear o editar un cliente. Se abre desde Clientes y desde los buscadores de cliente (CampoCliente, ClientSearch).
+// Crear o editar un cliente. Se abre desde Clientes y desde los buscadores de cliente (CampoCliente).
 // foco: campo donde empieza. nombreInicial: lo escrito en el buscador. clientes y onAbrir: ofrecen ir a la ficha que ya tiene ese NIT.
 export default function ClientModal({ isOpen, ...resto }) {
   return isOpen ? <Ficha {...resto} /> : null;
