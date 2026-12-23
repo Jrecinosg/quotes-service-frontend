@@ -45,7 +45,7 @@ export default function PortalHome() {
     if (!r.ultimo || bajando) return;
     setBajando(true);
     try {
-      await descargarReporte(r.ultimo);
+      await descargarReporte(r.ultimo, { logo });
       avisar("Informe descargado");
     } catch {
       avisar("No se pudo descargar el informe. Inténtelo de nuevo.");

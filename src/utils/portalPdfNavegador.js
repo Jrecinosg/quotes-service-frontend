@@ -10,9 +10,9 @@ import { pdf } from "@react-pdf/renderer";
 import { DiarioDocument, MensualDocument, ProyectoDocument, ajustarInforme } from "../components/InformeFormalPDF";
 import { armarDiario, armarMensual, armarProyecto, fotosInformeAutomatico } from "./informesFormales";
 import { portalService } from "../services/portal.service";
-import { resizeImage, blobToDataUrl } from "./imageResize";
+import { fotoParaPdf, logoParaPdf } from "./imagenesPdf";
 import { downloadBlob, safeFilePart, todayGuatemala } from "./bitacora";
-import { PDF_DISENO_VERSION, APARTADOS } from "../config/informes";
+import { APARTADOS, ladoDeFoto, PDF_DISENO_VERSION } from "../config/informes";
 
 const SIN_IMAGEN_DE_FIRMA = { src: null };
 const dibujar = (elemento) => pdf(elemento).toBlob();
@@ -20,13 +20,13 @@ const render = async (Component, data) => dibujar(React.createElement(Component,
 
 async function cargarFotos(lista, onProgress) {
   const photoData = new Map();
+  const lado = ladoDeFoto(lista.length);
   let n = 0;
   for (const ph of lista) {
     onProgress({ step: "Preparando fotos", done: n, total: lista.length });
     const raw = await portalService.getPhotoBlob(ph.id, ({ waitMs }) =>
       onProgress({ step: `Servidor ocupado, reintentando (${Math.ceil(waitMs / 1000)} s)`, done: n, total: lista.length }));
-    const { blob, width, height } = await resizeImage(raw, { maxSide: 1000, quality: 0.8 });
-    photoData.set(ph.id, { src: await blobToDataUrl(blob), width, height });
+    photoData.set(ph.id, await fotoParaPdf(raw, lado));
     n += 1;
   }
   return photoData;
@@ -36,7 +36,7 @@ async function cargarFotos(lista, onProgress) {
  * PDF de UN reporte (un registro, un día). `soloApartado`: solo ese apartado (Alpasa con filtro).
  * Devuelve { guardado: true } si se bajó el PDF guardado por el equipo, o { guardado: false } si se armó aquí.
  */
-export async function descargarReporte(report, { soloApartado = null } = {}, onProgress = () => {}) {
+export async function descargarReporte(report, { soloApartado = null, logo = "" } = {}, onProgress = () => {}) {
   const { project, entries, day } = report;
   const empresa = safeFilePart(project.client?.name);
   if (!soloApartado && project.kind === "DIARIO") {
@@ -50,7 +50,7 @@ export async function descargarReporte(report, { soloApartado = null } = {}, onP
   const fotos = entries.flatMap((e) => e.photos || []).filter((f) => !soloApartado || f.system === soloApartado);
   const photoData = await cargarFotos(fotos, onProgress);
   onProgress({ step: "Generando PDF", done: fotos.length, total: fotos.length });
-  const data = armarDiario({ project, entries, photoData, issuedOn: todayGuatemala(), firma: SIN_IMAGEN_DE_FIRMA, soloApartado });
+  const data = armarDiario({ project, entries, photoData, issuedOn: todayGuatemala(), firma: SIN_IMAGEN_DE_FIRMA, logo: await logoParaPdf(logo), soloApartado });
   const blob = await render(DiarioDocument, data);
   const sufijo = soloApartado ? `_${safeFilePart(APARTADOS[soloApartado].corto).toLowerCase()}` : "";
   const ref = project.kind === "DIARIO" ? "" : `_${safeFilePart(project.name).slice(0, 40)}`;
@@ -59,9 +59,9 @@ export async function descargarReporte(report, { soloApartado = null } = {}, onP
 }
 
 /** Reporte MENSUAL (sin fotos) de la empresa, de todos los apartados o de uno. month = "AAAA-MM". */
-export async function descargarMes({ client, projects, month, soloApartado = null }) {
+export async function descargarMes({ client, projects, month, soloApartado = null, logo = "" }) {
   const hoy = todayGuatemala();
-  const data = armarMensual({ client, projects, month, issuedOn: hoy, soloApartado, firma: SIN_IMAGEN_DE_FIRMA });
+  const data = armarMensual({ client, projects, month, issuedOn: hoy, soloApartado, firma: SIN_IMAGEN_DE_FIRMA, logo: await logoParaPdf(logo) });
   if (data.empty) return { empty: true };
   const blob = await render(MensualDocument, data);
   const sufijo = soloApartado ? `_${soloApartado.toLowerCase()}` : "";
@@ -70,12 +70,12 @@ export async function descargarMes({ client, projects, month, soloApartado = nul
 }
 
 /** Informe de AVANCE (o FINAL si el proyecto ya terminó), con todas las fotos, por fecha. */
-export async function descargarProyecto(project, onProgress = () => {}) {
+export async function descargarProyecto(project, onProgress = () => {}, { logo = "" } = {}) {
   const hoy = todayGuatemala();
   const variant = project.status === "TERMINADO" ? "final" : "avance";
   const photoData = await cargarFotos(fotosInformeAutomatico(project), onProgress);
   onProgress({ step: "Generando PDF", done: photoData.size, total: photoData.size });
-  const data = armarProyecto({ project, variant, photoData, issuedOn: hoy, firma: SIN_IMAGEN_DE_FIRMA });
+  const data = armarProyecto({ project, variant, photoData, issuedOn: hoy, firma: SIN_IMAGEN_DE_FIRMA, logo: await logoParaPdf(logo) });
   const blob = await render(ProyectoDocument, data);
   downloadBlob(blob, `Informe_${variant}_${safeFilePart(project.client?.name)}_${safeFilePart(project.name).slice(0, 40)}_${hoy}.pdf`);
 }

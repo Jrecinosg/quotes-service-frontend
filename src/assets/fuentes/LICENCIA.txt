@@ -1,0 +1,4 @@
+Open Sans (Regular y SemiBold), versión 3.003. Copyright 2020 The Open Sans Project Authors
+(https://github.com/googlefonts/opensans).
+Licencia SIL Open Font License 1.1: https://openfontlicense.org
+Se incrusta en los PDF de reportes y pendientes (src/components/PdfBase.jsx).

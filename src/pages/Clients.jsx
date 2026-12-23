@@ -9,6 +9,7 @@ import Marca from "../components/plataforma/Marca";
 import Ventana from "../components/plataforma/Ventana";
 import { useAvisos } from "../components/plataforma/avisos";
 import { useAuth } from "../context/AuthContext";
+import { olvidarLogos } from "../utils/bitacoraMemoria";
 import { useMedia } from "../utils/useMedia";
 import { coincideNumero, plural, sinTildes } from "../utils/vigencia";
 import "./clientes.css";
@@ -229,6 +230,7 @@ export default function Clients() {
         const { cliente } = ventana;
         try {
             const r = await clientService.merge(cliente.id, destino.id);
+            olvidarLogos();
             const movido = [[r.movedQuotations, "cotización", "cotizaciones"], [r.movedRequests, "solicitud", "solicitudes"], [r.movedWarranties, "garantía", "garantías"]]
                 .filter(([n]) => n > 0).map((x) => plural(...x));
             setClients((prev) => prev.filter((c) => c.id !== cliente.id));

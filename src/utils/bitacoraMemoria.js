@@ -124,3 +124,5 @@ export const pedirLogos = () => {
     .catch((e) => { console.error("No se pudieron cargar los logos:", e); logos = null; return {}; });
   return logos;
 };
+/** Al guardar o fusionar un cliente: la próxima vez se piden de nuevo. */
+export const olvidarLogos = () => { logos = null; };

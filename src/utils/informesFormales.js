@@ -6,8 +6,7 @@ import { entryText, reportPhotos, photoFlagsComplete, monthName } from "./bitaco
 
 const MESES_CORTOS = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
 const sinTildes = (t) => String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "");
-const ORANGE = "#F46B20";
-const GRIS = "#6b7280";
+const ORANGE = "#F46C1F";
 
 /** "AAAA-MM-DD" -> "3 de diciembre de 2026" */
 export const fechaLarga = (iso) => formatDateNoWeekday(`${iso}T12:00:00.000Z`);
@@ -71,11 +70,12 @@ export const fotosDelInforme = (project, entries) => {
 /**
  * REPORTE DIARIO de una jornada (o de todas las del mismo día de un proyecto). Bloques: texto general (si hay) y luego
  * cada apartado con contenido, en orden fijo; las fotos sin apartado van con el texto general.
+ * logo: imagen PNG/JPG (data URL) de la empresa del cliente, o null.
  * issuedOn null = PDF para guardar (la fecha la estampa el servidor).
  * soloApartado (p. ej. "ALARMAS"): informe de ESE apartado únicamente (sin texto general ni otros apartados). Lo usa el
  * portal del cliente con el filtro por apartado; el equipo interno no lo pasa (null = informe completo).
  */
-export function armarDiario({ project, entries, photoData = new Map(), issuedOn = null, firma, soloApartado = null }) {
+export function armarDiario({ project, entries, photoData = new Map(), issuedOn = null, firma, logo = null, soloApartado = null }) {
   const lista = sortEntries(entries);
   const strict = photoFlagsComplete(project);
   const dia = toIsoDay(lista[0]?.date);
@@ -111,6 +111,7 @@ export function armarDiario({ project, entries, photoData = new Map(), issuedOn 
     extraRows: extra.length ? [extra] : [],
     personal: personalUnico(lista),
     blocks,
+    logo,
     firma: { src: firma?.src || null, fecha: fechaLarga(dia) },
     sealGlyphs: !issuedOn && FUENTE.sello !== "Helvetica" ? "Guatemala, 0123456789 abcdefgijlmnoprstuvyz" : "",
   };
@@ -131,11 +132,12 @@ const diasTexto = (isos) => {
  */
 export function tablasDeActividad(items, sistemas, { soloApartado = null } = {}) {
   const tablas = new Map();
-  const agregar = (key, title, color, iso, actividad, personal) => {
-    if (!tablas.has(key)) tablas.set(key, { key, title, color, rows: [], days: [] });
+  const agregar = (key, title, color, iso, actividad, personal, texto) => {
+    if (!tablas.has(key)) tablas.set(key, { key, title, color, rows: [], days: [], textos: [] });
     const t = tablas.get(key);
     t.rows.push([fechaCorta(iso), actividad, personal]);
     t.days.push(iso);
+    t.textos.push(texto || actividad); // el texto con sus viñetas, para el informe de proyecto
   };
   for (const { entry, project, strict } of items) {
     const iso = toIsoDay(entry.date);
@@ -147,20 +149,20 @@ export function tablasDeActividad(items, sistemas, { soloApartado = null } = {})
         if (soloApartado && soloApartado !== k) continue;
         const texto = enUnaLinea(textoSeccion(entry, k));
         const conFotos = fotos.some((p) => p.system === k);
-        if (texto || conFotos) agregar(k, APARTADOS[k].titulo, APARTADOS[k].color, iso, `${prefijo}${texto || SOLO_FOTOS}`, personal);
+        if (texto || conFotos) agregar(k, APARTADOS[k].titulo, APARTADOS[k].color, iso, `${prefijo}${texto || SOLO_FOTOS}`, personal, textoSeccion(entry, k));
       }
       const general = enUnaLinea(entry.body);
       const fotosSueltas = fotos.some((p) => !p.system);
-      if (!soloApartado && (general || fotosSueltas)) agregar("GENERAL", "Otros trabajos", GRIS, iso, `${prefijo}${general || SOLO_FOTOS}`, personal);
+      if (!soloApartado && (general || fotosSueltas)) agregar("GENERAL", "Otros trabajos", ORANGE, iso, `${prefijo}${general || SOLO_FOTOS}`, personal, entry.body);
     } else {
       // Sin apartados: los reportes diarios en una tabla y cada proyecto en la suya, para no mezclarlos.
       const general = enUnaLinea(entry.body);
       if (!general && !fotos.length) continue;
       if (project?.kind === "PROYECTO") {
         const estado = project.status === "TERMINADO" ? "terminado" : "en curso";
-        agregar(`P${project.id}`, `Proyecto: ${project.name} (${estado})`, "#0066D6", iso, general || SOLO_FOTOS, personal);
+        agregar(`P${project.id}`, `Proyecto: ${project.name} (${estado})`, ORANGE, iso, general || SOLO_FOTOS, personal, entry.body);
       } else {
-        agregar("GENERAL", "Reportes diarios", ORANGE, iso, `${prefijo}${general || SOLO_FOTOS}`, personal);
+        agregar("GENERAL", "Reportes diarios", ORANGE, iso, `${prefijo}${general || SOLO_FOTOS}`, personal, entry.body);
       }
     }
   }
@@ -183,7 +185,7 @@ const ultimoDia = (month) => {
 };
 
 /** REPORTE MENSUAL de un cliente (todos los apartados o uno). Sin fotos. */
-export function armarMensual({ client, projects, month, issuedOn, soloApartado = null, firma }) {
+export function armarMensual({ client, projects, month, issuedOn, soloApartado = null, firma, logo = null }) {
   const sistemas = apartadosDelCliente(client);
   const tablas = tablasDeActividad(jornadasDelMes(projects, month), sistemas, { soloApartado });
   const nombreMes = monthName(month);
@@ -200,7 +202,8 @@ export function armarMensual({ client, projects, month, issuedOn, soloApartado =
     clientName: client?.name || "Cliente",
     summaryLabel: sistemas.length ? "Sistema" : "Tipo de trabajo",
     summary,
-    tables: tablas.map(({ title, color, rows }) => ({ title, color, rows })),
+    tables: tablas.map(({ key, title, color, rows }) => ({ key, title, color, rows })),
+    logo,
     firma: { src: firma?.src || null, fecha: fechaLarga(issuedOn) },
     empty: tablas.length === 0,
   };
@@ -208,12 +211,13 @@ export function armarMensual({ client, projects, month, issuedOn, soloApartado =
 
 /** Topes del informe de proyecto AUTOMÁTICO (plan punto 6, aprobado por el dueño). */
 
-/** "AAAA-MM-DD" -> "2 dic" (pie de foto con la fecha). */
-const diaCorto = (iso) => `${Number(iso.slice(8, 10))} ${MESES_CORTOS[Number(iso.slice(5, 7)) - 1]}`;
 /** "AAAA-MM-DD" -> "2 de diciembre" (o "2 de diciembre de 2025" si no es del año de emisión). */
 const diaTitulo = (iso, issuedOn) => (String(issuedOn).slice(0, 4) === iso.slice(0, 4) ? fechaLarga(iso).replace(/ de \d{4}$/, "") : fechaLarga(iso));
-/** Lleva la fecha al pie: "Cableado sin ordenar · 2 dic". */
-const conFecha = (ph, iso) => ({ ...ph, caption: [String(ph.caption || "").trim(), diaCorto(iso)].filter(Boolean).join(" · ") });
+/** Lleva la etapa al pie: "Cableado sin ordenar, antes". La fecha no se repite: ya está en el título de su grupo. */
+const conEtapa = (ph, etapa) => {
+  const pie = String(ph.caption || "").trim();
+  return { ...ph, caption: !etapa ? pie : pie ? `${pie.replace(/[.,;]$/, "")}, ${etapa.toLowerCase()}` : etapa };
+};
 /**
  * Fotos de un informe de proyecto (avance o final): TODAS las marcadas para el informe, por fecha (regla del dueño,
  * 2026-12-09: en un proyecto no se eligen ni se recortan fotos). Sirve para cargarlas antes de armar.
@@ -228,7 +232,7 @@ export function fotosInformeAutomatico(project) {
  *   avance -> fechas trabajadas (el texto sale una sola vez, en la tabla) y anexo fotográfico por fecha.
  *   final  -> resumen + fechas trabajadas y anexo fotográfico por fecha; las fotos Antes/Después lo dicen en su pie.
  */
-export function armarProyecto({ project, variant, photoData = new Map(), issuedOn, firma }) {
+export function armarProyecto({ project, variant, photoData = new Map(), issuedOn, firma, logo = null }) {
   const sistemas = apartadosDelCliente(project?.client);
   const strict = photoFlagsComplete(project);
   const entries = sortEntries(project?.entries);
@@ -239,7 +243,7 @@ export function armarProyecto({ project, variant, photoData = new Map(), issuedO
   const fotos = fotosInformeAutomatico(project);
   const dias = [...new Set(entries.map((e) => toIsoDay(e.date)).filter(Boolean))];
   const blocks = dias.map((d) => {
-    const pie = (p) => conFecha(final && etapa[p.stage] ? { ...p, caption: [String(p.caption || "").trim(), etapa[p.stage]].filter(Boolean).join(" · ") } : p, d);
+    const pie = (p) => conEtapa(p, final ? etapa[p.stage] : "");
     return { key: d, title: diaTitulo(d, issuedOn), text: "", photos: numerar(fotos.filter((p) => p._dia === d).map(pie)) };
   }).filter((b) => b.photos.length);
   const qn = project?.quotation?.number || "";
@@ -254,9 +258,10 @@ export function armarProyecto({ project, variant, photoData = new Map(), issuedO
     issuedLine: lineaGuatemala(issuedOn),
     dataRows: rows,
     summary: String(project?.finalSummary || "").trim(),
-    tables: tablas.map(({ title, color, rows: r }) => ({ title: tituloTabla(title), color, rows: r })),
+    tables: tablas.map(({ key, title, color, rows: r, days, textos }) => ({ key, title: tituloTabla(title), color, rows: r, fechas: days.map((d) => diaTitulo(d, issuedOn)), textos: textos.map((t) => (t === SOLO_FOTOS ? "Registro fotográfico en el anexo de este informe." : t)) })),
     photos: [],
     blocks,
+    logo,
     firma: { src: firma?.src || null, fecha: fechaLarga(issuedOn) },
   };
 }

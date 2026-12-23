@@ -1,26 +1,28 @@
 import React from "react";
 import { pdf } from "@react-pdf/renderer";
 import { DiarioDocument, MensualDocument, ProyectoDocument, ajustarInforme } from "../components/InformeFormalPDF";
-import { BitacoraPendientesDocument } from "../components/BitacoraPendientesPDF";
+import { BitacoraPendientesDocument, ajustarPendientes } from "../components/BitacoraPendientesPDF";
 import { bitacoraService } from "../services/bitacora.service";
-import { resizeImage, blobToDataUrl } from "./imageResize";
+import { clientService } from "../services/client.service";
+import { firmaParaPdf, fotoParaPdf, logoParaPdf } from "./imagenesPdf";
+import { pedirLogos } from "./bitacoraMemoria";
 import { downloadBlob, safeFilePart, todayGuatemala, toIsoDay, isDaily } from "./bitacora";
 import { buildCompanies } from "./bitacoraCompras";
 import { selectEntries, photoCounts } from "./bitacoraReport";
 import { armarDiario, armarMensual, armarProyecto, fotosInformeAutomatico, fotosDelInforme, textosDeInforme } from "./informesFormales";
 import { scanFields, confirmInternalData } from "./bitacoraDetect";
-import { FUENTE, PDF_DISENO_VERSION, SELLO_EMISION } from "../config/informes";
+import { FUENTE, ladoDeFoto, PDF_DISENO_VERSION, SELLO_EMISION } from "../config/informes";
 
-// Fotos que van al informe: una a una, con la sesión, reducidas a <=1000 px (3 por fila en carta) y con aviso de avance.
+// Fotos que van al informe: una a una, con la sesión, al tamaño que se ve nítido en la hoja y con aviso de avance.
 async function loadPhotos(wanted, onProgress) {
   const photoData = new Map();
+  const lado = ladoDeFoto(wanted.length);
   let loaded = 0;
   for (const ph of wanted) {
     onProgress({ step: "Preparando fotos", done: loaded, total: wanted.length });
     const raw = await bitacoraService.getPhotoBlob(ph.id, ({ waitMs }) =>
       onProgress({ step: `Servidor ocupado, reintentando (${Math.ceil(waitMs / 1000)} s)`, done: loaded, total: wanted.length }));
-    const { blob, width, height } = await resizeImage(raw, { maxSide: 1000, quality: 0.8 });
-    photoData.set(ph.id, { src: await blobToDataUrl(blob), width, height });
+    photoData.set(ph.id, await fotoParaPdf(raw, lado));
     loaded += 1;
   }
   return photoData;
@@ -29,8 +31,14 @@ async function loadPhotos(wanted, onProgress) {
 // Firma: vive en el servidor (solo equipo). Sin cargar -> el PDF sale con la línea de firma vacía y se avisa.
 async function loadFirma() {
   const blob = await bitacoraService.getSignatureBlob();
-  return blob ? { src: await blobToDataUrl(blob) } : { src: null };
+  return blob ? { src: await firmaParaPdf(blob) } : { src: null };
 }
+
+// Logo de la empresa del cliente (de su ficha). Sin logo, o si no se puede leer, el PDF sale sin él.
+const loadLogo = async (client) => logoParaPdf((await pedirLogos())[client?.id]);
+// Para el PDF que se GUARDA se pide el logo de ahora; si la consulta falla, falla la generación (se reintenta al
+// descargar) en vez de dejar guardado un PDF sin logo.
+const loadLogoActual = async (client) => logoParaPdf((await clientService.getAll()).find((c) => c.id === client?.id)?.logoBase64);
 
 const dibujar = (elemento) => pdf(elemento).toBlob();
 const render = async (Component, data) => dibujar(React.createElement(Component, { data: await ajustarInforme(Component, data, dibujar) }));
@@ -53,7 +61,7 @@ async function generarYGuardarDiario(projectId, contentKey, onProgress, { revisa
   }
   const photoData = await loadPhotos(wanted, onProgress);
   onProgress({ step: "Generando PDF", done: wanted.length, total: wanted.length });
-  const blob = await render(DiarioDocument, armarDiario({ project, entries, photoData, issuedOn: null, firma }));
+  const blob = await render(DiarioDocument, armarDiario({ project, entries, photoData, issuedOn: null, firma, logo: await loadLogoActual(project.client) }));
   onProgress({ step: "Guardando PDF", done: wanted.length, total: wanted.length });
   const r = await bitacoraService.putReportPdf(projectId, blob, { version: PDF_DISENO_VERSION, contentKey, stamp: SELLO });
   return { ...r, project, firmaMissing: !firma.src };
@@ -103,7 +111,7 @@ export async function downloadInformePdf(project, { variant = "final", day } = {
     if (!(await confirmar(borrador))) return { cancelled: true };
     const photoData = await loadPhotos(wanted, onProgress);
     onProgress({ step: "Generando PDF", done: wanted.length, total: wanted.length });
-    const blob = await render(DiarioDocument, armarDiario({ project, entries, photoData, issuedOn: today, firma }));
+    const blob = await render(DiarioDocument, armarDiario({ project, entries, photoData, issuedOn: today, firma, logo: await loadLogo(project.client) }));
     downloadBlob(blob, `Informe_diario_${safeFilePart(project.client?.name)}_${safeFilePart(project.name).slice(0, 40)}_${day}.pdf`);
     return { cancelled: false, firmaMissing: !firma.src, ...photoCounts(project, { variant, day }) };
   }
@@ -112,7 +120,7 @@ export async function downloadInformePdf(project, { variant = "final", day } = {
   if (!(await confirmar(borrador))) return { cancelled: true };
   const photoData = await loadPhotos(wanted, onProgress);
   onProgress({ step: "Generando PDF", done: wanted.length, total: wanted.length });
-  const blob = await render(ProyectoDocument, armarProyecto({ project, variant, photoData, issuedOn: today, firma }));
+  const blob = await render(ProyectoDocument, armarProyecto({ project, variant, photoData, issuedOn: today, firma, logo: await loadLogo(project.client) }));
   downloadBlob(blob, `Informe_${variant === "final" ? "final" : "avance"}_${safeFilePart(project.client?.name)}_${safeFilePart(project.name).slice(0, 40)}_${today}.pdf`);
   return { cancelled: false, firmaMissing: !firma.src, ...photoCounts(project, { variant: "final" }) };
 }
@@ -134,7 +142,7 @@ export async function downloadInformeMensualPdf({ client, projectIds, month, sys
   if (!(await confirmar(borrador))) return { cancelled: true };
   onProgress({ step: "Generando PDF", done: projectIds.length, total: projectIds.length });
   const firma = await loadFirma();
-  const blob = await render(MensualDocument, armarMensual({ client: fullClient, projects, month, issuedOn: today, soloApartado: system, firma }));
+  const blob = await render(MensualDocument, armarMensual({ client: fullClient, projects, month, issuedOn: today, soloApartado: system, firma, logo: await loadLogo(fullClient) }));
   downloadBlob(blob, `Reporte_mensual_${safeFilePart(fullClient?.name)}_${month}${system ? `_${system.toLowerCase()}` : ""}_${today}.pdf`);
   return { cancelled: false, firmaMissing: !firma.src };
 }
@@ -149,7 +157,7 @@ export async function downloadPendientesPdf({ clientName, filterLabel, pendings,
     companies: buildCompanies(pendings, () => name, { includeDone }),
     generatedAt: new Date(),
   };
-  const blob = await pdf(React.createElement(BitacoraPendientesDocument, { data })).toBlob();
+  const blob = await dibujar(React.createElement(BitacoraPendientesDocument, { data: await ajustarPendientes(data, dibujar) }));
   downloadBlob(blob, `Pendientes_${safeFilePart(name)}_${todayGuatemala()}.pdf`);
 }
 
@@ -162,11 +170,12 @@ export async function downloadPendientesTodosPdf({ pendings, companyName, select
   const includeDone = selectionCount !== null;
   const data = {
     mode: "todos",
+    seleccion: selectionCount !== null,
     title: selectionCount !== null ? `Selección de ${selectionCount} ${selectionCount === 1 ? "pendiente" : "pendientes"}` : "Pendientes de todas las empresas",
     subtitle: selectionCount !== null ? "Solo los pendientes elegidos, ordenados por empresa" : "Todos los pendientes abiertos, ordenados por empresa",
     companies: buildCompanies(pendings, companyName, { includeDone }),
     generatedAt: new Date(),
   };
-  const blob = await pdf(React.createElement(BitacoraPendientesDocument, { data })).toBlob();
+  const blob = await dibujar(React.createElement(BitacoraPendientesDocument, { data: await ajustarPendientes(data, dibujar) }));
   downloadBlob(blob, `Pendientes_${selectionCount !== null ? "seleccion" : "todas_las_empresas"}_${todayGuatemala()}.pdf`);
 }

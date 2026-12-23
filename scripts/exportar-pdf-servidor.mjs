@@ -22,31 +22,28 @@ const destino = path.join(backend, 'src', 'informes', 'generado', 'informesPdf.m
 
 const FUENTES = [
   'src/components/InformeFormalPDF.jsx', 'src/utils/informesFormales.js', 'src/config/informes.js',
-  'src/utils/bitacora.js', 'src/utils/bitacoraReport.js', 'src/utils/ajusteFotos.js', 'src/assets/logo.png',
+  'src/utils/bitacora.js', 'src/utils/bitacoraReport.js', 'src/utils/ajusteFotos.js', 'src/utils/anchoTexto.js',
+  'src/components/PdfBase.jsx', 'src/assets/cuboGrupoAC.js', 'src/assets/fuentes/OpenSans-Regular.ttf', 'src/assets/fuentes/OpenSans-SemiBold.ttf',
 ];
 const huella = crypto.createHash('sha256');
 // Saltos de linea normalizados: la huella no cambia si git los convierte (Windows/Linux).
-const leer = (f) => (f.endsWith('.png') ? fs.readFileSync(f) : fs.readFileSync(f, 'utf8').split(String.fromCharCode(13, 10)).join(String.fromCharCode(10)));
+const leer = (f) => (/\.(png|ttf)$/.test(f) ? fs.readFileSync(f) : fs.readFileSync(f, 'utf8').split(String.fromCharCode(13, 10)).join(String.fromCharCode(10)));
 for (const f of FUENTES) huella.update(f).update(leer(f));
 const firmaFuentes = huella.digest('hex').slice(0, 16);
 
 console.log('Paso 1/2: empaquetando el diseño de los informes (unos segundos)');
-const entrada = path.resolve('node_modules/.cache-pdf-servidor-entrada.js');
-fs.writeFileSync(entrada, [
-  "export { DiarioDocument, MensualDocument, ProyectoDocument, ajustarInforme } from '../src/components/InformeFormalPDF.jsx';",
-  "export { armarDiario, armarMensual, armarProyecto, fotosDelInforme, fotosInformeAutomatico } from '../src/utils/informesFormales.js';",
-  "export { PDF_DISENO_VERSION, APARTADOS } from '../src/config/informes.js';",
-].join('\n'));
-let codigo;
-try {
-  const r = await build({
-    entryPoints: [entrada], bundle: true, format: 'esm', platform: 'node', write: false, legalComments: 'none',
-    loader: { '.png': 'dataurl', '.jsx': 'jsx', '.js': 'jsx' }, external: ['@react-pdf/renderer', 'react'], logLevel: 'error',
-  });
-  codigo = r.outputFiles[0].text;
-} finally {
-  fs.unlinkSync(entrada);
-}
+// Entrada en memoria, resuelta desde esta carpeta: un archivo dentro de node_modules tomaría el src/ de otra copia del
+// proyecto cuando node_modules es un enlace (worktree).
+const entrada = [
+  "export { DiarioDocument, MensualDocument, ProyectoDocument, ajustarInforme } from './src/components/InformeFormalPDF.jsx';",
+  "export { armarDiario, armarMensual, armarProyecto, fotosDelInforme, fotosInformeAutomatico } from './src/utils/informesFormales.js';",
+  "export { PDF_DISENO_VERSION, APARTADOS, ladoDeFoto } from './src/config/informes.js';",
+].join('\n');
+const r = await build({
+  stdin: { contents: entrada, resolveDir: process.cwd(), loader: 'js' }, bundle: true, format: 'esm', platform: 'node', write: false, legalComments: 'none',
+  loader: { '.png': 'dataurl', '.ttf': 'dataurl', '.jsx': 'jsx', '.js': 'jsx' }, external: ['@react-pdf/renderer', 'react'], logLevel: 'error',
+});
+const codigo = r.outputFiles[0].text;
 const cabecera = [
   '// ARCHIVO GENERADO: no editar a mano. Origen: quotes-service-frontend (scripts/exportar-pdf-servidor.mjs).',
   `// Huella de las fuentes: ${firmaFuentes} (${FUENTES.join(', ')}).`,

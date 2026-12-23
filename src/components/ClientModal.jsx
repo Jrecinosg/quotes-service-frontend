@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { Save, Trash2, Upload } from "lucide-react";
 import { clientService } from "../services/client.service";
+import { olvidarLogos } from "../utils/bitacoraMemoria";
 import { sinTildes } from "../utils/vigencia";
 import { useAvisos } from "./plataforma/avisos";
 import Ventana from "./plataforma/Ventana";
@@ -113,6 +114,7 @@ function Ficha({ onClose, clientToEdit, onSuccess, foco, nombreInicial, clientes
     setGuardando(true);
     try {
       const guardado = clientToEdit ? await clientService.update(clientToEdit.id, cuerpo) : await clientService.create(cuerpo);
+      olvidarLogos();
       avisar(clientToEdit ? "Cambios guardados" : "Cliente guardado");
       onSuccess(guardado);
       onClose();

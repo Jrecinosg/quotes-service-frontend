@@ -3,24 +3,23 @@
 
 /** Razón social (confirmada por el dueño 2026-12-03). */
 export const EMPRESA = "Grupo AC Tecnoseguridad e Informática, S.A.";
-export const EMPRESA_CONTACTO = "Avenida Hincapié 3-49 zona 13 · Tel. 2234-7254";
+export const EMPRESA_CONTACTO = "Avenida Hincapié 3-49 zona 13, Tel. 2234-7254";
 
 /** Quien firma todos los informes. */
 export const FIRMANTE = { nombre: "Ing. José Recinos", cargo: "Gerente de Proyectos" };
 
 /**
- * Letra de los informes. Helvetica viene integrada en el PDF (no se descarga ni se incrusta). Para cambiarla a una
- * letra incrustada (p. ej. Inter, licencia OFL) se registra con Font.register en InformeFormalPDF.jsx y se cambian
- * estos tres nombres; `sello` es el nombre PostScript de la letra regular (p. ej. "Inter-Regular"): el servidor la
- * busca en la hoja para estampar la fecha de emisión. Al cambiarla, sube PDF_DISENO_VERSION.
+ * Letra de los informes: Open Sans (licencia OFL), incrustada en el PDF; se registra en components/PdfBase.jsx.
+ * `sello` es el nombre PostScript de la letra regular: el servidor la busca en la hoja para estampar la fecha de emisión.
+ * Al cambiarla, sube PDF_DISENO_VERSION.
  */
-export const FUENTE = { regular: "Helvetica", negrita: "Helvetica-Bold", sello: "Helvetica" };
+export const FUENTE = { regular: "OpenSans", negrita: "OpenSansSemi", sello: "OpenSans-Regular" };
 
 /**
  * Versión del diseño del PDF guardado del reporte diario. Súbela (+1) cada vez que cambie el diseño, la letra, la
  * razón social o los técnicos: los PDF guardados con otra versión se regeneran solos en la siguiente descarga.
  */
-export const PDF_DISENO_VERSION = 3;
+export const PDF_DISENO_VERSION = 4;
 
 /**
  * Técnicos: el registro guarda el nombre corto ("Carlos"); el informe imprime el nombre completo y la función.
@@ -42,15 +41,15 @@ export const CODIGOS_CLIENTE = { 2: "ALP" };
  */
 export const APARTADOS = {
   VIDEOVIGILANCIA: {
-    titulo: "Videovigilancia y controles de acceso", corto: "Videovigilancia", color: "#0070C0", token: "info", sufijo: "VID",
+    titulo: "Videovigilancia y controles de acceso", corto: "Videovigilancia", color: "#E8630F", token: "info", sufijo: "VID",
     ayuda: "Cámaras, grabadores, molinetes, accesos, switches, red, racks, firewall, altavoces, teléfonos IP. Marchamo rojo (o amarillo si hay fibra).",
   },
   ALARMAS: {
-    titulo: "Sistema de alarmas", corto: "Alarmas", color: "#D35400", token: "accent", sufijo: "ALA",
+    titulo: "Sistema de alarmas", corto: "Alarmas", color: "#B3352B", token: "accent", sufijo: "ALA",
     ayuda: "Paneles, expansoras, beams, detectores de humo, estaciones manuales, botones de pánico, sirenas. Marchamo verde (o amarillo si hay fibra).",
   },
   HIGROMETROS: {
-    titulo: "Higrómetros", corto: "Higrómetros", color: "#0F7B6C", token: "ok", sufijo: "HIG",
+    titulo: "Higrómetros", corto: "Higrómetros", color: "#17796B", token: "ok", sufijo: "HIG",
     ayuda: "Higrómetros y sus paneles.",
   },
 };
@@ -62,4 +61,10 @@ export const REGLA_MARCHAMOS = "Marchamos: rojo = videovigilancia · verde = ala
  * derecha). Medido sobre el PDF real (scripts/informes-muestra.mjs lo comprueba): x = borde derecho, y = línea base,
  * en puntos PDF desde abajo. Si cambia el encabezado del diario, vuelve a medir y sube PDF_DISENO_VERSION.
  */
-export const SELLO_EMISION = { x: 563.81, y: 679.38, size: 9, color: "1f2937" };
+export const SELLO_EMISION = { x: 563.8, y: 661.85, size: 9.5, color: "63656d" };
+
+/**
+ * Lado largo (px) de las fotos dentro del PDF. A su tamaño en la hoja dan 250 a 350 puntos por pulgada: nítidas en
+ * pantalla e impresas. Con muchas fotos se reduce para que el archivo se pueda enviar (y no pase el tope del servidor).
+ */
+export const ladoDeFoto = (cuantas) => (cuantas <= 24 ? 1500 : cuantas <= 60 ? 1250 : 1000);

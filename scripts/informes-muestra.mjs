@@ -19,10 +19,9 @@ const backend = arg('--backend');
 fs.mkdirSync(salida, { recursive: true });
 
 const tmp = path.resolve('node_modules/.cache-informes-muestra.mjs');
-fs.writeFileSync(path.resolve('node_modules/.cache-informes-entrada.js'),
-  "export * from '../src/components/InformeFormalPDF.jsx'; export * from '../src/utils/informesFormales.js'; export * as cfg from '../src/config/informes.js';");
-await build({ entryPoints: ['node_modules/.cache-informes-entrada.js'], bundle: true, format: 'esm', platform: 'node', outfile: tmp,
-  loader: { '.png': 'dataurl', '.jsx': 'jsx', '.js': 'jsx' }, external: ['@react-pdf/renderer', 'react'], logLevel: 'error' });
+const entrada = "export * from './src/components/InformeFormalPDF.jsx'; export * from './src/utils/informesFormales.js'; export * as cfg from './src/config/informes.js';";
+await build({ stdin: { contents: entrada, resolveDir: process.cwd(), loader: 'js' }, bundle: true, format: 'esm', platform: 'node', outfile: tmp,
+  loader: { '.png': 'dataurl', '.ttf': 'dataurl', '.jsx': 'jsx', '.js': 'jsx' }, external: ['@react-pdf/renderer', 'react'], logLevel: 'error' });
 const m = await import(pathToFileURL(tmp).href);
 const React = (await import('react')).default;
 const { renderToBuffer } = await import('@react-pdf/renderer');
@@ -86,7 +85,7 @@ const proyecto = {
 
 const HOY = '2026-12-03';
 const out = (nombre, buf) => { fs.writeFileSync(path.join(salida, nombre), buf); console.log('  ', nombre, `${(buf.length / 1024).toFixed(0)} KB`); };
-const render = (Comp, data) => renderToBuffer(React.createElement(Comp, { data }));
+const render = async (Comp, data) => renderToBuffer(React.createElement(Comp, { data: await m.ajustarInforme(Comp, data, renderToBuffer) }));
 
 console.log('Paso 1/4: diarios (puede tardar ~1 min con muchas fotos; no cierres)');
 // a) Versión para GUARDAR (sin fecha de emisión) + sello del backend = lo que baja el usuario
@@ -117,4 +116,3 @@ out('Proyecto_final.pdf', await render(m.ProyectoDocument, m.armarProyecto({ pro
 
 console.log('Paso 4/4: listo');
 fs.unlinkSync(tmp);
-fs.unlinkSync(path.resolve('node_modules/.cache-informes-entrada.js'));

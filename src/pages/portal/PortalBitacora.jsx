@@ -44,7 +44,7 @@ function Cargando() {
 }
 
 function Vista({ portal }) {
-  const { avisar } = usePortal();
+  const { avisar, logo } = usePortal();
   const { client, sistemas, conApartados, reports, proyectos, projects } = portal;
   const inicio = reports[0]?.day || todayGuatemala();
   const [tab, setTab] = useState("d");
@@ -91,7 +91,7 @@ function Vista({ portal }) {
   // Un día puede tener más de un reporte (p. ej. un diario y un soporte): se descarga uno por cada uno.
   const bajarDia = (day) => ejecutar(`dia-${day}`, async () => {
     const lista = pool.filter((r) => r.day === day);
-    for (const r of lista) await descargarReporte(r, { soloApartado: sys || null }, conProgreso);
+    for (const r of lista) await descargarReporte(r, { soloApartado: sys || null, logo }, conProgreso);
     return null;
   }, pool.filter((r) => r.day === day).length > 1 ? "Informes del día descargados" : "Informe descargado");
 
@@ -165,7 +165,7 @@ function Vista({ portal }) {
           {calendario()}
           <p className="pt-legend">Con reporte (se puede tocar)</p>
           <button type="button" className="bot bot-azul" disabled={!delMes || !!busy} aria-busy={busy === "mes"}
-            onClick={() => { setPicking(false); ejecutar("mes", () => descargarMes({ client, projects, month: prefijo, soloApartado: sys || null })); }}>
+            onClick={() => { setPicking(false); ejecutar("mes", () => descargarMes({ client, projects, month: prefijo, soloApartado: sys || null, logo })); }}>
             <Download aria-hidden="true" /> Descargar {MESES[m]} {y}{solo}
           </button>
           <button type="button" className="bot bot-suave" disabled={!!busy || (!sel && !delMes)} aria-busy={!!sel && busy === `dia-${sel}`}
@@ -188,7 +188,7 @@ function Vista({ portal }) {
             <ReporteCard key={r.key} turno={rows.slice(0, i).reduce((n, x) => n + bloquesVisibles(x, sys).length, 0)} report={r} sys={sys} style={{ "--i": Math.min(i, 6) }}
               onPhoto={ampliar}
               busy={busy === `r-${r.key}`}
-              onDownload={() => ejecutar(`r-${r.key}`, () => descargarReporte(r, { soloApartado: sys || null }, conProgreso))} />
+              onDownload={() => ejecutar(`r-${r.key}`, () => descargarReporte(r, { soloApartado: sys || null, logo }, conProgreso))} />
           )) : <div className="pt-card pt-day pt-empty">{reports.length ? "No hay reportes con ese filtro." : "Todavía no hay reportes registrados para su empresa."}</div>}
         </div>
       </div>
@@ -209,7 +209,7 @@ function Vista({ portal }) {
                 {proyecto.quotation?.number ? <span className="pt-chip">Cotización {proyecto.quotation.number}</span> : null}
               </div>
               <button type="button" className="bot bot-azul" disabled={!!busy || !proyecto.dias.length} aria-busy={busy === `p-${proyecto.id}`}
-                onClick={() => ejecutar(`p-${proyecto.id}`, () => descargarProyecto(proyecto, conProgreso))}>
+                onClick={() => ejecutar(`p-${proyecto.id}`, () => descargarProyecto(proyecto, conProgreso, { logo }))}>
                 <Download aria-hidden="true" /> {proyecto.status === "TERMINADO" ? "Informe final" : "Informe de avance"}
               </button>
             </div>
