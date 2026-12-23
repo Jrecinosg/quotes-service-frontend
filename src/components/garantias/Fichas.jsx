@@ -6,7 +6,7 @@ import { compras, equiposDe } from "../../utils/garantias";
 import { fechaCorta, plural } from "../../utils/vigencia";
 
 const llamar = (telefono) => `tel:${telefono.replace(/[^\d+]/g, "")}`;
-const factura = (texto, tope) => (String(texto).length > tope ? "es-extenso" : "");
+const siLargo = (texto, tope) => (String(texto).length > tope ? "es-extenso" : "");
 
 // Hoja con la factura del proveedor y, a su lado, lo que esa factura ampara. children: a quién o en qué proyecto.
 function Compra({ compra, busca, children }) {
@@ -15,7 +15,7 @@ function Compra({ compra, busca, children }) {
     <section className="gar-compra">
       <div className="gar-hoja">
         <span>Factura</span>
-        <b className={`tit ${factura(numero, 11)}`}><Marca texto={numero} busca={busca} numero /></b>
+        <b className={`tit ${siLargo(numero, 11)}`}><Marca texto={numero} busca={busca} numero /></b>
         <span>{fechaCorta(purchaseDate)}</span>
       </div>
       <div className="gar-ampara">
@@ -66,7 +66,7 @@ export function FichaGarantia({ g, busca = "", pagina = false, aProveedor, onEli
             <li className="es-pasada"><span>Comprado</span><small>{cuantas}</small></li>
             <li className="es-actual" aria-current="step">
               <span>Facturado{g.clientInvoiceDate && ` el ${fechaCorta(g.clientInvoiceDate)}`}</span>
-              <b className={`tit ${factura(g.clientInvoiceNumber, 13)}`}><Marca texto={g.clientInvoiceNumber} busca={busca} numero /></b>
+              <b className={`tit ${siLargo(g.clientInvoiceNumber, 13)}`}><Marca texto={g.clientInvoiceNumber} busca={busca} numero /></b>
             </li>
           </>
         ) : (
@@ -85,7 +85,7 @@ export function FichaGarantia({ g, busca = "", pagina = false, aProveedor, onEli
           return (
             <Compra key={c.clave} compra={c} busca={busca}>
               {p ? <Link to={aProveedor(supplierId)} title="Ver proveedor"><Marca texto={p.name} busca={busca} /></Link> : <span>Sin proveedor</span>}
-              {p?.phone && <a className="gar-llamar" href={llamar(p.phone)} aria-label={`Llamar a ${p.name}, ${p.phone}`}>{p.phone}</a>}
+              {p?.phone && <a className={`gar-llamar ${siLargo(p.phone, 14)}`} href={llamar(p.phone)} aria-label={`Llamar a ${p.name}, ${p.phone}`}>{p.phone}</a>}
             </Compra>
           );
         })}
@@ -107,7 +107,7 @@ export function FichaProveedor({ p, garantias, busca = "", aGarantia, onEditar, 
       <div className="gar-contacto">
         <div>
           <p>{p.contactName ? <Marca texto={p.contactName} busca={busca} /> : "Sin persona de contacto"}</p>
-          {p.phone ? <a className={`tit ${factura(p.phone, 14)}`} href={llamar(p.phone)}><Marca texto={p.phone} busca={busca} numero /></a> : agregar("phone", "teléfono")}
+          {p.phone ? <a className={`tit ${siLargo(p.phone, 14)}`} href={llamar(p.phone)}><Marca texto={p.phone} busca={busca} numero /></a> : agregar("phone", "teléfono")}
         </div>
         <div>
           <p>Correo</p>
