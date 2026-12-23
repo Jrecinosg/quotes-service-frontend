@@ -3,12 +3,12 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <!-- Ambiente del portal (Cielo / Claro / Noche) aplicado ANTES del primer pintado para que no haya destello.
+    <!-- Ambiente del portal (Cielo / Noche) aplicado ANTES del primer pintado para que no haya destello.
          Misma clave que src/context/ThemeContext.jsx. La portada pública no lo usa. -->
     <script>
       (function () {
         var t = "cielo";
-        try { var g = localStorage.getItem("gac-tema"); if (g === "claro" || g === "noche") t = g; } catch (e) { /* sin almacenamiento: Cielo */ }
+        try { var g = localStorage.getItem("gac-tema"); if (g === "noche") t = g; } catch (e) { /* sin almacenamiento: Cielo */ }
         document.documentElement.setAttribute("data-theme", t);
       })();
     </script>

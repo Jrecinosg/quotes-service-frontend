@@ -4,8 +4,7 @@
 
 /* =====================================================================
    AC Fluid v2: lenguaje visual y de movimiento (solo aspecto).
-   Tres ambientes elegibles por la persona usuaria: CIELO (por defecto, color),
-   CLARO y NOCHE. Se aplican con data-theme en <html> (ver index.html y
+   Dos ambientes elegibles por la persona usuaria: CIELO (por defecto) y NOCHE. Se aplican con data-theme en <html> (ver index.html y
    src/context/ThemeContext.jsx). Los colores semánticos de Tailwind
    (bg-surface, text-ink, border-line, text-ok...) leen estas variables.
    La portada pública (.gac-landing) NO usa estos temas: al final de este
@@ -55,42 +54,7 @@
   --sh-card: 0 1px 1px rgba(255, 255, 255, 0.9) inset, 0 24px 44px -28px rgba(20, 50, 120, 0.42);
   --sh-pop: 0 30px 60px -24px rgba(20, 50, 120, 0.45);
   --accent-word: #0A62FF;
-  --aurora: 0.55;
-  --au1: #9CC0FF; --au2: #CDBEFF; --au3: #A6E8FF;   /* luces pastel: el texto encima sigue pasando AA */
   --glow-c: 43 160 255;
-}
-
-/* ---------- CLARO: blanco y gris azulado, sin color de fondo ---------- */
-[data-theme="claro"] {
-  color-scheme: light;
-  --c-bg1: #F4F7FC; --c-bg2: #F4F7FC; --c-bg3: #EEF4FF;
-  --c-ink: 14 34 64;            /* #0E2240 */
-  --c-ink-2: 40 58 86;
-  --c-ink-muted: 72 88 112;     /* #485870 */
-  --c-ink-soft: 78 94 118;      /* #4E5E76 */
-  --c-surface: 255 255 255;
-  --c-surface-2: 246 248 252;
-  --c-surface-hover: 238 244 255;
-  --c-line: 227 233 242;
-  --c-line-strong: 211 220 234;
-  --c-tint: 14 34 64;
-  --c-info: 10 80 192;
-  --c-ok: 5 108 84;
-  --c-warn: 128 82 0;
-  --c-bad: 180 45 45;
-  --c-violet: 91 63 196;
-  --c-accent: 160 66 0;
-  --card-a: 1;
-  --glass: rgba(255, 255, 255, 0.86);
-  --glass-line: rgb(227 233 242);
-  --glass-card: #fff;
-  --scrim: rgba(14, 34, 64, 0.36);
-  --sh-card: 0 1px 2px rgba(16, 40, 80, 0.05), 0 12px 28px -16px rgba(16, 40, 80, 0.22);
-  --sh-pop: 0 28px 56px -24px rgba(16, 40, 80, 0.35);
-  --accent-word: #0A62FF;
-  --aurora: 0.5;
-  --au1: #B9D2FF; --au2: #DCD2FF; --au3: #C2EEFF;
-  --glow-c: 10 98 255;
 }
 
 /* ---------- NOCHE: casi negro con luz azul (como los reels) ---------- */
@@ -121,8 +85,6 @@
   --sh-card: 0 1px 0 rgba(255, 255, 255, 0.06) inset, 0 24px 44px -26px rgba(0, 0, 0, 0.9);
   --sh-pop: 0 30px 60px -20px rgba(0, 0, 0, 0.85);
   --accent-word: #00C2FF;
-  --aurora: 0.45;
-  --au1: #1E4FD8; --au2: #4B2FB0; --au3: #0A6E9C;   /* luces profundas: el texto encima sigue pasando AA */
   --glow-c: 43 160 255;
 }
 
@@ -281,14 +243,6 @@
   .eyebrow { font-family: var(--font-mono); font-size: 0.68rem; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: rgb(var(--c-info)); }
 }
 
-/* ===== Fondo vivo "aurora": tres manchas de luz desenfocadas que se mueven muy lento (solo transform) ===== */
-.aurora { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; opacity: var(--aurora); transition: opacity 0.6s; contain: strict; }
-.aurora i { position: absolute; border-radius: 50%; filter: blur(70px); will-change: transform; animation: aurora-drift 22s ease-in-out infinite alternate; }
-.aurora i:nth-child(1) { width: 46vw; height: 46vw; left: -8vw; top: -12vw; background: var(--au1); animation-duration: 22s; }
-.aurora i:nth-child(2) { width: 38vw; height: 38vw; right: -6vw; top: 10vh; background: var(--au2); animation-duration: 26s; animation-delay: -6s; }
-.aurora i:nth-child(3) { width: 34vw; height: 34vw; left: 28vw; bottom: -14vw; background: var(--au3); animation-duration: 30s; animation-delay: -12s; }
-@keyframes aurora-drift { to { transform: translate3d(6vw, 5vh, 0) scale(1.15); } }
-
 /* ===== Tarjetas KPI de color pleno + enfoque/atenuación del grupo ===== */
 .kpi {
   position: relative; overflow: hidden; display: block; color: #fff; border-radius: 1.4rem; padding: 1.35rem;
@@ -379,7 +333,6 @@
     animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; animation-delay: 0ms !important;
     transition-duration: 0.01ms !important; scroll-behavior: auto !important;
   }
-  .aurora { display: none; }
   .board-ghost { animation: none; }
 }
 
@@ -403,5 +356,5 @@ html:has(.gac-landing) * { scrollbar-color: rgba(255, 255, 255, 0.14) transparen
 }
 .gac-landing .btn-secondary:hover:not(:disabled) { background: rgba(255, 255, 255, 0.1); border-color: rgba(255, 255, 255, 0.24); color: var(--ink); box-shadow: 0 1px 0 rgba(255, 255, 255, 0.05) inset; }
 
-/* Anillo de foco con contraste >=3:1 sobre fondos claros (Cielo/Claro); en Noche se mantiene el cian */
-[data-theme="cielo"], [data-theme="claro"] { --ring: #0A4FD6; }
+/* Anillo de foco con contraste >=3:1 sobre fondos claros (Cielo); en Noche se mantiene el cian */
+[data-theme="cielo"] { --ring: #0A4FD6; }

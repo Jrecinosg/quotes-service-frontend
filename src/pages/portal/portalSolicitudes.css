@@ -1,72 +1,84 @@
-/* Solicitudes del portal del cliente. La letra Sora se usa SOLO aquí (pantalla y ventana). Usa los tokens de portal.css. */
-.sol, .sol-ov { --h: Sora, var(--font-ui); }
-.sol-hero { position: relative; overflow: hidden; border-radius: 26px; padding: 28px 30px; background: linear-gradient(120deg, #0A4FD6, #0B66D6 55%, #5B3FD6); color: #fff; display: flex; justify-content: space-between; align-items: center; gap: 18px; flex-wrap: wrap; box-shadow: 0 22px 40px -24px #0A55E6; }
-.sol-hero::before, .sol-hero::after { content: ""; position: absolute; border-radius: 50%; background: rgba(255,255,255,.1); animation: sol-float 7s ease-in-out infinite alternate; pointer-events: none; }
-.sol-hero::before { width: 210px; height: 210px; right: 120px; top: -120px; }
-.sol-hero::after { width: 150px; height: 150px; right: -40px; bottom: -70px; animation-delay: 1.5s; }
-@keyframes sol-float { to { transform: translate(-18px, 14px) scale(1.1); } }
-.sol-hero > * { position: relative; z-index: 1; }
-.sol-hero h1 { font-family: var(--h); font-size: 30px; font-weight: 800; color: #fff; letter-spacing: -.02em; }
-.sol-hero p { font-size: 14px; margin-top: 6px; color: #fff; }
-.sol-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-.pt-root .sol-pdf { font-family: var(--h); font-weight: 600; font-size: 13px; color: #fff; border: 1.5px solid rgba(255,255,255,.55); border-radius: 14px; padding: 12px 16px; }
-.pt-root .sol-pdf:hover:not(:disabled) { background: rgba(255,255,255,.14); }
-.pt-root .sol-new { background: #fff; color: #0A4FD0; font-family: var(--h); font-weight: 700; font-size: 14.5px; padding: 15px 22px; border-radius: 16px; display: flex; gap: 10px; align-items: center; transition: transform .45s var(--pt-spring); box-shadow: 0 14px 28px -14px rgba(0,0,0,.55); }
-.pt-root .sol-new:hover { transform: translateY(-4px) scale(1.03); }
-.sol-new i { font-style: normal; font-size: 20px; line-height: 1; transition: transform .45s var(--pt-spring); }
-.sol-new:hover i { transform: rotate(90deg); }
+/* Solicitudes del portal del cliente: contadores, tarjetas, una solicitud y la ventana de nueva solicitud.
+   Color de cada estado (--e, --cinta) y ficha de una solicitud: solicitudes.css. Marco y encabezado: portal.css. */
+.sol-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin: 18px 0; }
+.sol-k { --cinta: var(--marino); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; align-items: center; padding: 16px 18px 18px; border-radius: 20px; background: var(--sup); box-shadow: inset 0 0 0 1px var(--line), 0 24px 36px -34px rgba(16, 40, 80, .6); text-align: left; }
+[data-theme="noche"] .sol-k { --cinta: #8FA8CC; }
+.sol-k.soli-PENDING, .soli-PENDING .sol-pasos { --cinta: #E07000; }
+.sol-k.soli-IN_PROGRESS, .soli-IN_PROGRESS .sol-pasos { --cinta: #0A62FF; }
+.sol-k.soli-DONE, .soli-DONE .sol-pasos { --cinta: #0A8A6C; }
+.sol-k > svg { grid-area: 1 / 2; font-size: 20px; color: var(--e, var(--ink2)); }
+.sol-k b { grid-area: 1 / 1; font-size: 34px; line-height: 1.05; }
+.sol-k span { grid-column: 1 / -1; font-size: 14.5px; font-weight: 700; color: var(--ink2); }
+.sol-k u { grid-column: 1 / -1; height: 6px; margin-top: 8px; overflow: hidden; border-radius: 3px; background: var(--sup3); }
+.sol-k u i { display: block; height: 100%; border-radius: 3px; background: var(--cinta); }
+.sol-k:hover:not([aria-pressed="true"]) { box-shadow: inset 0 0 0 2px var(--info); }
+.sol-k:focus-visible { border-radius: 20px; }
+.sol-k[aria-pressed="true"] { background: var(--azul); color: #fff; }
+.sol-k[aria-pressed="true"] :is(span, svg) { color: #fff; }
+.sol-k[aria-pressed="true"] > svg { color: #fff; }
+.sol-k[aria-pressed="true"] u { background: #0A3F9E; }
+.sol-k[aria-pressed="true"] u i { background: #fff; }
 
-.sol-kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin: 18px 0; }
-.pt-root .sol-k { text-align: left; background: var(--pt-card); border: 1px solid var(--pt-line); border-radius: 22px; padding: 18px; box-shadow: var(--pt-sh); transition: transform .45s var(--pt-spring), background .25s; }
-.sol-k:hover { transform: translateY(-6px); }
-.sol-ic { width: 42px; height: 42px; border-radius: 14px; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 19px; background: var(--c); transition: transform .45s var(--pt-spring); }
-.sol-k:hover .sol-ic { transform: rotate(-10deg) scale(1.1); }
-.sol-k b { display: block; font-family: var(--h); font-size: 38px; font-weight: 800; line-height: 1; margin-top: 14px; color: var(--pt-ink); }
-.sol-k span { font-family: var(--h); font-size: 12.5px; font-weight: 600; color: var(--pt-muted); }
-.sol-bar { height: 6px; border-radius: 9px; background: var(--pt-soft); margin-top: 12px; overflow: hidden; }
-.sol-bar u { display: block; height: 100%; background: var(--c); border-radius: 9px; transition: width 1s var(--pt-out); }
-.pt-root .sol-k[aria-pressed="true"] { background: var(--c); border-color: transparent; }
-.sol-k[aria-pressed="true"] :is(b, span) { color: #fff; }
-.sol-k[aria-pressed="true"] .sol-ic { background: rgba(255,255,255,.22); }
-.sol-k[aria-pressed="true"] .sol-bar { background: rgba(255,255,255,.3); }
-.sol-k[aria-pressed="true"] .sol-bar u { background: #fff; }
+.sol-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+.sol-rq { display: flex; flex-direction: column; padding: 18px; border-radius: 20px; background: var(--sup); box-shadow: inset 0 0 0 1px var(--line), 0 24px 36px -34px rgba(16, 40, 80, .6); transition: box-shadow .15s; }
+.sol-rq:hover { box-shadow: inset 0 0 0 2px var(--info); }
+.sol-rq:focus-visible { border-radius: 20px; }
+.sol-tope { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; }
+.sol-tope small { font-size: inherit; font-weight: 700; color: var(--ink2); }
+.sol-tope b { font-weight: 800; color: var(--e); }
+.sol-rq h2 { flex: 1; margin: 10px 0 16px; font-size: 16.5px; font-weight: 800; line-height: 1.32; letter-spacing: -.012em; text-wrap: pretty; overflow-wrap: anywhere; }
+.sol-rq p { margin-top: 10px; font-size: 14px; font-weight: 600; color: var(--ink2); }
+/* pliegues de la cinta: los pasos recorridos llevan el color del estado */
+.sol-pasos { --p: 6px; display: flex; gap: 0; height: 12px; padding-right: var(--p); }
+.sol-pasos i { flex: 1; margin-right: calc(3px - var(--p)); background: var(--sup3); clip-path: polygon(0 0, calc(100% - var(--p)) 0, 100% 50%, calc(100% - var(--p)) 100%, 0 100%, var(--p) 50%); }
+.sol-pasos i:first-child { clip-path: polygon(0 0, calc(100% - var(--p)) 0, 100% 50%, calc(100% - var(--p)) 100%, 0 100%); }
+.sol-pasos .es-hecho { background: var(--cinta); }
 
-.sol-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
-.sol-rq { display: block; text-decoration: none; color: inherit; background: var(--pt-card); border: 1px solid var(--pt-line); border-top: 5px solid var(--c); border-radius: 20px; padding: 18px; box-shadow: var(--pt-sh); transition: transform .45s var(--pt-spring); }
-.sol-rq:hover { transform: translateY(-6px); }
-.sol-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.sol-rq small { font-family: var(--h); font-weight: 600; font-size: 12px; color: var(--pt-muted); }
-.sol-pill { font-family: var(--h); font-size: 11.5px; font-weight: 700; color: #fff; background: var(--c); border-radius: 99px; padding: 5px 12px; }
-.sol-rq h3 { font-family: var(--h); font-size: 16px; font-weight: 700; margin: 14px 0; line-height: 1.4; color: var(--pt-ink); min-height: 45px; overflow-wrap: anywhere; }
-.sol-steps { display: flex; gap: 5px; }
-.sol-steps u { height: 6px; flex: 1; border-radius: 9px; background: var(--pt-soft); }
-.sol-steps u.is-on { background: var(--c); }
-.sol-rq p { font-size: 12px; color: var(--pt-muted); margin-top: 10px; }
-.sol-empty { text-align: center; color: var(--pt-muted); padding: 40px 20px; }
+/* ---------- una solicitud ---------- */
+.sol-una .soli-ficha > header { gap: 8px; padding-block: 22px; }
+.sol-una .sol-estado { padding: 4px 12px; border-radius: 8px; background: var(--sup); color: var(--e); font-weight: 800; }
+.sol-una .sol-pasos { max-width: 340px; margin-top: 6px; }
+.sol-una .sol-pasos i:not(.es-hecho) { background: var(--sup); }
+.sol-una h2.tit { font-size: 18px; }
+.sol-una .soli-historial ol { margin-top: 10px; }
+.sol-una .soli-historial li { padding-bottom: 14px; }
+.sol-una .soli-historial li p { font-weight: 500; font-size: 15.5px; }
+.sol-una .soli-historial li small { color: var(--ink2); }
+.sol-una .soli-nota .sol-manda { width: 52px; padding: 0; }
+.sol-una .soli-nota .sol-manda svg { display: block; }
+.sol-una .soli-nota .sol-manda[aria-busy="true"] svg { display: none; }
+.sol-una .soli-nota input { text-overflow: ellipsis; }
 
-.sol-ov { position: fixed; inset: 0; z-index: 40; background: rgba(6,14,34,.6); backdrop-filter: blur(8px); display: flex; align-items: center; justify-content: center; padding: 18px; }
-.sol-box { width: min(600px, 100%); max-height: 94vh; overflow: auto; background: var(--pt-card); color: var(--pt-ink); border-radius: 28px; box-shadow: 0 40px 80px -30px #000; animation: sol-pop .5s var(--pt-spring); }
-@keyframes sol-pop { from { opacity: 0; transform: translateY(40px) scale(.93); } }
-.sol-box header { padding: 24px 28px; background: linear-gradient(120deg, #0A4FD6, #0B66D6 55%, #5B3FD6); color: #fff; position: relative; }
-.sol-box header h2 { font-family: var(--h); font-size: 23px; font-weight: 800; color: #fff; }
-.sol-box header p { font-size: 13.5px; margin-top: 5px; }
-.pt-root .sol-x { position: absolute; right: 16px; top: 16px; color: #fff; width: 34px; height: 34px; border-radius: 11px; background: rgba(255,255,255,.18); }
-.sol-box form { padding: 22px 28px 26px; }
-.sol-label { display: block; font-family: var(--h); font-weight: 700; font-size: 13px; margin: 0 0 8px; }
-.sol-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
-.pt-root .sol-chips button { border: 1.5px solid var(--pt-line); border-radius: 99px; padding: 9px 15px; font-size: 13px; font-weight: 700; transition: transform .4s var(--pt-spring), background .2s, color .2s; }
-.sol-chips button:hover { transform: translateY(-3px); }
-.pt-root .sol-chips button[aria-pressed="true"] { background: #0A55E6; border-color: #0A55E6; color: #fff; }
-.sol-box :is(input, textarea) { width: 100%; font: inherit; font-size: 14.5px; color: var(--pt-ink); background: var(--pt-soft); border: 2px solid transparent; border-radius: 16px; padding: 14px 16px; resize: vertical; }
-.sol-box :is(input, textarea):focus { outline: 0; background: var(--pt-card); border-color: #0A62FF; box-shadow: 0 0 0 5px rgba(10,98,255,.18); }
-.sol-box :is(input, textarea)::placeholder { color: var(--pt-muted); opacity: 1; }
-.sol-cnt { text-align: right; font-size: 11.5px; color: var(--pt-muted); margin: 5px 4px 12px; }
-.sol-error { color: var(--pt-ink); border-left: 4px solid #DC2626; padding: 6px 10px; margin-bottom: 12px; font-size: 13px; }
-.sol-send { width: 100%; font-family: var(--h); font-size: 15px; padding: 15px; }
-.sol-done { padding: 46px 28px; text-align: center; }
-.sol-done i { display: inline-flex; width: 76px; height: 76px; border-radius: 50%; background: #047857; color: #fff; font-style: normal; font-size: 38px; align-items: center; justify-content: center; }
-.sol-done h2 { font-family: var(--h); font-size: 22px; font-weight: 800; margin-top: 16px; }
-.sol-done p { color: var(--pt-muted); font-size: 14px; margin: 6px 0 18px; }
+/* ---------- nueva solicitud ---------- */
+.ventana.sol-ventana { position: relative; width: min(600px, 100%); padding: 26px 28px 28px; }
+.sol-ventana h2 { padding-right: 44px; }
+.sol-ventana > p { margin-bottom: 20px; }
+.sol-x { position: absolute; right: 16px; top: 16px; width: 44px; height: 44px; }
+.sol-ventana .sol-rotulo { display: block; margin: 0 0 8px; font-size: 14.5px; font-weight: 700; }
+.sol-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+.sol-chips button { display: flex; gap: 8px; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--line2); font-size: 14.5px; font-weight: 700; }
+.sol-chips svg { color: var(--info); }
+.sol-chips button:hover { background: var(--sup2); }
+.sol-chips button:focus-visible { border-radius: 12px; }
+.sol-chips button[aria-pressed="true"] { background: var(--azul); box-shadow: none; color: #fff; }
+.sol-chips button[aria-pressed="true"] svg { color: #fff; }
+.sol-ventana input:not([type="radio"]) { margin-top: 0; }
+.sol-ventana textarea { display: block; width: 100%; min-height: 118px; padding: 12px 14px; border: 1px solid var(--borde); border-radius: 13px; background: var(--sup); color: var(--ink); font-size: 16px; font-weight: 600; line-height: 1.45; resize: vertical; }
+.sol-ventana textarea:focus-visible { border-radius: 13px; }
+.sol-cuenta { margin: 6px 2px 12px; font-size: 13.5px; font-weight: 600; color: var(--mute); text-align: right; font-variant-numeric: tabular-nums; }
+.sol-ventana .campo-error { margin: 0 0 14px; }
+.sol-enviar { width: 100%; min-height: 50px; font-size: 15px; }
+.ventana.es-enviada { display: grid; justify-items: center; width: min(420px, 100%); padding-block: 40px 32px; text-align: center; }
+.es-enviada h2 { padding: 0; }
+.es-enviada > p { margin: 8px 0 24px; }
+.sol-hecho { order: -1; display: grid; place-items: center; width: 76px; height: 86px; margin-bottom: 18px; clip-path: var(--hex); background: conic-gradient(#0F9474 0 60deg, #056C54 60deg 180deg, #087D62 180deg 300deg, #0F9474 300deg); color: #fff; font-size: 30px; }
 
-@media (max-width: 820px) { .sol-kpis { grid-template-columns: 1fr 1fr; } .sol-box form { padding: 18px; } }
-@media (prefers-reduced-motion: reduce) { .sol-hero::before, .sol-hero::after, .sol-box { animation: none; } .sol-k, .sol-rq, .sol-new { transition: none; } }
+@media (max-width: 820px) { .sol-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) {
+  .sol-kpis { gap: 10px; margin: 14px 0; }
+  .sol-k { padding: 12px 14px 14px; border-radius: 16px; }
+  .sol-k b { font-size: 28px; }
+  .sol-lista { grid-template-columns: minmax(0, 1fr); }
+  .sol-rq h2 { margin: 8px 0 14px; }
+  .ventana.sol-ventana { padding: 24px 20px; }
+}

@@ -1,9 +1,8 @@
-import { useEffect } from "react";
 import { Sun, Moon } from "lucide-react";
 import { useTheme } from "../context/theme";
 
-// Plataforma del equipo: solo Cielo y Noche (decisión del dueño, 2026-12-08). "Claro" existe únicamente para el portal del
-// cliente (PortalLayout). La elección se recuerda en este navegador.
+// Solo Cielo y Noche (decisión del dueño, 2026-12-08). La elección se recuerda en este navegador; quien traía "Claro" guardado
+// ve Cielo (context/theme.js).
 const OPCIONES = [
   { id: "cielo", label: "Cielo", icon: Sun },
   { id: "noche", label: "Noche", icon: Moon },
@@ -11,8 +10,6 @@ const OPCIONES = [
 
 export default function ThemeSwitch() {
   const { theme, setTheme } = useTheme();
-  // Quien traía "Claro" guardado en este navegador pasa a Cielo.
-  useEffect(() => { if (theme === "claro") setTheme("cielo"); }, [theme, setTheme]);
   return (
     <div className="plat-tema" role="group" aria-label="Ambiente visual">
       {OPCIONES.map((t) => {

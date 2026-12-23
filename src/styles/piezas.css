@@ -109,7 +109,7 @@
 .selector :focus-visible + span { outline: 3px solid #19C2FF; outline-offset: 2px; }
 
 /* ---------- Aviso breve ---------- */
-.aviso-breve { position: fixed; left: 50%; bottom: 24px; z-index: 60; max-width: calc(100vw - 32px); padding: 14px 20px; border-radius: 16px; background: #0A1A2F; color: #fff; font-family: var(--ui); font-weight: 800; font-size: 15px; text-align: center; box-shadow: 0 0 0 1px #2B4A72, 0 24px 40px -18px #000; visibility: hidden; transform: translate(-50%, 90px); transition: transform .4s var(--reb), visibility 0s .4s; }
+.aviso-breve { position: fixed; left: 50%; bottom: 24px; z-index: 60; width: max-content; max-width: min(520px, calc(100vw - 32px)); padding: 14px 20px; border-radius: 16px; background: #0A1A2F; color: #fff; font-family: var(--ui); font-weight: 800; font-size: 15px; text-align: center; box-shadow: 0 0 0 1px #2B4A72, 0 24px 40px -18px #000; visibility: hidden; transform: translate(-50%, 90px); transition: transform .4s var(--reb), visibility 0s .4s; }
 .aviso-breve.is-visible { visibility: visible; transform: translate(-50%, 0); transition: transform .4s var(--reb), visibility 0s; }
 
 /* ---------- Vacío, error y esqueleto ---------- */

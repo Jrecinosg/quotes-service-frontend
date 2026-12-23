@@ -1,29 +1,24 @@
 import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { ArrowLeft, Send, CheckCircle2, PlayCircle } from "lucide-react";
+import { ChevronLeft, Send } from "lucide-react";
+import Pasos from "../components/portal/Pasos";
+import { useAvisos } from "../components/plataforma/avisos";
 import { requestService } from "../services/request.service";
-import { useAuth } from "../context/AuthContext";
 import { formatRequestId, formatDate, formatDateTime } from "../utils/formatters";
-import Swal from "sweetalert2";
+import { NOMBRE, quien } from "../utils/solicitudes";
+import "./solicitudes.css";
+import "./portal/portalSolicitudes.css";
 
-const STATUS_LABEL = { PENDING: 'Pendiente', IN_PROGRESS: 'En proceso', DONE: 'Finalizado' };
-const STATUS_STYLE = {
-  PENDING: 'bg-warn/15 text-warn',
-  IN_PROGRESS: 'bg-info/15 text-info',
-  DONE: 'bg-ok/15 text-ok'
-};
-
+// Una solicitud vista por el CLIENTE: leerla, su historial y agregar una observación. El equipo ve RequestStaffDetails.jsx (App.jsx decide).
 export default function RequestDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { user } = useAuth();
-  const isStaff = user?.role === 'ADMIN' || user?.role === 'USER';
+  const { fallo } = useAvisos();
 
   const [request, setRequest] = useState(null);
   const [loading, setLoading] = useState(true);
   const [note, setNote] = useState("");
   const [sending, setSending] = useState(false);
-  const [changingStatus, setChangingStatus] = useState(false);
 
   const fetchRequest = () => {
     requestService.getById(id)
@@ -39,134 +34,63 @@ export default function RequestDetails() {
 
   const handleAddNote = async (e) => {
     e.preventDefault();
-    if (!note.trim()) return;
+    if (!note.trim() || sending) return;
     setSending(true);
     try {
       await requestService.addNote(id, note.trim());
       setNote("");
       fetchRequest();
     } catch (error) {
-      Swal.fire("Error", "No se pudo agregar la observación.", "error");
+      console.error(error);
+      fallo("Error", "No se pudo agregar la observación.");
     } finally {
       setSending(false);
     }
   };
 
-  const handleStatusChange = async (status) => {
-    const result = await Swal.fire({
-      title: `¿Marcar como "${STATUS_LABEL[status]}"?`,
-      input: 'text',
-      inputLabel: 'Nota para el cliente (opcional)',
-      inputPlaceholder: 'Ej. Técnico agendado para mañana 9am',
-      showCancelButton: true,
-      confirmButtonText: 'Confirmar',
-      cancelButtonText: 'Cancelar',
-      confirmButtonColor: '#2563eb'
-    });
-    if (!result.isConfirmed) return;
-
-    setChangingStatus(true);
-    try {
-      await requestService.updateStatus(id, status, result.value || undefined);
-      Swal.fire("Actualizado", "Se notificó al cliente por correo.", "success");
-      fetchRequest();
-    } catch (error) {
-      Swal.fire("Error", "No se pudo actualizar el estado.", "error");
-    } finally {
-      setChangingStatus(false);
-    }
-  };
-
-  if (loading) return <div className="p-8 text-center text-ink-muted">Cargando solicitud...</div>;
+  if (loading) {
+    return (
+      <div className="pt-card pt-espera" role="status">
+        <p>Cargando solicitud...</p>
+        <i className="hueso" style={{ width: "56%", height: 22 }} /><i className="hueso" style={{ width: "92%" }} /><i className="hueso" style={{ width: "70%" }} />
+      </div>
+    );
+  }
   if (!request) return null;
 
   return (
-    <div className="max-w-3xl mx-auto pb-10">
-      <button onClick={() => navigate("/app/requests")} className="flex items-center gap-2 text-ink-muted hover:text-info transition-colors mb-6">
-        <ArrowLeft size={20} /> Volver al listado
-      </button>
-
-      <div className="card overflow-hidden">
-        <div className="bg-surface-base px-4 md:px-8 py-6 border-b border-surface-border flex justify-between items-start flex-wrap gap-4">
-          <div>
-            <h1 className="title-xl !text-[clamp(1.4rem,1rem+1.2vw,2rem)]">{formatRequestId(request.correlativo)} — {request.title}</h1>
-            <p className="text-ink-muted mt-1 font-medium">
-              {isStaff && request.client?.name ? `${request.client.name} · ` : ''}
-              Creada por {request.createdBy?.name || request.createdBy?.email || 'desconocido'} · {formatDate(request.createdAt)}
-            </p>
-          </div>
-          <span className={`px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider ${STATUS_STYLE[request.status]}`}>
-            {STATUS_LABEL[request.status]}
-          </span>
+    <div className="soli soli-pagina sol-una">
+      <button type="button" className="volver" onClick={() => navigate("/app/requests")}><ChevronLeft aria-hidden="true" />Volver al listado</button>
+      <article className={`soli-ficha entra soli-${request.status}`}>
+        <header>
+          <p><span>{formatRequestId(request.correlativo)}</span><b className="sol-estado">{NOMBRE[request.status]}</b></p>
+          <h1 className={`tit ${request.title.length > 70 ? "es-extenso" : ""}`}>{request.title}</h1>
+          <p>Creada por {quien(request.createdBy)} · {formatDate(request.createdAt)}</p>
+          <Pasos estado={request.status} />
+        </header>
+        <div className="soli-cuerpo">
+          <section>
+            <h2 className="tit">Descripción</h2>
+            <p className="soli-texto">{request.description}</p>
+          </section>
+          <section className="soli-historial">
+            <h2 className="tit">Historial</h2>
+            <ol>
+              {request.notes.map((n) => (
+                <li key={n.id} className={n.type === "STATUS_CHANGE" ? `soli-${n.statusTo}` : undefined}>
+                  {n.type === "STATUS_CHANGE" && <b>{NOMBRE[n.statusTo]}</b>}
+                  <p>{n.body}</p>
+                  <small>{n.createdBy?.name || n.createdBy?.email} · {formatDateTime(n.createdAt)}</small>
+                </li>
+              ))}
+            </ol>
+          </section>
         </div>
-
-        <div className="p-4 md:p-8">
-          <h3 className="text-xs font-bold text-ink-muted uppercase tracking-widest mb-2">Descripción</h3>
-          <p className="text-ink whitespace-pre-wrap mb-8">{request.description}</p>
-
-          {isStaff && (
-            <div className="mb-8 flex flex-wrap gap-3">
-              <button
-                disabled={changingStatus || request.status === 'IN_PROGRESS'}
-                onClick={() => handleStatusChange('IN_PROGRESS')}
-                className="btn btn-primary flex items-center gap-2 px-4 py-2"
-              >
-                <PlayCircle size={18} /> Marcar en proceso
-              </button>
-              <button
-                disabled={changingStatus || request.status === 'DONE'}
-                onClick={() => handleStatusChange('DONE')}
-                className="flex items-center gap-2 px-4 py-2 bg-green-700 text-white rounded-lg hover:bg-green-800 disabled:opacity-40 disabled:cursor-not-allowed transition-all font-semibold"
-              >
-                <CheckCircle2 size={18} /> Marcar finalizado
-              </button>
-            </div>
-          )}
-
-          <h3 className="text-xs font-bold text-ink-muted uppercase tracking-widest mb-4">Historial</h3>
-          <div className="space-y-4 mb-8">
-            {request.notes.map((n) => (
-              <div key={n.id} className="flex gap-3">
-                <div className="mt-1 shrink-0">
-                  {n.type === 'STATUS_CHANGE' ? (
-                    <CheckCircle2 size={16} className="text-ok" />
-                  ) : (
-                    <div className="w-2 h-2 rounded-full bg-gray-500 mt-1.5 ml-1" />
-                  )}
-                </div>
-                <div className="flex-1 border-b border-surface-border pb-3">
-                  {n.type === 'STATUS_CHANGE' && (
-                    <p className={`inline-block px-2 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider mb-1 ${STATUS_STYLE[n.statusTo]}`}>
-                      {STATUS_LABEL[n.statusTo]}
-                    </p>
-                  )}
-                  <p className="text-sm text-ink">{n.body}</p>
-                  <p className="text-xs text-ink-muted mt-1">
-                    {n.createdBy?.name || n.createdBy?.email} · {formatDateTime(n.createdAt)}
-                  </p>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <form onSubmit={handleAddNote} className="flex gap-3">
-            <input
-              type="text"
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="Agregar una observación o recordatorio..."
-              className="field flex-1 px-4 py-2"
-            />
-            <button
-              type="submit"
-              disabled={sending || !note.trim()}
-              className="btn btn-primary flex items-center gap-2 px-4 py-2"
-            >
-              <Send size={18} />
-            </button>
-          </form>
-        </div>
-      </div>
+        <form className="soli-nota" onSubmit={handleAddNote}>
+          <input type="text" value={note} readOnly={sending} onChange={(e) => setNote(e.target.value)} placeholder="Agregar una observación o recordatorio..." aria-label="Agregar una observación o recordatorio" autoComplete="off" />
+          <button type="submit" className="bot bot-azul sol-manda" disabled={sending || !note.trim()} aria-busy={sending} aria-label="Enviar observación"><Send aria-hidden="true" /></button>
+        </form>
+      </article>
     </div>
   );
 }

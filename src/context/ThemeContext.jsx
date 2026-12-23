@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ThemeContext, THEME_KEY, readStoredTheme } from "./theme";
 
-// Proveedor del ambiente visual (Cielo / Claro / Noche). Solo aspecto: no toca datos ni sesión.
+// Proveedor del ambiente visual (Cielo / Noche). Solo aspecto: no toca datos ni sesión.
 export function ThemeProvider({ children }) {
   const [theme, setThemeState] = useState(readStoredTheme);
 

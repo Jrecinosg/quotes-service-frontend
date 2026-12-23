@@ -1,26 +1,27 @@
 import { useCallback, useEffect, useState } from "react";
-import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
+import { Bell, Check, DoorOpen, Download, LayoutGrid, Network, Plus, Sparkles, Thermometer, Video, X } from "lucide-react";
 import { pdf } from "@react-pdf/renderer";
 import { usePortal } from "../../components/portal/portalContext";
+import Franja, { LogoEmpresa } from "../../components/portal/Franja";
+import Ventana from "../../components/plataforma/Ventana";
+import { ICONO } from "../../components/solicitudes/iconos";
 import { requestService } from "../../services/request.service";
 import { todasLasSolicitudes } from "../../utils/portalSolicitudes";
 import { formatRequestId, formatDate } from "../../utils/formatters";
+import { NOMBRE } from "../../utils/solicitudes";
 import { RequestsDocument } from "../../components/RequestsPDF";
+import Pasos from "../../components/portal/Pasos";
+import "../solicitudes.css";
 import "./portalSolicitudes.css";
 
-// Solicitudes del portal del cliente (maqueta aprobada el 2026-12-03). No agrega campos: la solicitud sigue siendo
-// asunto (title) + descripción. Las opciones de la ventana solo prellenan el asunto.
-const ESTADOS = {
-  PENDING: { nombre: "Pendiente", color: "#B45309", pasos: 1 },
-  IN_PROGRESS: { nombre: "En proceso", color: "#6D28D9", pasos: 2 },
-  DONE: { nombre: "Finalizado", color: "#047857", pasos: 3 },
-};
+// Solicitudes del portal del cliente. No agrega campos: la solicitud sigue siendo asunto (title) + descripción.
+// Las opciones de la ventana solo prellenan el asunto.
 const CONTADORES = [
-  { id: "", nombre: "Total", icono: "▦", color: "#0A55E6" },
-  { id: "PENDING", nombre: "Pendientes", icono: "⏳", color: "#B45309" },
-  { id: "IN_PROGRESS", nombre: "En proceso", icono: "⚙", color: "#6D28D9" },
-  { id: "DONE", nombre: "Finalizadas", icono: "✓", color: "#047857" },
+  { id: "", nombre: "Total", icono: LayoutGrid },
+  { id: "PENDING", nombre: "Pendientes", icono: ICONO.PENDING },
+  { id: "IN_PROGRESS", nombre: "En proceso", icono: ICONO.IN_PROGRESS },
+  { id: "DONE", nombre: "Finalizadas", icono: ICONO.DONE },
 ];
 // Mismos topes que valida el servidor.
 const MAX_ASUNTO = 200;
@@ -32,16 +33,14 @@ function NuevaSolicitud({ conHigrometros, onClose, onCreada }) {
   const [opcion, setOpcion] = useState("");
   const [estado, setEstado] = useState("editando"); // editando | enviando | enviada
   const [error, setError] = useState("");
-  const opciones = [["📹", "Cámaras"], ["🚨", "Alarmas"], ["🚪", "Accesos"], ["🌐", "Red"],
-    ...(conHigrometros ? [["🌡", "Higrómetros"]] : []), ["✨", "Otro"]];
+  const opciones = [[Video, "Cámaras"], [Bell, "Alarmas"], [DoorOpen, "Accesos"], [Network, "Red"],
+    ...(conHigrometros ? [[Thermometer, "Higrómetros"]] : []), [Sparkles, "Otro"]];
   const vacia = !asunto && !detalle;
   const lista = asunto.trim() && detalle.trim() && estado === "editando";
 
-  useEffect(() => {
-    const tecla = (e) => { if (e.key === "Escape" && (vacia || estado === "enviada")) onClose(); };
-    window.addEventListener("keydown", tecla);
-    return () => window.removeEventListener("keydown", tecla);
-  }, [vacia, estado, onClose]);
+  // Escape y tocar fuera solo cierran si no hay nada escrito: no se pierde lo que la persona escribió.
+  const escape = () => { if (vacia || estado === "enviada") onClose(); };
+  const fuera = (e) => { if (e.target.classList.contains("velo") && vacia) onClose(); };
 
   const elegir = (nombre) => {
     // Solo reemplaza el asunto si está vacío o si lo puso otra opción: no borra lo que la persona escribió.
@@ -66,55 +65,48 @@ function NuevaSolicitud({ conHigrometros, onClose, onCreada }) {
     }
   };
 
-  return createPortal(
-    <div className="sol-ov" onMouseDown={(e) => { if (e.target === e.currentTarget && vacia) onClose(); }}>
-      <div className="sol-box" role="dialog" aria-modal="true" aria-label="Nueva solicitud">
-        {estado === "enviada" ? (
-          <div className="sol-done">
-            <i aria-hidden="true">✓</i>
-            <h2>¡Solicitud enviada!</h2>
-            <p>Puede seguir su avance en esta misma pantalla.</p>
-            <button type="button" className="pt-btn pt-pri" onClick={onClose}>Entendido</button>
+  if (estado === "enviada") {
+    return (
+      <Ventana titulo="¡Solicitud enviada!" className="sol-ventana es-enviada" onCerrar={escape}>
+        <i className="sol-hecho" aria-hidden="true"><Check /></i>
+        <p>Puede seguir su avance en esta misma pantalla.</p>
+        <button type="button" className="bot bot-azul" onClick={onClose}>Entendido</button>
+      </Ventana>
+    );
+  }
+  return (
+    <div onMouseDown={fuera}>
+      <Ventana titulo="¿En qué le ayudamos?" className="sol-ventana" onCerrar={escape}>
+        <button type="button" className="bot-ic sol-x" aria-label="Cerrar" onClick={onClose}><X aria-hidden="true" /></button>
+        <p>Describa lo que sucede; nuestro equipo le dará seguimiento.</p>
+        <form onSubmit={enviar}>
+          <span className="sol-rotulo">Toque una opción para empezar</span>
+          <div className="sol-chips">
+            {opciones.map(([icono, nombre]) => {
+              const Icono = icono;
+              return <button key={nombre} type="button" aria-pressed={opcion === nombre} onClick={() => elegir(nombre)}><Icono aria-hidden="true" />{nombre}</button>;
+            })}
           </div>
-        ) : (
-          <>
-            <header>
-              <button type="button" className="sol-x" aria-label="Cerrar" onClick={onClose}>✕</button>
-              <h2>¿En qué le ayudamos?</h2>
-              <p>Describa lo que sucede; nuestro equipo le dará seguimiento.</p>
-            </header>
-            <form onSubmit={enviar}>
-              <span className="sol-label">Toque una opción para empezar</span>
-              <div className="sol-chips">
-                {opciones.map(([icono, nombre]) => (
-                  <button key={nombre} type="button" aria-pressed={opcion === nombre} onClick={() => elegir(nombre)}>
-                    <span aria-hidden="true">{icono}</span> {nombre}
-                  </button>
-                ))}
-              </div>
-              <label className="sol-label" htmlFor="sol-asunto">Asunto</label>
-              <input id="sol-asunto" maxLength={MAX_ASUNTO} value={asunto} onChange={(e) => setAsunto(e.target.value)}
-                placeholder="Ej.: La cámara del parqueo no muestra imagen" />
-              <div className="sol-cnt">{asunto.length} / {MAX_ASUNTO}</div>
-              <label className="sol-label" htmlFor="sol-detalle">Cuéntenos más</label>
-              <textarea id="sol-detalle" rows={4} maxLength={MAX_DETALLE} value={detalle} onChange={(e) => setDetalle(e.target.value)}
-                placeholder="¿Dónde ocurre? ¿Desde cuándo? ¿Qué observa?" />
-              <div className="sol-cnt">{detalle.length} / {MAX_DETALLE}</div>
-              {error && <p className="sol-error" role="alert">{error}</p>}
-              <button type="submit" className="pt-btn pt-pri sol-send" disabled={!lista}>
-                {estado === "enviando" ? "Enviando..." : "Enviar solicitud →"}
-              </button>
-            </form>
-          </>
-        )}
-      </div>
-    </div>,
-    document.querySelector(".pt-root") || document.body
+          <label className="sol-rotulo" htmlFor="sol-asunto">Asunto</label>
+          <input id="sol-asunto" maxLength={MAX_ASUNTO} value={asunto} onChange={(e) => setAsunto(e.target.value)} autoComplete="off"
+            placeholder="Ej.: La cámara del parqueo no muestra imagen" />
+          <div className="sol-cuenta">{asunto.length} / {MAX_ASUNTO}</div>
+          <label className="sol-rotulo" htmlFor="sol-detalle">Cuéntenos más</label>
+          <textarea id="sol-detalle" rows={4} maxLength={MAX_DETALLE} value={detalle} onChange={(e) => setDetalle(e.target.value)}
+            placeholder="¿Dónde ocurre? ¿Desde cuándo? ¿Qué observa?" />
+          <div className="sol-cuenta">{detalle.length} / {MAX_DETALLE}</div>
+          {error && <p className="campo-error" role="alert">{error}</p>}
+          <button type="submit" className="bot bot-naranja sol-enviar" disabled={!lista}>
+            {estado === "enviando" ? "Enviando..." : "Enviar solicitud →"}
+          </button>
+        </form>
+      </Ventana>
+    </div>
   );
 }
 
 export default function PortalSolicitudes() {
-  const { data, avisar } = usePortal();
+  const { data, avisar, logo, empresa: nombre } = usePortal();
   const [{ cargando, error, lista }, setEstado] = useState({ cargando: true, error: false, lista: [] });
   const [filtro, setFiltro] = useState("");
   const [abierta, setAbierta] = useState(false);
@@ -154,59 +146,60 @@ export default function PortalSolicitudes() {
   };
 
   return (
-    <div className="sol">
-      <link rel="stylesheet" precedence="default" href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700;800&display=swap" />
-      <div className="sol-hero">
-        <div>
-          <h1>Sus solicitudes</h1>
-          <p>{empresa ? `${empresa} · ` : ""}Cuéntenos qué necesita y siga el avance</p>
-        </div>
-        <div className="sol-actions">
-          <button type="button" className="sol-pdf" onClick={descargar} disabled={descargando || visibles.length === 0}>
-            {descargando ? "Generando..." : "Descargar PDF"}
-          </button>
-          <button type="button" className="sol-new" onClick={() => setAbierta(true)}><i aria-hidden="true">+</i> Nueva solicitud</button>
-        </div>
-      </div>
+    <section>
+      <Franja titulo="Sus solicitudes" texto={`${empresa ? `${empresa} · ` : ""}Cuéntenos qué necesita y siga el avance`}
+        lado={logo && <LogoEmpresa logo={logo} nombre={nombre} />}
+        acciones={(
+          <>
+            <button type="button" className="bot bot-marino" onClick={descargar} disabled={descargando || visibles.length === 0} aria-busy={descargando}>
+              <Download aria-hidden="true" />{descargando ? "Generando..." : "Descargar PDF"}
+            </button>
+            <button type="button" className="bot bot-naranja" onClick={() => setAbierta(true)}><Plus aria-hidden="true" />Nueva solicitud</button>
+          </>
+        )} />
 
       <div className="sol-kpis">
-        {CONTADORES.map((c) => (
-          <button key={c.nombre} type="button" className="sol-k" style={{ "--c": c.color }} aria-pressed={filtro === c.id} onClick={() => setFiltro(c.id)}>
-            <div className="sol-ic" aria-hidden="true">{c.icono}</div>
-            <b>{cargando ? "–" : cuantas(c.id)}</b>
-            <span>{c.nombre}</span>
-            <div className="sol-bar"><u style={{ width: `${lista.length ? Math.round((cuantas(c.id) / lista.length) * 100) : 0}%` }} /></div>
-          </button>
-        ))}
+        {CONTADORES.map((c) => {
+          const Icono = c.icono;
+          return (
+            <button key={c.nombre} type="button" className={`sol-k entra soli-${c.id}`} aria-pressed={filtro === c.id} onClick={() => setFiltro(c.id)}>
+              <Icono aria-hidden="true" />
+              <b className="tit">{cargando || (error && !lista.length) ? "–" : cuantas(c.id)}</b>
+              <span>{c.nombre}</span>
+              <u aria-hidden="true"><i style={{ width: `${lista.length ? Math.round((cuantas(c.id) / lista.length) * 100) : 0}%` }} /></u>
+            </button>
+          );
+        })}
       </div>
 
       {error ? (
-        <div className="pt-card sol-empty">
-          No se pudieron cargar las solicitudes. <button type="button" className="pt-btn pt-ghost" onClick={recargar}>Reintentar</button>
+        <div className="pt-card pt-aviso" role="alert">
+          <p>No se pudieron cargar las solicitudes.</p>
+          <button type="button" className="bot bot-azul" onClick={recargar}>Reintentar</button>
         </div>
       ) : cargando ? (
-        <div className="pt-card sol-empty">Cargando...</div>
+        <div className="pt-card pt-espera" role="status">
+          <p>Cargando...</p>
+          <i className="hueso" style={{ width: "46%", height: 18 }} /><i className="hueso" style={{ width: "82%" }} />
+        </div>
       ) : visibles.length === 0 ? (
-        <div className="pt-card sol-empty">
+        <div className="pt-card pt-empty">
           {lista.length ? "No hay solicitudes con este estado." : "Todavía no tiene solicitudes. Cree la primera con «Nueva solicitud»."}
         </div>
       ) : (
-        <div className="sol-list">
-          {visibles.map((r) => {
-            const e = ESTADOS[r.status] || ESTADOS.PENDING;
-            return (
-              <Link key={r.id} to={`/app/requests/${r.id}`} className="sol-rq" style={{ "--c": e.color }}>
-                <div className="sol-top"><small>{formatRequestId(r.correlativo)}</small><span className="sol-pill">{e.nombre}</span></div>
-                <h3>{r.title}</h3>
-                <div className="sol-steps" aria-hidden="true">{[1, 2, 3].map((i) => <u key={i} className={i <= e.pasos ? "is-on" : ""} />)}</div>
-                <p>Actualizado {formatDate(r.updatedAt)}</p>
-              </Link>
-            );
-          })}
+        <div className="sol-lista">
+          {visibles.map((r, i) => (
+            <Link key={r.id} to={`/app/requests/${r.id}`} className={`sol-rq entra soli-${r.status}`} style={{ "--i": Math.min(i, 6) }}>
+              <span className="sol-tope"><small>{formatRequestId(r.correlativo)}</small><b>{NOMBRE[r.status] || NOMBRE.PENDING}</b></span>
+              <h2>{r.title}</h2>
+              <Pasos estado={r.status} />
+              <p>Actualizado {formatDate(r.updatedAt)}</p>
+            </Link>
+          ))}
         </div>
       )}
 
       {abierta && <NuevaSolicitud conHigrometros={Boolean(data?.conApartados)} onClose={cerrar} onCreada={recargar} />}
-    </div>
+    </section>
   );
 }

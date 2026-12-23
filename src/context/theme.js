@@ -5,7 +5,6 @@ import { createContext, useContext } from "react";
 export const THEME_KEY = "gac-tema";
 export const THEMES = [
   { id: "cielo", label: "Cielo" },
-  { id: "claro", label: "Claro" },
   { id: "noche", label: "Noche" },
 ];
 export const DEFAULT_THEME = "cielo";

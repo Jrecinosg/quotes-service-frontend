@@ -1,5 +1,7 @@
-import { useMemo, useState } from "react";
-import { Download, ArrowLeft } from "lucide-react";
+import { useCallback, useMemo, useState } from "react";
+import { Download, ArrowLeft, BookOpen, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import BitacoraPhoto from "../../components/BitacoraPhoto";
+import Franja, { LogoEmpresa } from "../../components/portal/Franja";
 import { usePortal } from "../../components/portal/portalContext";
 import SlideSeg from "../../components/portal/SlideSeg";
 import ReporteCard from "../../components/portal/ReporteCard";
@@ -7,23 +9,37 @@ import { bloquesVisibles } from "../../utils/portalBitacora";
 import PortalLightbox from "../../components/portal/PortalLightbox";
 import { MESES, CORTO, FILTRO, cap, pad, normalizar, tieneApartado, textoDeBusqueda, fechaSinAnio, fechaLarga } from "../../utils/portalBitacora";
 import { descargarReporte, descargarMes, descargarProyecto } from "../../utils/portalPdf";
+import { fotoPortal } from "../../utils/portalFotos";
 import { todayGuatemala } from "../../utils/bitacora";
+
+// La foto del encabezado es la primera del reporte más reciente que tenga fotos.
+const fotoDePortada = (portal) => [...portal.reports, ...portal.proyectos.flatMap((p) => p.avance)].flatMap((r) => r.blocks).find((b) => b.photos.length)?.photos[0].id;
 
 // BITÁCORA del cliente: solo ver y descargar. La empresa la decide el servidor con la sesión.
 export default function PortalBitacora() {
-  const { data, loading, error, reload } = usePortal();
+  const { data, loading, error, reload, logo, empresa } = usePortal();
+  const portada = useMemo(() => data && fotoDePortada(data), [data]);
   return (
     <section>
-      <h1 className="pt-h1">Bitácora de <em>trabajos</em></h1>
-      <p className="pt-sub">Todo lo realizado en su empresa. Solo consulta y descarga.</p>
-      {loading && !data ? <div className="pt-card" style={{ marginTop: 22 }} role="status">Cargando la bitácora…</div>
+      <Franja titulo="Bitácora de trabajos" texto="Todo lo realizado en su empresa. Solo consulta y descarga." antes={<LogoEmpresa logo={logo} nombre={empresa} />}
+        lado={portada ? <BitacoraPhoto photoId={portada} alt="" eager fetcher={fotoPortal} className="w-full h-full" /> : <span className={`pt-cubo es-azul ${loading ? "es-espera" : ""}`} aria-hidden="true"><BookOpen /></span>} />
+      {loading && !data ? <Cargando />
         : error ? (
-          <div className="pt-card pt-alert" style={{ marginTop: 22 }} role="alert">
+          <div className="pt-card pt-aviso" role="alert">
             <p>{error}</p>
-            <button type="button" className="pt-btn pt-ghost" style={{ marginTop: 12 }} onClick={reload}>Reintentar</button>
+            <button type="button" className="bot bot-azul" onClick={reload}>Reintentar</button>
           </div>
         ) : data ? <Vista portal={data} /> : null}
     </section>
+  );
+}
+
+function Cargando() {
+  return (
+    <div className="pt-card pt-espera" role="status">
+      <p>Cargando la bitácora…</p>
+      <i className="hueso" style={{ width: "46%", height: 18 }} /><i className="hueso" style={{ width: "92%" }} /><i className="hueso" style={{ width: "70%" }} />
+    </div>
   );
 }
 
@@ -97,6 +113,9 @@ function Vista({ portal }) {
   };
   const cambiarFiltro = (k) => { setSys(k); setSel(null); };
 
+  const ampliar = (photos, idx) => setLb({ photos, idx });
+  const cerrarVisor = useCallback(() => setLb(null), []);
+
   const calendario = () => {
     if (months) {
       return (
@@ -104,7 +123,7 @@ function Vista({ portal }) {
           {MESES.map((n, i) => {
             const has = pool.some((r) => r.day.startsWith(`${y}-${pad(i + 1)}-`));
             return has
-              ? <button key={n} type="button" className={`pt-c ${i === m ? "is-sel" : ""}`} onClick={() => { setM(i); setSel(null); setMonths(false); setQ(""); }}>{cap(n).slice(0, 3)}</button>
+              ? <button key={n} type="button" className="pt-c" aria-pressed={i === m} onClick={() => { setM(i); setSel(null); setMonths(false); setQ(""); }}>{cap(n).slice(0, 3)}</button>
               : <div key={n} className="pt-c">{cap(n).slice(0, 3)}</div>;
           })}
         </div>
@@ -118,7 +137,7 @@ function Vista({ portal }) {
     for (let d = 1; d <= last; d += 1) {
       const k = `${prefijo}-${pad(d)}`;
       celdas.push(dias.has(k)
-        ? <button key={k} type="button" className={`pt-c ${sel === k ? "is-sel" : ""}`} onClick={() => elegirDia(k)} aria-label={`${fechaLarga(k)}: con reporte`} aria-pressed={sel === k}>{d}</button>
+        ? <button key={k} type="button" className="pt-c" onClick={() => elegirDia(k)} aria-label={`${fechaLarga(k)}: con reporte`} aria-pressed={sel === k}>{d}</button>
         : <div key={k} className="pt-c">{d}</div>);
     }
     return <div className="pt-grid">{celdas}</div>;
@@ -130,7 +149,7 @@ function Vista({ portal }) {
     <div>
       <div className="pt-bar">
         {conApartados && (
-          <SlideSeg className="is-scroll" label="Filtrar por apartado" value={sys} onChange={cambiarFiltro}
+          <SlideSeg className="es-filtro" label="Filtrar por apartado" value={sys} onChange={cambiarFiltro}
             options={[{ id: "", label: "Todo" }, ...sistemas.map((k) => ({ id: k, label: FILTRO[k] }))]} />
         )}
         <input className="pt-search" type="search" value={q} onChange={(e) => { setQ(e.target.value); setSel(null); }}
@@ -139,35 +158,35 @@ function Vista({ portal }) {
       <div className="pt-cols">
         <div className={`pt-card pt-cal ${picking ? "is-picking" : ""}`}>
           <div className="pt-ch">
-            <button type="button" onClick={() => mover(-1)} aria-label={months ? "Año anterior" : "Mes anterior"}>‹</button>
-            <button type="button" onClick={() => setMonths((v) => !v)} aria-label="Elegir mes y año">{months ? String(y) : `${cap(MESES[m])} ${y} ▾`}</button>
-            <button type="button" onClick={() => mover(1)} aria-label={months ? "Año siguiente" : "Mes siguiente"}>›</button>
+            <button type="button" onClick={() => mover(-1)} aria-label={months ? "Año anterior" : "Mes anterior"}><ChevronLeft aria-hidden="true" /></button>
+            <button type="button" className="tit" onClick={() => setMonths((v) => !v)} aria-label="Elegir mes y año" aria-expanded={months}>{months ? String(y) : `${cap(MESES[m])} ${y}`}<ChevronDown aria-hidden="true" /></button>
+            <button type="button" onClick={() => mover(1)} aria-label={months ? "Año siguiente" : "Mes siguiente"}><ChevronRight aria-hidden="true" /></button>
           </div>
           {calendario()}
-          <p className="pt-legend"><span className="pt-dot" />Con reporte (se puede tocar)</p>
-          <button type="button" className="pt-btn pt-pri" disabled={!delMes || !!busy} aria-busy={busy === "mes"}
+          <p className="pt-legend">Con reporte (se puede tocar)</p>
+          <button type="button" className="bot bot-azul" disabled={!delMes || !!busy} aria-busy={busy === "mes"}
             onClick={() => { setPicking(false); ejecutar("mes", () => descargarMes({ client, projects, month: prefijo, soloApartado: sys || null })); }}>
-            <Download size={16} aria-hidden="true" /> Descargar {MESES[m]} {y}{solo}
+            <Download aria-hidden="true" /> Descargar {MESES[m]} {y}{solo}
           </button>
-          <button type="button" className="pt-btn pt-ghost" disabled={!!busy || (!sel && !delMes)} aria-busy={!!sel && busy === `dia-${sel}`}
+          <button type="button" className="bot bot-suave" disabled={!!busy || (!sel && !delMes)} aria-busy={!!sel && busy === `dia-${sel}`}
             onClick={() => {
               if (sel) { bajarDia(sel); return; }
               setPicking((v) => !v);
               setMonths(false);
             }}>
-            <Download size={16} aria-hidden="true" /> {sel ? `Descargar el ${Number(sel.slice(8))} de ${MESES[Number(sel.slice(5, 7)) - 1]}${solo}` : "Descargar por día"}
+            <Download aria-hidden="true" /> {sel ? `Descargar el ${Number(sel.slice(8))} de ${MESES[Number(sel.slice(5, 7)) - 1]}${solo}` : "Descargar por día"}
           </button>
           {picking && <p className="pt-hint">Toque en el calendario el día en verde que desea descargar</p>}
           {busy && <p className="pt-progress" role="status" aria-live="polite">{progress || "Preparando el informe"} · no cierre la página</p>}
         </div>
-        <div>
+        <div className="pt-lista">
           <div className="pt-lh">
             <b>{etiquetaLista}</b>
-            {(sel || term) && <button type="button" className="pt-btn pt-ghost" onClick={() => { setSel(null); setQ(""); }}>Ver todo el mes</button>}
+            {(sel || term) && <button type="button" className="bot bot-suave" onClick={() => { setSel(null); setQ(""); }}>Ver todo el mes</button>}
           </div>
           {rows.length ? rows.map((r, i) => (
-            <ReporteCard key={r.key} turno={rows.slice(0, i).reduce((n, x) => n + bloquesVisibles(x, sys).length, 0)} report={r} sys={sys} style={{ animationDelay: `${Math.min(i, 6) * 0.05}s` }}
-              onPhoto={(photos, idx) => setLb({ photos, idx })}
+            <ReporteCard key={r.key} turno={rows.slice(0, i).reduce((n, x) => n + bloquesVisibles(x, sys).length, 0)} report={r} sys={sys} style={{ "--i": Math.min(i, 6) }}
+              onPhoto={ampliar}
               busy={busy === `r-${r.key}`}
               onDownload={() => ejecutar(`r-${r.key}`, () => descargarReporte(r, { soloApartado: sys || null }, conProgreso))} />
           )) : <div className="pt-card pt-day pt-empty">{reports.length ? "No hay reportes con ese filtro." : "Todavía no hay reportes registrados para su empresa."}</div>}
@@ -178,32 +197,32 @@ function Vista({ portal }) {
 
   const proyecto = abierto ? proyectos.find((p) => p.id === abierto) : null;
   const listaProyectos = (
-    <div style={{ marginTop: 18 }}>
+    <div className="pt-proyectos">
       {proyecto ? (
         <>
           <div className="pt-card pt-day">
             <div className="pt-dh">
-              <div>
-                <button type="button" className="pt-btn pt-ghost" onClick={() => setAbierto(null)}><ArrowLeft size={15} aria-hidden="true" /> Proyectos</button>
-                <h2 style={{ marginTop: 12 }}>{proyecto.name}</h2>
-                <span className="pt-chip">{proyecto.status === "TERMINADO" ? "✓ Terminado" : "● En curso"}</span>
+              <div className="pt-dt">
+                <button type="button" className="bot bot-suave" onClick={() => setAbierto(null)}><ArrowLeft aria-hidden="true" /> Proyectos</button>
+                <h2 className="tit">{proyecto.name}</h2>
+                <span className={`pt-chip ${proyecto.status === "TERMINADO" ? "es-listo" : ""}`}>{proyecto.status === "TERMINADO" ? "✓ Terminado" : "● En curso"}</span>
                 {proyecto.quotation?.number ? <span className="pt-chip">Cotización {proyecto.quotation.number}</span> : null}
               </div>
-              <button type="button" className="pt-btn pt-pri" disabled={!!busy || !proyecto.dias.length} aria-busy={busy === `p-${proyecto.id}`}
+              <button type="button" className="bot bot-azul" disabled={!!busy || !proyecto.dias.length} aria-busy={busy === `p-${proyecto.id}`}
                 onClick={() => ejecutar(`p-${proyecto.id}`, () => descargarProyecto(proyecto, conProgreso))}>
-                <Download size={16} aria-hidden="true" /> {proyecto.status === "TERMINADO" ? "Informe final" : "Informe de avance"}
+                <Download aria-hidden="true" /> {proyecto.status === "TERMINADO" ? "Informe final" : "Informe de avance"}
               </button>
             </div>
           </div>
           {proyecto.avance.length ? proyecto.avance.map((r, i) => (
-            <ReporteCard key={r.key} turno={i} report={r} plain onPhoto={(photos, idx) => setLb({ photos, idx })} />
+            <ReporteCard key={r.key} turno={i} report={r} plain onPhoto={ampliar} />
           )) : <div className="pt-card pt-day pt-empty">Este proyecto aún no tiene avances registrados.</div>}
         </>
       ) : proyectos.length ? proyectos.map((p) => (
         <button key={p.id} type="button" className="pt-card pt-pr" onClick={() => setAbierto(p.id)}>
-          <span className="pt-chip">{p.status === "TERMINADO" ? "✓ Terminado" : "● En curso"}</span>
-          <h2>{p.name}</h2>
-          <p className="pt-sub">
+          <span className={`pt-chip ${p.status === "TERMINADO" ? "es-listo" : ""}`}>{p.status === "TERMINADO" ? "✓ Terminado" : "● En curso"}</span>
+          <h2 className="tit">{p.name}</h2>
+          <p className="pt-meta">
             {[p.quotation?.number ? `Cotización ${p.quotation.number}` : "", `${p.dias.length} ${p.dias.length === 1 ? "fecha trabajada" : "fechas trabajadas"}`, p.ultimo ? `última: ${fechaSinAnio(p.ultimo)}` : ""].filter(Boolean).join(" · ")}
           </p>
           <p className="pt-go">Ver avance →</p>
@@ -215,11 +234,11 @@ function Vista({ portal }) {
   return (
     <>
       {!conApartados && (
-        <SlideSeg label="Tipo de reporte" value={tab} onChange={(k) => { setTab(k); setAbierto(null); }} style={{ maxWidth: 380, marginTop: 18 }}
+        <SlideSeg label="Tipo de reporte" value={tab} onChange={(k) => { setTab(k); setAbierto(null); }} className="es-pestanas"
           options={[{ id: "d", label: "Reportes diarios" }, { id: "p", label: "Proyectos" }]} />
       )}
       {tab === "p" && !conApartados ? listaProyectos : diarios}
-      {lb && <PortalLightbox photos={lb.photos} startIndex={lb.idx} onClose={() => setLb(null)} />}
+      {lb && <PortalLightbox photos={lb.photos} startIndex={lb.idx} onClose={cerrarVisor} />}
     </>
   );
 }

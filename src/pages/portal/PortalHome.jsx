@@ -1,14 +1,14 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { BookOpen, ClipboardList, Download } from "lucide-react";
-import { useAuth } from "../../context/AuthContext";
 import { usePortal } from "../../components/portal/portalContext";
-import { PortalThemeSeg } from "../../components/portal/PortalLayout";
+import { LogoEmpresa } from "../../components/portal/Franja";
+import PortalThemeSeg from "../../components/portal/PortalThemeSeg";
 import { todasLasSolicitudes } from "../../utils/portalSolicitudes";
 import { resumenBitacora, fechaSinAnio, fechaLarga } from "../../utils/portalBitacora";
 import { descargarReporte } from "../../utils/portalPdf";
 import { todayGuatemala } from "../../utils/bitacora";
-import appLogo from "../../assets/logo.png";
+import logoGrupoAc from "../../assets/logo-transparente.webp";
 
 const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 
@@ -22,14 +22,11 @@ async function contarSolicitudes() {
 
 // Bienvenida del portal del cliente (sin barra lateral): Bitácora, Solicitudes y descargar el último reporte.
 export default function PortalHome() {
-  const { user, logout } = useAuth();
-  const navigate = useNavigate();
-  const { data, loading, error, avisar } = usePortal();
+  const { data, loading, error, avisar, logo, salir, empresa } = usePortal();
   const [sol, setSol] = useState(null);
   const [bajando, setBajando] = useState(false);
   const hoy = todayGuatemala();
   const r = resumenBitacora(data, hoy);
-  const empresa = data?.client?.name || user?.client?.name || "su empresa";
 
   useEffect(() => {
     let vivo = true;
@@ -57,35 +54,36 @@ export default function PortalHome() {
     }
   };
 
-  const salir = async () => {
-    await logout();
-    navigate("/login");
-  };
-
   return (
     <section className="pt-ini">
-      <div className="pt-logo"><img src={appLogo} alt="Grupo AC" /></div>
-      <h1 className="pt-h1">Bienvenido, <em>{empresa}</em></h1>
-      <p className="pt-sub">¿Qué desea hacer hoy?</p>
+      <header className="pt-saludo sobre-marino">
+        <i /><i /><i />
+        <div className="pt-logos">
+          <img className="pt-marca" src={logoGrupoAc} alt="Grupo AC, Tecnoseguridad e Informática" width="708" height="502" />
+          <LogoEmpresa logo={logo} nombre={empresa} />
+        </div>
+        <h1 className={`tit ${empresa.length > 40 ? "es-extenso" : ""}`}>Bienvenido, <span>{empresa || "su empresa"}</span></h1>
+        <p>¿Qué desea hacer hoy?</p>
+      </header>
       <div className="pt-pick">
-        <Link to="/app/bitacora" className="pt-card">
-          <div className="pt-ico"><BookOpen size={25} aria-hidden="true" /></div>
-          <h2>Bitácora de trabajos</h2>
+        <Link to="/app/bitacora" className="pt-card entra">
+          <span className="pt-cubo es-azul"><BookOpen aria-hidden="true" /></span>
+          <h2 className="tit">Bitácora de trabajos</h2>
           <p>{textoBitacora}</p>
           <span className="pt-go">Ver y descargar →</span>
         </Link>
-        <Link to="/app/requests" className="pt-card">
-          <div className="pt-ico"><ClipboardList size={25} aria-hidden="true" /></div>
-          <h2>Solicitudes</h2>
+        <Link to="/app/requests" className="pt-card entra" style={{ "--i": 1 }}>
+          <span className="pt-cubo es-marino"><ClipboardList aria-hidden="true" /></span>
+          <h2 className="tit">Solicitudes</h2>
           <p>{textoSolicitudes}</p>
           <span className="pt-go">Entrar →</span>
         </Link>
       </div>
-      <button type="button" className="pt-btn pt-ghost" onClick={bajarUltimo} disabled={!r.ultimo || loading} aria-busy={bajando}>
-        <Download size={16} aria-hidden="true" /> {bajando ? "Preparando el informe…" : "Descargar el último reporte"}
+      <button type="button" className="bot bot-linea" onClick={bajarUltimo} disabled={!r.ultimo || loading} aria-busy={bajando}>
+        <Download aria-hidden="true" /> {bajando ? "Preparando el informe…" : "Descargar el último reporte"}
       </button>
-      <PortalThemeSeg style={{ maxWidth: 260, margin: "26px auto 0" }} />
-      <p style={{ marginTop: 14 }}><button type="button" className="pt-link" onClick={salir}>Cerrar sesión</button></p>
+      <PortalThemeSeg />
+      <button type="button" className="pt-salir" onClick={salir}>Cerrar sesión</button>
     </section>
   );
 }

@@ -1,28 +1,17 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
-import { Home, BookOpen, ClipboardList, Sun, Moon } from "lucide-react";
-import Aurora from "../Aurora";
-import SlideSeg from "./SlideSeg";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { NavLink, Outlet, useLocation, useNavigate, useNavigationType } from "react-router-dom";
+import { Home, BookOpen, ClipboardList } from "lucide-react";
+import PortalThemeSeg from "./PortalThemeSeg";
+import { LogoEmpresa } from "./Franja";
 import { PortalContext } from "./portalContext";
+import AvisosProvider from "../plataforma/AvisosProvider";
+import { useAvisos } from "../plataforma/avisos";
 import { useAuth } from "../../context/AuthContext";
-import { useTheme } from "../../context/theme";
 import { portalService } from "../../services/portal.service";
 import { armarPortal } from "../../utils/portalBitacora";
-import appLogo from "../../assets/logo.png";
+import { olvidarFotos } from "../../utils/portalFotos";
+import logoGrupoAc from "../../assets/logo-transparente.webp";
 import "../../pages/portal/portal.css";
-
-// Ambientes del PORTAL DEL CLIENTE: solo Claro y Noche (maqueta aprobada por el dueño el 2026-12-03). Es una decisión de
-// diseño a propósito: el portal interno del equipo conserva sus tres ambientes (Cielo / Claro / Noche, ThemeSwitch.jsx).
-// Si este navegador traía "Cielo" guardado, el portal del cliente lo pasa a Claro.
-const TEMAS_CLIENTE = [
-  { id: "claro", label: <><Sun size={13} aria-hidden="true" style={{ display: "inline", marginRight: 5, verticalAlign: -2 }} />Claro</> },
-  { id: "noche", label: <><Moon size={13} aria-hidden="true" style={{ display: "inline", marginRight: 5, verticalAlign: -2 }} />Noche</> },
-];
-
-export function PortalThemeSeg({ style }) {
-  const { theme, setTheme } = useTheme();
-  return <SlideSeg options={TEMAS_CLIENTE} value={theme === "noche" ? "noche" : "claro"} onChange={setTheme} label="Ambiente visual" style={style} />;
-}
 
 const mensajeDeError = (err) => {
   if (err?.response?.data?.code === "SIN_EMPRESA") return "Su cuenta todavía no está vinculada a una empresa. Comuníquese con Grupo AC.";
@@ -30,17 +19,39 @@ const mensajeDeError = (err) => {
   return "No se pudo cargar la bitácora. Revise su conexión e inténtelo de nuevo.";
 };
 
-// Estructura del portal del cliente: la bienvenida va SIN barra lateral; Bitácora y Solicitudes con barra lateral simple.
+const NAV = [
+  { to: "/app", end: true, icon: Home, label: "Inicio" },
+  { to: "/app/bitacora", icon: BookOpen, label: "Bitácora" },
+  { to: "/app/requests", icon: ClipboardList, label: "Solicitudes" },
+];
+
+// Portal del cliente (cuentas CLIENT): el equipo sigue con Layout.jsx, sin cambios. La bienvenida (/app) va
+// SIN barra lateral; Bitácora y Solicitudes con barra lateral simple.
 export default function PortalLayout() {
+  // Mismos ambientes y piezas que la plataforma del equipo (styles/plataforma.css), solo mientras el portal está abierto.
+  useLayoutEffect(() => {
+    document.documentElement.classList.add("plataforma");
+    return () => document.documentElement.classList.remove("plataforma");
+  }, []);
+  useEffect(() => olvidarFotos, []);
+  return <AvisosProvider><Portal /></AvisosProvider>;
+}
+
+function Portal() {
   const { user, logout } = useAuth();
-  const { theme, setTheme } = useTheme();
+  const { avisar } = useAvisos();
   const { pathname } = useLocation();
+  const tipo = useNavigationType();
   const navigate = useNavigate();
   const isHome = pathname === "/app" || pathname === "/app/";
 
+  // Cada pantalla abre desde arriba; con Atrás o Adelante el navegador conserva su lugar.
+  const previa = useRef(pathname);
   useEffect(() => {
-    if (theme !== "claro" && theme !== "noche") setTheme("claro");
-  }, [theme, setTheme]);
+    if (previa.current === pathname) return;
+    previa.current = pathname;
+    if (tipo !== "POP") window.scrollTo(0, 0);
+  }, [pathname, tipo]);
 
   const [state, setState] = useState({ loading: true, error: null, data: null });
   const [vuelta, setVuelta] = useState(0); // sube para volver a pedir los datos (botón Reintentar)
@@ -56,56 +67,42 @@ export default function PortalLayout() {
     setVuelta((v) => v + 1);
   }, []);
 
-  const [toast, setToast] = useState("");
-  const timer = useRef(null);
-  const avisar = useCallback((texto) => {
-    setToast(texto);
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => setToast(""), 2800);
-  }, []);
-  useEffect(() => () => clearTimeout(timer.current), []);
-
-  const value = useMemo(() => ({ ...state, reload: cargar, avisar }), [state, cargar, avisar]);
   const empresa = state.data?.client?.name || user?.client?.name || "";
-
-  const salir = async () => {
+  const logo = user?.client?.logoBase64 || "";
+  const salir = useCallback(async () => {
     await logout();
     navigate("/login");
-  };
+  }, [logout, navigate]);
+  const value = useMemo(() => ({ ...state, reload: cargar, avisar, empresa, logo, salir }), [state, cargar, avisar, empresa, logo, salir]);
 
-  const nav = [
-    { to: "/app", end: true, icon: Home, label: "Inicio" },
-    { to: "/app/bitacora", icon: BookOpen, label: "Bitácora" },
-    { to: "/app/requests", icon: ClipboardList, label: "Solicitudes" },
-  ];
+  // La cascada es solo para llegar a una pantalla. Desde que la persona la toca, lo que se abre aparece al instante.
+  const quieto = (e) => { e.currentTarget.dataset.quieto = ""; };
 
   return (
     <PortalContext.Provider value={value}>
-      <div className="pt-root">
-        <Aurora />
-        <div className={`pt-app ${isHome ? "is-home" : ""}`}>
-          {!isHome && (
-            <aside className="pt-aside" aria-label="Menú del portal">
-              <div className="pt-brand"><img src={appLogo} alt="Grupo AC" /></div>
-              {nav.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <NavLink key={item.to} to={item.to} end={item.end} className={({ isActive }) => `pt-nav ${isActive ? "is-on" : ""}`}>
-                    <Icon size={17} aria-hidden="true" /> {item.label}
-                  </NavLink>
-                );
-              })}
-              <div className="pt-spacer" style={{ flex: 1 }} />
-              <PortalThemeSeg />
-              <p className="pt-who">{user?.name || user?.email}<br /><b>{empresa}</b></p>
-              <button type="button" className="pt-link" onClick={salir}>Cerrar sesión</button>
-            </aside>
-          )}
-          <main className="pt-main">
+      <div className={`pt-root ${isHome ? "is-home" : ""}`}>
+        <div className="plat-luz" aria-hidden="true"><i /><i /><i /></div>
+        {!isHome && (
+          <aside className="pt-aside sobre-marino" aria-label="Menú del portal">
+            <img className="pt-marca" src={logoGrupoAc} alt="Grupo AC, Tecnoseguridad e Informática" width="708" height="502" />
+            {NAV.map((o) => {
+              const Icono = o.icon;
+              return <NavLink key={o.to} to={o.to} end={o.end} className="plat-nav pt-nav"><Icono aria-hidden="true" />{o.label}</NavLink>;
+            })}
+            <span className="pt-aire" />
+            <div className="pt-quien">
+              <LogoEmpresa logo={logo} nombre={empresa} />
+              <p>{user?.name || user?.email}<br /><b>{empresa}</b></p>
+            </div>
+            <PortalThemeSeg />
+            <button type="button" className="plat-salir" onClick={salir}>Cerrar sesión</button>
+          </aside>
+        )}
+        <main className="pt-main">
+          <div key={pathname} className="pantalla" onPointerDownCapture={quieto} onKeyDownCapture={quieto}>
             <Outlet />
-          </main>
-        </div>
-        <div className={`pt-toast ${toast ? "is-on" : ""}`} role="status" aria-live="polite">{toast}</div>
+          </div>
+        </main>
       </div>
     </PortalContext.Provider>
   );
