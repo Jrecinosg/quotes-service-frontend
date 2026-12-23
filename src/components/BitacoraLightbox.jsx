@@ -12,13 +12,20 @@ import { foto } from "../utils/bitacoraMemoria";
 const ENFOCABLES = "button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled)";
 
 // Visor de fotos de un día: flechas, Esc para cerrar, pie editable, etapa, apartado y quitar foto.
-export default function BitacoraLightbox({ photos, startIndex, onClose, onChanged, systems = [] }) {
+// soloVer: lo que se ve no está al día, no se puede cambiar nada. sinActualizar: además, porque falló; se dice y se puede reintentar.
+export default function BitacoraLightbox({ photos, startIndex, soloVer = false, sinActualizar = false, onClose, onChanged, systems = [] }) {
   const { avisar, fallo } = useAvisos();
   const [index, setIndex] = useState(startIndex);
   const photo = photos[index];
   const [caption, setCaption] = useState(photo?.caption || "");
   const [busy, setBusy] = useState(false);
   const caja = useRef(null);
+  // si el pie cambió en el servidor y aquí no se ha escrito nada, se ve el nuevo
+  const [visto, setVisto] = useState(photo);
+  if (photo && photo !== visto) {
+    setVisto(photo);
+    if (photo.id === visto?.id && caption.trim() === (visto.caption || "")) setCaption(photo.caption || "");
+  }
   const cambiado = caption.trim() !== (photo?.caption || "");
 
   // el pie escrito y sin guardar no se pierde al pasar de foto o cerrar
@@ -63,8 +70,7 @@ export default function BitacoraLightbox({ photos, startIndex, onClose, onChange
     setBusy(true);
     try {
       await accion();
-      await onChanged();
-      avisar(bien);
+      avisar((await onChanged()) ? bien : "Se guardó, pero no se pudo actualizar esta pantalla");
       return true;
     } catch (e) {
       console.error(e);
@@ -75,7 +81,7 @@ export default function BitacoraLightbox({ photos, startIndex, onClose, onChange
     }
   };
   const saveCaption = async () => {
-    if (!cambiado || busy) return;
+    if (!cambiado || busy || soloVer) return;
     if (!(await confirmInternalData(scanFields([{ label: "Pie de foto", text: caption }]), "Guardar así"))) return;
     hacer(() => bitacoraService.updatePhoto(photo.id, { caption: caption.trim() }), "No se pudo guardar el pie de foto", "Pie de foto guardado");
   };
@@ -94,14 +100,15 @@ export default function BitacoraLightbox({ photos, startIndex, onClose, onChange
         {photos.length > 1 && <button type="button" className="es-despues" aria-label="Foto siguiente" onClick={() => go(1)}><ChevronRight aria-hidden="true" /></button>}
       </figure>
       <div className="bit-visor-datos">
+        {sinActualizar && <div><p className="bit-visor-nota" role="alert">Solo lectura: no se pudo actualizar el proyecto. <button type="button" className="bit-enlace" onClick={onChanged}>Reintentar</button></p></div>}
         <div>
           <b>Foto {index + 1} de {photos.length}</b>
-          <textarea className="bit-campo" rows={caption.length > 34 ? 2 : 1} placeholder="Pie de foto" aria-label="Pie de foto" maxLength={500} value={caption} onChange={(e) => setCaption(e.target.value.replace(/[\r\n]+/g, " "))} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); saveCaption(); } }} />
-          <button type="button" className="bot bot-azul" disabled={busy || !cambiado} onClick={saveCaption}>Guardar pie</button>
+          <textarea className="bit-campo" rows={caption.length > 34 ? 2 : 1} placeholder="Pie de foto" aria-label="Pie de foto" maxLength={500} readOnly={soloVer} value={caption} onChange={(e) => setCaption(e.target.value.replace(/[\r\n]+/g, " "))} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); saveCaption(); } }} />
+          <button type="button" className="bot bot-azul" disabled={busy || soloVer || !cambiado} onClick={saveCaption}>Guardar pie</button>
         </div>
         <div>
-          <BitacoraPhotoFlags stage={photo.stage} includeInReport={photo.includeInReport !== false} system={photo.system} systems={systems} disabled={busy} onChange={saveFlags} />
-          <button type="button" className="bot es-quitar" disabled={busy} onClick={remove}><Trash2 aria-hidden="true" />Quitar foto</button>
+          <BitacoraPhotoFlags stage={photo.stage} includeInReport={photo.includeInReport !== false} system={photo.system} systems={systems} disabled={busy || soloVer} onChange={saveFlags} />
+          <button type="button" className="bot es-quitar" disabled={busy || soloVer} onClick={remove}><Trash2 aria-hidden="true" />Quitar foto</button>
         </div>
       </div>
     </div>,

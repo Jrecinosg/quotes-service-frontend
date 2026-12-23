@@ -47,7 +47,7 @@ export function porEmpresa(projects) {
   return [...mapa.values()].sort((a, b) => a.name.localeCompare(b.name, "es"));
 }
 
-const TIPOS = [
+export const TIPOS = [
   { key: "DIARIO", label: "Reportes diarios", es: isDaily },
   { key: "PROYECTO", label: "Proyectos", es: (p) => !isDaily(p) && !isSupport(p) },
   { key: "SOPORTE", label: "Soportes", es: isSupport },
@@ -101,22 +101,19 @@ export function primeros(meses, n, plegado) {
   });
 }
 
-/** Busca en nombre, empresa, cotización y sistemas; y en el comienzo del trabajo si el servidor lo manda (`resumen`). */
-export const coincideRegistro = (p, busca) => sinTildes([p.name, p.client?.name, quotationNumber(p), ...(p.systems || []).map((k) => APARTADOS[k]?.titulo), p.resumen].join(" ")).includes(busca);
+/** Lo que se sabe sin preguntar al servidor: nombre, empresa, cotización, sistemas y el comienzo del trabajo. */
+export const coincideRegistro = (p, busca) => [p.name, p.client?.name, quotationNumber(p), ...(p.systems || []).map((k) => APARTADOS[k]?.titulo), p.resumen].some((t) => sinTildes(t).includes(busca));
 
-const limpio = (t) => String(t || "").replace(/^[-*•]\s+/gm, "").replace(/\s+/g, " ").trim();
-const deEntrada = (e, system) => limpio([system ? "" : e.body, ...(e.sections || []).filter((s) => !system || s.system === system).map((s) => s.body)].join(" "));
-
-/** Qué se hizo, para el renglón: de la jornada más reciente con texto. `detalle` es el registro completo; sin él, lo que traiga la lista. */
-export function textoDe(p, detalle, system) {
-  if (!detalle) return limpio(system ? p.resumenes?.[system] : p.resumen);
-  return [...(detalle.entries || [])].sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id).map((e) => deEntrada(e, system)).find(Boolean) || "";
-}
+// El servidor junta las líneas en una sola: la viñeta puede quedar al comienzo ("- Se cambió") o tras un punto o dos puntos (": - Se cambió").
+// Un guion entre palabras ("Bodega 3 - Norte") no es viñeta y se queda.
+const sinVineta = (t) => String(t || "").replace(/\s+/g, " ").trim().replace(/^(?:[-–—*•·]\s+)+/, "");
+const limpio = (t) => sinVineta(t).replace(/([.:;…])\s+[-–—*•·]\s+/g, "$1 ");
 const SIN_TITULO = "reporte diario"; // nombre que pone el servidor cuando no se escribe un título
-/** { titulo, texto }: un reporte sin título propio se presenta con la primera frase de lo que se hizo. */
-export function rotuloDe(p, detalle, system) {
-  const texto = textoDe(p, detalle, system);
-  if (sinTildes(p.name) !== SIN_TITULO || !texto) return { titulo: p.name, texto };
+/** { titulo, texto }: un reporte sin título propio se presenta con la primera frase de lo que se hizo (de ese apartado, con `system`). */
+export function rotuloDe(p, system) {
+  const texto = limpio(system ? p.resumenes?.[system] : p.resumen);
+  const nombre = sinVineta(p.name);
+  if (sinTildes(nombre) !== SIN_TITULO || !texto) return { titulo: nombre, texto };
   const corte = texto.match(/^.{12,150}?[.:;](?=\s|$)/)?.[0];
   if (!corte) return texto.length <= 150 ? { titulo: texto, texto: "" } : { titulo: `${texto.slice(0, 110).replace(/\s+\S*$/, "")}…`, texto };
   return { titulo: corte.replace(/[.:;]$/, ""), texto: mayuscula(texto.slice(corte.length).trim()) };
@@ -124,9 +121,8 @@ export function rotuloDe(p, detalle, system) {
 
 export const tieneTexto = (entries) => (entries || []).some((e) => e.body?.trim() || (e.sections || []).some((s) => s.body?.trim()));
 
-/** Fotos de un registro, de la jornada más reciente hacia atrás; con `system`, solo las de ese apartado. */
-export const fotosDe = (detalle, system) => [...(detalle?.entries || [])].sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id)
-  .flatMap((e) => e.photos || []).filter((f) => !system || f.system === system);
+/** { total, miniaturas: [id] } de un registro de la lista; con `system`, solo las de ese apartado. */
+export const fotosDe = (p, system) => (system ? p.fotosPorApartado?.[system] : { total: p.fotos, miniaturas: p.miniaturas || [] }) || { total: 0, miniaturas: [] };
 /** La que mejor muestra el trabajo: terminado antes que en proceso. */
 export const fotoDePortada = (entries) => {
   const e = [...(entries || [])].sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id).find((x) => x.photos?.length);

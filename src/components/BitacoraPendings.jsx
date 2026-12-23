@@ -11,9 +11,10 @@ import { plural } from "../utils/vigencia";
 
 const A_LA_VISTA = 3;
 
-export function Casilla({ p, ocupado, onTocar }) {
+// tocada: ya se tocó y se está guardando; se ve como va a quedar.
+export function Casilla({ p, ocupado, tocada = false, onTocar }) {
   const hecho = isDone(p);
-  return <button type="button" className="bit-casilla" role="checkbox" aria-checked={hecho} disabled={ocupado} aria-label={`Marcar «${p.text}» como ${hecho ? "abierto" : "hecho"}`} title={hecho ? "Reabrir" : "Marcar hecho"} onClick={() => onTocar(p)}><Check aria-hidden="true" /></button>;
+  return <button type="button" className="bit-casilla" role="checkbox" aria-checked={hecho !== tocada} aria-busy={tocada || undefined} disabled={ocupado} aria-label={`Marcar «${p.text}» como ${hecho ? "abierto" : "hecho"}`} title={hecho ? "Reabrir" : "Marcar hecho"} onClick={() => onTocar(p)}><Check aria-hidden="true" /></button>;
 }
 
 const Fecha = ({ p }) => {
@@ -31,12 +32,14 @@ export const DatosPendiente = ({ p, sinFecha = false }) => (
 
 // Pendientes del proyecto: solo los ve el equipo, nunca salen en el informe del cliente. Al lado del trabajo se ven los más urgentes;
 // "Ver los N" muestra todos con dónde nacieron y se cerraron. onCrecer avisa antes de cambiar de alto.
-export default function BitacoraPendings({ project, entradas, angosta, resaltados, onCrecer, onChanged, onIr }) {
+// conAlDia(accion) la corre solo con el proyecto al día; onChanged() lo vuelve a traer y devuelve null si no pudo.
+export default function BitacoraPendings({ project, entradas, angosta, resaltados, onCrecer, conAlDia, onChanged, onIr }) {
   const { avisar, fallo } = useAvisos();
   const [todos, setTodos] = useState(false);
   const [alta, setAlta] = useState(false); // se ven los datos opcionales del pendiente nuevo
   const [nuevo, setNuevo] = useState({ text: "", origin: "CLIENTE", assignee: "", dueDate: "" });
   const [ocupado, setOcupado] = useState(false);
+  const [tocado, setTocado] = useState(null);
   const campo = useRef(null);
   const lista = project.pendings || [];
   const abiertos = openPendings(project);
@@ -47,8 +50,7 @@ export default function BitacoraPendings({ project, entradas, angosta, resaltado
     setOcupado(true);
     try {
       await accion();
-      await onChanged();
-      if (bien) avisar(bien);
+      avisar((await onChanged()) ? bien : "Se guardó, pero no se pudo actualizar esta pantalla");
       return true;
     } catch (e) {
       console.error(e);
@@ -58,28 +60,36 @@ export default function BitacoraPendings({ project, entradas, angosta, resaltado
       setOcupado(false);
     }
   };
-  const marcar = (p) => (isDone(p)
-    ? hacer(() => bitacoraService.updatePending(p.id, { done: false }), "No se pudo reabrir el pendiente", "Pendiente abierto de nuevo")
-    : hacer(() => bitacoraService.resolvePending(p.id), "No se pudo marcar el pendiente", "Pendiente marcado como hecho"));
-  const quitar = async (p) => {
-    if (await preguntar({ titulo: "¿Quitar este pendiente?", contenido: p.text, si: "Sí, quitar", rojo: true })) hacer(() => bitacoraService.deletePending(p.id), "No se pudo quitar el pendiente", "Pendiente quitado");
+  const marcar = async (p) => {
+    setTocado(p.id);
+    await conAlDia((d) => {
+      const ahora = d.pendings.find((x) => x.id === p.id);
+      if (!ahora || isDone(ahora) !== isDone(p)) { avisar("Ese pendiente ya había cambiado: la lista quedó al día"); return false; }
+      return isDone(p)
+        ? hacer(() => bitacoraService.updatePending(p.id, { done: false }), "No se pudo reabrir el pendiente", "Pendiente abierto de nuevo")
+        : hacer(() => bitacoraService.resolvePending(p.id), "No se pudo marcar el pendiente", "Pendiente marcado como hecho");
+    });
+    setTocado(null);
   };
+  const quitar = (p) => conAlDia(async () => {
+    if (await preguntar({ titulo: "¿Quitar este pendiente?", contenido: p.text, si: "Sí, quitar", rojo: true })) hacer(() => bitacoraService.deletePending(p.id), "No se pudo quitar el pendiente", "Pendiente quitado");
+  });
   const agregar = async (e) => {
     e.preventDefault();
     if (!nuevo.text.trim() || ocupado) return;
-    const bien = await hacer(() => bitacoraService.createPendingV2({
+    const bien = await conAlDia(() => hacer(() => bitacoraService.createPendingV2({
       clientId: project.client?.id ?? project.clientId,
       projectId: project.id,
       origin: nuevo.origin,
       text: nuevo.text.trim(),
       ...(nuevo.assignee.trim() ? { assignee: nuevo.assignee.trim() } : {}),
       ...(nuevo.dueDate ? { dueDate: nuevo.dueDate } : {}),
-    }), "No se pudo agregar el pendiente", "Pendiente agregado");
+    }), "No se pudo agregar el pendiente", "Pendiente agregado"));
     if (bien) { setNuevo((n) => ({ ...n, text: "", assignee: "", dueDate: "" })); campo.current?.focus({ preventScroll: true }); }
   };
-  const bajar = async () => {
+  const bajar = () => conAlDia(async (d) => {
     try {
-      const conProyecto = lista.map((p) => ({ ...p, project: { id: project.id, name: project.name, kind: project.kind, quotation: project.quotation } }));
+      const conProyecto = (d.pendings || []).map((p) => ({ ...p, project: { id: project.id, name: project.name, kind: project.kind, quotation: project.quotation } }));
       await downloadPendientesPdf({ clientName: project.client?.name, filterLabel: project.name, pendings: conProyecto });
       avisar("Pendientes descargados");
       return true;
@@ -88,7 +98,7 @@ export default function BitacoraPendings({ project, entradas, angosta, resaltado
       fallo("No se pudo generar el PDF", "Intente de nuevo.");
       return false;
     }
-  };
+  });
   const ver = (t) => { onCrecer(); setTodos(t); setAlta(false); };
   const abrirAlta = () => { onCrecer(); setTodos(true); setAlta(true); requestAnimationFrame(() => { campo.current?.focus({ preventScroll: true }); campo.current?.form.scrollIntoView({ block: "nearest" }); }); };
   const enlace = (id, texto) => { const e = entradas.get(id); return e && <button type="button" className="bit-enlace" onClick={() => onIr(id)}>{texto} {formatShortDate(e.date, false)}</button>; };
@@ -105,7 +115,7 @@ export default function BitacoraPendings({ project, entradas, angosta, resaltado
             <ul>
               {[...lista].sort((a, b) => isDone(a) - isDone(b)).map((p) => (
                 <li key={p.id} className={isDone(p) ? "es-hecho" : ""}>
-                  <Casilla p={p} ocupado={ocupado} onTocar={marcar} />
+                  <Casilla p={p} ocupado={ocupado || tocado !== null} tocada={tocado === p.id} onTocar={marcar} />
                   <div>
                     <p>{p.text}</p>
                     <DatosPendiente p={p} />
@@ -133,7 +143,7 @@ export default function BitacoraPendings({ project, entradas, angosta, resaltado
           {abiertos.length === 0 ? <p className="bit-sin">{lista.length ? "No queda ninguno abierto." : "No hay pendientes."}</p> : (
             <ul>
               {masUrgentes(lista).slice(0, A_LA_VISTA).map((p) => (
-                <li key={p.id}><Casilla p={p} ocupado={ocupado} onTocar={marcar} /><div><p title={p.text}>{p.text}</p><div className="bit-meta">{p.dueDate ? <Fecha p={p} /> : <span>Sin fecha</span>}{p.assignee && <span>{p.assignee}</span>}</div></div></li>
+                <li key={p.id}><Casilla p={p} ocupado={ocupado || tocado !== null} tocada={tocado === p.id} onTocar={marcar} /><div><p title={p.text}>{p.text}</p><div className="bit-meta">{p.dueDate ? <Fecha p={p} /> : <span>Sin fecha</span>}{p.assignee && <span>{p.assignee}</span>}</div></div></li>
               ))}
             </ul>
           )}

@@ -1,54 +1,28 @@
-import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { BookOpen, CalendarDays, Camera, ChevronDown, ChevronLeft, ChevronRight, Clock, FileText, Flag, MoonStar } from "lucide-react";
-import BitacoraPhoto from "./BitacoraPhoto";
-import { BotonPdf, LogoCliente } from "./BitacoraPiezas";
+import { BookOpen, CalendarDays, Camera, ChevronDown, ChevronLeft, ChevronRight, Clock, FileText, Flag, MoonStar, Search } from "lucide-react";
+import { BotonPdf, FotoReducida, LogoCliente } from "./BitacoraPiezas";
 import Marca from "./plataforma/Marca";
 import { useAvisos } from "./plataforma/avisos";
 import { APARTADOS } from "../config/informes";
 import { STALE_DAYS, formatRange, formatShortDate, isDaily, isStale, isSupport, quotationNumber, toIsoDay, todayGuatemala } from "../utils/bitacora";
 import { bajarRegistro } from "../utils/bitacoraDescargas";
 import { ICONO_BIT } from "../utils/bitacoraIconos";
-import { TURNO, detalleGuardado, fotoExtra, fotoPortada, fotoRenglon, pedirDetalle } from "../utils/bitacoraMemoria";
-import { MESES, conEstado, diaLargo, estadosPara, fotoDePortada, fotosDe, mayuscula, nombreMes, partes, pestanasDe, porMes, primeros, rotuloDe, tieneTexto } from "../utils/bitacoraVista";
+import { MESES, conEstado, diaLargo, estadosPara, fotosDe, mayuscula, nombreMes, partes, pestanasDe, porMes, primeros, rotuloDe } from "../utils/bitacoraVista";
+import { ordenarReducidas } from "../utils/bitacoraMemoria";
+import { usePedirReducidas } from "../utils/usePedirReducidas";
 import { plural } from "../utils/vigencia";
-
-const ESPERA_MS = 140; // un renglón que solo pasa de largo al desplazarse no pide nada
-
-// El registro completo (textos y fotos), pedido cuando `ref` lleva un momento a la vista. id null = no pedir.
-function useDetalle(id, ref, turno) {
-  const [detalle, setDetalle] = useState(() => (id ? detalleGuardado(id) : null));
-  const falta = Boolean(id) && detalle?.id !== id;
-  useEffect(() => {
-    if (!falta) return undefined;
-    let vivo = true;
-    let reloj = null;
-    const ojo = new IntersectionObserver(([v]) => {
-      clearTimeout(reloj);
-      if (!v.isIntersecting) return;
-      reloj = setTimeout(() => {
-        ojo.disconnect();
-        pedirDetalle(id, turno).then((d) => { if (vivo) setDetalle(d); }).catch(() => {}); // sin él se ve lo que trae la lista
-      }, ESPERA_MS);
-    }, { rootMargin: "80px" });
-    ojo.observe(ref.current);
-    return () => { vivo = false; clearTimeout(reloj); ojo.disconnect(); };
-  }, [falta, id, ref, turno]);
-  return falta ? null : detalle;
-}
 
 /* ---------- la foto del trabajo, recortada con la arista del cubo del logo ---------- */
 function Corte({ empresa, logo, cinta }) {
   const caja = useRef(null);
-  const conFotos = empresa.items.find((p) => p.fotos > 0);
-  const detalle = useDetalle(conFotos?.id ?? null, caja, TURNO.portada);
-  const foto = fotoDePortada(detalle?.entries);
+  const id = empresa.items.find((p) => p.portadaId)?.portadaId;
+  usePedirReducidas(caja, "portada", id ? [id] : [], cinta);
   return (
     <>
       {cinta && <><span className="bit-corte es-naranja" /><span className="bit-corte es-azul" /></>}
-      <span ref={caja} className={`bit-corte ${conFotos ? "" : logo ? "es-logo" : "es-iniciales"}`} aria-hidden="true">
-        {conFotos ? foto && <BitacoraPhoto key={foto.id} photoId={foto.id} alt="" eager fetcher={fotoPortada} className="bit-foto" />
-          : <LogoCliente nombre={empresa.name} logo={logo} />}
+      <span ref={caja} className={`bit-corte ${id ? "" : logo ? "es-logo" : "es-iniciales"}`} aria-hidden="true">
+        {id ? <FotoReducida tam="portada" id={id} /> : <LogoCliente nombre={empresa.name} logo={logo} />}
       </span>
     </>
   );
@@ -59,35 +33,43 @@ const Pendientes = ({ abiertos, vencidos }) => abiertos > 0 && (
 );
 
 /* ---------- un registro ---------- */
-export function Renglon({ p, system = "", empresa = "", busca = "" }) {
+// Cuántas fotos caben por renglón según el ancho de la lista (los mismos cortes que @container lista en bitacora.css).
+function useCuantasFotos(ref) {
+  const [cuantas, setCuantas] = useState(1);
+  useLayoutEffect(() => {
+    const medir = () => { const w = ref.current.clientWidth; setCuantas(w >= 1100 || w <= 600 ? 3 : 1); };
+    medir();
+    const ojo = new ResizeObserver(medir);
+    ojo.observe(ref.current);
+    return () => ojo.disconnect();
+  }, [ref]);
+  return cuantas;
+}
+
+// porTexto: salió en la búsqueda por algo escrito dentro del registro que aquí no se ve.
+export const Renglon = memo(function Renglon({ p, system = "", empresa = "", busca = "", cuantas = 1, porTexto = false }) {
   const avisos = useAvisos();
   const caja = useRef(null);
-  const detalle = useDetalle(p.id, caja, TURNO.texto);
-  const { titulo, texto } = rotuloDe(p, detalle, system);
-  const fotos = fotosDe(detalle, system).slice(0, 3);
-  const n = system && detalle ? fotosDe(detalle, system).length : p.fotos;
+  const { titulo, texto } = rotuloDe(p, system);
+  const { total: n, miniaturas } = fotosDe(p, system);
+  const fotos = miniaturas.slice(0, cuantas);
+  usePedirReducidas(caja, "mini", fotos);
   const cuando = partes(p.dia);
   const diario = isDaily(p);
   const cerrado = p.status === "TERMINADO";
-  const dias = detalle ? new Set(detalle.entries.map((e) => toIsoDay(e.date))).size : 0;
-  const ultima = detalle?.entries.length ? toIsoDay(detalle.entries.reduce((a, b) => (b.date > a.date ? b : a)).date) : "";
   const baja = diario ? "PDF" : cerrado ? "informe final" : "informe de avance";
-  const vacio = detalle && !tieneTexto(detalle.entries);
+  const vacio = p.resumen === ""; // el servidor lo manda vacío solo si ninguna jornada tiene texto
   return (
     <li className="bit-renglon" ref={caja}>
       <div className="bit-fecha"><span className="solo-lector">{mayuscula(diaLargo(p.dia))}</span><b className="tit" aria-hidden="true">{cuando.dia}</b><i aria-hidden="true">{busca !== "" || empresa ? MESES[cuando.mes].slice(0, 3) : cuando.semana.slice(0, 3)}</i></div>
       <div className="bit-tira" aria-hidden="true">
-        {n > 0 ? [0, 1, 2].slice(0, n).map((i) => (
-          <span key={i} className="bit-mini">
-            {fotos[i] && <BitacoraPhoto photoId={fotos[i].id} alt="" fetcher={i ? fotoExtra : fotoRenglon} className="bit-foto" />}
-            {i === 0 && <b>{plural(n, "foto", "fotos")}</b>}
-          </span>
-        )) : <span className="bit-mini es-vacia"><Camera />Sin fotos</span>}
+        {n > 0 ? fotos.map((id, i) => <span key={id} className="bit-mini"><FotoReducida tam="mini" id={id} />{i === 0 && <b>{plural(n, "foto", "fotos")}</b>}</span>) : <span className="bit-mini es-vacia"><Camera />Sin fotos</span>}
       </div>
       <div className="bit-texto">
         <h3><Link to={`/app/bitacora/${p.id}`}><Marca texto={titulo} busca={busca} /></Link></h3>
-        {texto ? <p>{texto}</p> : !diario && dias > 0 && <p>{plural(dias, "fecha trabajada", "fechas trabajadas")}, última: {diaLargo(ultima)}</p>}
+        {texto ? <p>{texto}</p> : !diario && p.diasTrabajados > 0 && <p>{plural(p.diasTrabajados, "fecha trabajada", "fechas trabajadas")}, última: {diaLargo(toIsoDay(p.ultimaJornada))}</p>}
         <div className="bit-datos">
+          {porTexto && <span><Search aria-hidden="true" />Aparece dentro del registro</span>}
           {empresa && <span><Marca texto={empresa} busca={busca} /></span>}
           {(p.systems || []).map((k) => { const I = ICONO_BIT[k]; return <span key={k}><I aria-hidden="true" />{APARTADOS[k]?.corto || k}</span>; })}
           {!diario && <span><Clock aria-hidden="true" />{cerrado ? "Terminado" : "En curso"}, {isSupport(p) ? `soporte desde el ${formatShortDate(p.startDate)}` : `${p.type === "VARIOS_DIAS" ? "" : "1 día, "}${formatRange(p.startDate, p.endDate)}`}</span>}
@@ -99,7 +81,7 @@ export function Renglon({ p, system = "", empresa = "", busca = "" }) {
       <BotonPdf bajar={(f) => bajarRegistro(p, avisos, f)} disabled={vacio} aria-label={`Descargar ${baja}: ${titulo}`} title={vacio ? "Aún no tiene texto para el informe" : `Descargar ${baja}`}>Descargar</BotonPdf>
     </li>
   );
-}
+});
 
 /* ---------- calendario: los días con trabajo son hexágonos ---------- */
 function Calendario({ mes, dia, dias, onMes, onDia }) {
@@ -164,8 +146,18 @@ export function EmpresaCerrada({ empresa, logo, hoy, onAbrir }) {
 
 const DE_ENTRADA = 14; // renglones que se pintan en el mismo cuadro del toque; el resto llega enseguida por detrás, sin trabar la pantalla
 
-function Meses({ meses, system, dia, filtro, plegados, onPlegar }) {
+// Renglones de todas las empresas en una sola lista (búsqueda y filtros generales).
+export function ListaPlana({ items, busca, porTexto }) {
+  const caja = useRef(null);
+  const cuantas = useCuantasFotos(caja);
+  const vistos = items.slice(0, useDeferredValue(Infinity, DE_ENTRADA));
+  useEffect(() => ordenarReducidas(items.flatMap((p) => fotosDe(p).miniaturas.slice(0, cuantas))), [items, cuantas]);
+  return <ul className="bit-hoja" ref={caja}>{vistos.map((p) => <Renglon key={p.id} p={p} empresa={p.client?.name || "Sin cliente"} busca={busca} cuantas={cuantas} porTexto={porTexto(p)} />)}</ul>;
+}
+
+function Meses({ meses, system, cuantas, dia, filtro, plegados, onPlegar }) {
   const vistos = primeros(meses, useDeferredValue(Infinity, DE_ENTRADA), (mes) => !dia && plegados[mes]);
+  useEffect(() => ordenarReducidas(meses.flatMap((m) => (!dia && plegados[m.mes] ? [] : m.semanas.flatMap((s) => s.items.flatMap((p) => fotosDe(p, system).miniaturas.slice(0, cuantas)))))));
   return vistos.map((m, i) => (
     <section key={m.mes} aria-label={nombreMes(m.mes)}>
       {!dia && (
@@ -177,7 +169,7 @@ function Meses({ meses, system, dia, filtro, plegados, onPlegar }) {
       {m.semanas.map((s) => (
         <div key={s.lunes}>
           {!dia && <p className="bit-semana">{s.rotulo}</p>}
-          <ul className="bit-hoja">{s.items.map((p) => <Renglon key={p.id} p={p} system={system} />)}</ul>
+          <ul className="bit-hoja">{s.items.map((p) => <Renglon key={p.id} p={p} system={system} cuantas={cuantas} />)}</ul>
         </div>
       ))}
     </section>
@@ -196,6 +188,7 @@ export function EmpresaAbierta({ empresa, logo, hoy, ver, onVer, onCerrar, onBaj
   const [fija, setFija] = useState(false);
   const tapa = useRef(null);
   const lista = useRef(null);
+  const cuantas = useCuantasFotos(lista);
 
   // la barra dice de qué empresa es cuando la portada ya no se ve
   useEffect(() => {
@@ -222,18 +215,17 @@ export function EmpresaAbierta({ empresa, logo, hoy, ver, onVer, onCerrar, onBaj
     </div>
   );
   const ultimo = empresa.items[0];
-  const ultimoDetalle = useDetalle(ultimo.id, tapa, TURNO.portada);
   const nombreDelMes = MESES[Number(mes.slice(5)) - 1];
 
   return (
     <section className="bit-empresa es-abierta" aria-label={empresa.name}>
-      <div className="bit-tapa sobre-marino" ref={tapa}>
+      <div className="bit-tapa es-empresa sobre-marino" ref={tapa}>
         <Corte empresa={empresa} logo={logo} cinta />
         <div className="bit-tapa-t">
           {logo && <LogoCliente nombre={empresa.name} logo={logo} />}
           <h2 className={`tit ${empresa.name.length > 44 ? "es-extenso" : ""}`}>{empresa.name}</h2>
           <p>Último trabajo, {diaLargo(ultimo.dia, hoy)}</p>
-          <p className="bit-tapa-u">{rotuloDe(ultimo, ultimoDetalle).titulo}</p>
+          <p className="bit-tapa-u">{rotuloDe(ultimo).titulo}</p>
         </div>
       </div>
       <div className={`bit-barra sobre-marino ${fija ? "es-fija" : ""}`}>
@@ -256,7 +248,7 @@ export function EmpresaAbierta({ empresa, logo, hoy, ver, onVer, onCerrar, onBaj
         <div className="bit-lista" ref={lista}>
           {dia && <div className="bit-lista-cab"><h3 className="tit">{mayuscula(diaLargo(dia, hoy))}</h3><button type="button" className="bot bot-linea" onClick={() => setDia("")}>Ver todo el mes</button></div>}
           {!meses.length && !dia && <div className="bit-lista-cab es-sola">{filtro}</div>}
-          <Meses key={`${pestana.key}|${cual}|${dia}|${mes}`} meses={meses} system={system} dia={dia} filtro={filtro} plegados={plegados} onPlegar={(k) => setPlegados((v) => ({ ...v, [k]: !v[k] }))} />
+          <Meses key={`${pestana.key}|${cual}|${dia}|${mes}`} meses={meses} system={system} cuantas={cuantas} dia={dia} filtro={filtro} plegados={plegados} onPlegar={(k) => setPlegados((v) => ({ ...v, [k]: !v[k] }))} />
           {!meses.length && <div className="bit-hoja bit-nada"><BookOpen aria-hidden="true" /><b className="tit">No hay registros con ese filtro</b><p>Pruebe con otro mes o vuelva a Todos.</p></div>}
         </div>
       </div>

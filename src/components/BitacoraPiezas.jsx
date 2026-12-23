@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
-import { Check, ChevronDown, Download } from "lucide-react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { AlertTriangle, Check, ChevronDown, Download, ImageOff } from "lucide-react";
 import { useAvisos } from "./plataforma/avisos";
+import { oirReducidas, reducida, reducidasFallidas, reintentarReducidas } from "../utils/bitacoraMemoria";
 import { iniciales } from "../utils/bitacoraVista";
 
 // El logo del cliente tal cual, sobre placa blanca; sin logo, sus iniciales en el cubo de la marca.
@@ -17,6 +18,25 @@ export function Elegir({ opciones, valor, onCambiar, rotulo, className = "", ...
       <ChevronDown aria-hidden="true" />
     </span>
   );
+}
+
+/* ---------- fotos reducidas ---------- */
+export function FotoReducida({ tam, id }) {
+  const f = useSyncExternalStore(oirReducidas, () => reducida(tam, id));
+  if (f?.url) return <img src={f.url} alt="" className="bit-foto" />;
+  if (f?.estado === "falta" || f?.estado === "fallo") return <span className="bit-foto es-mal"><ImageOff aria-hidden="true" />{f.estado === "falta" ? "No disponible" : "No cargó"}</span>;
+  return <span className="skeleton bit-foto" />;
+}
+
+/* ---------- lo que no se pudo traer: siempre a la vista, sin mover la página ---------- */
+export function AvisoFallo({ children, ocupado = false, onReintentar }) {
+  return (
+    <div className="bit-fallo" role="alert"><AlertTriangle aria-hidden="true" /><p>{children}</p><button type="button" className="bot" disabled={ocupado} onClick={onReintentar}>{ocupado ? "Cargando..." : "Reintentar"}</button></div>
+  );
+}
+export function AvisoFotos() {
+  const n = useSyncExternalStore(oirReducidas, reducidasFallidas);
+  return n > 0 && <AvisoFallo onReintentar={reintentarReducidas}>No cargaron todas las fotos.</AvisoFallo>;
 }
 
 let enCurso = false; // un PDF a la vez en toda la plataforma: cada uno gasta el cupo de peticiones del servidor

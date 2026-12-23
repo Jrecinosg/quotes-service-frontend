@@ -6,8 +6,7 @@ import BitacoraEditor from "../components/BitacoraEditor";
 import BitacoraInformeMenu from "../components/BitacoraInformeMenu";
 import BitacoraLightbox from "../components/BitacoraLightbox";
 import BitacoraPendings from "../components/BitacoraPendings";
-import BitacoraPhoto from "../components/BitacoraPhoto";
-import { LogoCliente } from "../components/BitacoraPiezas";
+import { AvisoFallo, AvisoFotos, FotoReducida, LogoCliente } from "../components/BitacoraPiezas";
 import BitacoraProjectModal from "../components/BitacoraProjectModal";
 import BitacoraSummaryModal from "../components/BitacoraSummaryModal";
 import { useAvisos } from "../components/plataforma/avisos";
@@ -17,9 +16,10 @@ import { useAuth } from "../context/AuthContext";
 import { bitacoraService } from "../services/bitacora.service";
 import { STALE_DAYS, displayStatus, formatLongDate, formatRange, formatShortDate, isDaily, isOverdue, isStale, isSupport, openPendings, quotationNumber, sortEntries, toIsoDay } from "../utils/bitacora";
 import { ICONO_BIT } from "../utils/bitacoraIconos";
-import { detalleGuardado, foto, guardarDetalle, memoriaDe, olvidarDetalle, pedirLogos } from "../utils/bitacoraMemoria";
+import { detalleGuardado, guardarDetalle, memoriaDe, olvidarDetalle, pedirLogos, proyectosGuardados } from "../utils/bitacoraMemoria";
 import { MESES, fotoDePortada, partes } from "../utils/bitacoraVista";
 import { useAngosta } from "../utils/useAngosta";
+import { usePedirReducidas } from "../utils/usePedirReducidas";
 import { plural } from "../utils/vigencia";
 import "./bitacora.css";
 import "./bitacora-detalle.css";
@@ -27,15 +27,19 @@ import "./bitacora-detalle.css";
 const LISTA = "/app/bitacora";
 const ESTADO = { EN_CURSO: ["En curso", Clock], CON_PENDIENTES: ["Con pendientes", Flag], TERMINADO: ["Terminado", CheckCircle2] };
 const RESALTE_MS = 1600;
+const A_MEDIAS = "Se guardó, pero no se pudo actualizar esta pantalla";
 
 function Volver({ project }) {
-  return <Link className="bit-atras" to={project?.client ? `${LISTA}?cliente=${project.client.id}` : LISTA} aria-label="Volver a la Bitácora" title="Volver a la Bitácora"><ChevronLeft aria-hidden="true" /></Link>;
+  return <Link className="bit-atras" to={project?.client ? `${LISTA}?cliente=${project.client.id}` : LISTA} state={project?.client && { sitio: true }} aria-label="Volver a la Bitácora" title="Volver a la Bitácora"><ChevronLeft aria-hidden="true" /></Link>;
 }
 
+// p: el proyecto completo o, mientras llega, su renglón de la lista (mismos datos y la misma foto).
 function Portada({ project: p, logo, vencidos, onVencidos }) {
   const estado = displayStatus(p);
   const [nombreEstado, IconoEstado] = ESTADO[estado];
-  const f = fotoDePortada(p.entries);
+  const f = p.entries ? fotoDePortada(p.entries)?.id : p.portadaId;
+  const corte = useRef(null);
+  usePedirReducidas(corte, "portada", f ? [f] : [], true);
   const soporte = isSupport(p);
   const diario = isDaily(p);
   const tipo = soporte ? "Soporte mensual" : diario ? "Reporte diario" : p.type === "VARIOS_DIAS" ? "Proyecto de varios días" : "Proyecto de 1 día";
@@ -44,8 +48,8 @@ function Portada({ project: p, logo, vencidos, onVencidos }) {
   return (
     <section className="bit-tapa es-proyecto sobre-marino">
       <span className="bit-corte es-naranja" /><span className="bit-corte es-azul" />
-      <span className={`bit-corte ${f ? "" : logo ? "es-logo" : "es-iniciales"}`} aria-hidden="true">
-        {f ? <BitacoraPhoto key={f.id} photoId={f.id} alt="" eager fetcher={foto} className="bit-foto" /> : <LogoCliente nombre={p.client?.name} logo={logo} />}
+      <span ref={corte} className={`bit-corte ${f ? "" : logo ? "es-logo" : "es-iniciales"}`} aria-hidden="true">
+        {f ? <FotoReducida tam="portada" id={f} /> : <LogoCliente nombre={p.client?.name} logo={logo} />}
       </span>
       <div className="bit-tapa-t">
         <div className="bit-de-quien"><Volver project={p} /><LogoCliente nombre={p.client?.name} logo={logo} /><span>{p.client?.name}</span></div>
@@ -91,8 +95,7 @@ export default function BitacoraDetail() {
   const { user } = useAuth();
   const { avisar, fallo } = useAvisos();
   const [project, setProject] = useState(() => { memoriaDe(user?.uid); return detalleGuardado(id); });
-  const [error, setError] = useState(""); // "" | "red" | "404"
-  const [cargando, setCargando] = useState(true);
+  const [estado, setEstado] = useState("cargando"); // de lo que se ve: cargando | aldia | red (se ve lo último que cargó) | 404
   const [logos, setLogos] = useState({});
   // ?dia=nuevo | ?dia=<id>: agregar o editar una jornada en su propia página; el atrás del navegador vuelve al proyecto
   const [params] = useSearchParams();
@@ -105,17 +108,31 @@ export default function BitacoraDetail() {
   const [actual, setActual] = useState(null);
   const angosta = useAngosta(840);
 
-  const load = useCallback(async () => {
-    try {
-      setProject(guardarDetalle(await bitacoraService.getProject(id)));
-      setError("");
-    } catch (e) {
+  // Devuelve el proyecto recién traído, o null si no se pudo: quien guardó algo sabe así si la pantalla quedó al día.
+  const pedido = useRef(null); // la última carga; una anterior que llegue tarde no la pisa
+  const load = useCallback(() => {
+    setEstado("cargando");
+    const este = bitacoraService.getProject(id).then((d) => {
+      if (pedido.current !== este) return pedido.current;
+      setProject(guardarDetalle(d));
+      setEstado("aldia");
+      return d;
+    }, (e) => {
+      if (pedido.current !== este) return pedido.current;
       console.error(e);
-      setError(e.response?.status === 404 ? "404" : "red");
-    } finally {
-      setCargando(false);
-    }
+      if (e.response?.status === 404) { olvidarDetalle(id); setProject(null); setEstado("404"); } else setEstado("red");
+      return null;
+    });
+    pedido.current = este;
+    return este;
   }, [id]);
+  // Nada se edita sobre datos viejos: si lo que se ve no está al día, primero se actualiza y luego sigue la acción, con el proyecto nuevo.
+  const conAlDia = async (accion) => {
+    const d = estado === "aldia" ? project : await (estado === "cargando" ? pedido.current : load());
+    if (d) return accion(d);
+    fallo("No se puede cambiar por ahora", "No se pudo traer lo último del servidor y lo que se ve puede haber cambiado. Revise su conexión e intente de nuevo.");
+    return false;
+  };
   useEffect(() => {
     let vivo = true;
     Promise.resolve().then(load);
@@ -202,7 +219,8 @@ export default function BitacoraDetail() {
     if (window.scrollY > tope + 90) requestAnimationFrame(() => barra.current?.scrollIntoView());
   };
 
-  const abrirDia = (cual) => navigate({ search: `?dia=${cual}` }, { state: { interna: true } });
+  const abrirDia = (cual) => conAlDia(() => navigate({ search: `?dia=${cual}` }, { state: { interna: true } }));
+  const abrirVentana = (cual) => conAlDia(() => setVentana(cual));
   const cerrarDia = () => { if (venia?.interna) navigate(-1); else navigate({ search: "" }, { replace: true }); };
   // al volver del formulario: a la jornada que se editó, o al comienzo si no se guardó una nueva
   const [diaPrevio, setDiaPrevio] = useState(dia);
@@ -212,20 +230,22 @@ export default function BitacoraDetail() {
   }
 
   if (!project) {
+    const cargando = estado === "cargando";
+    const deLista = proyectosGuardados()?.find((p) => p.id === Number(id));
     return (
       <div className="pantalla bit">
-        {cargando && !error ? (
+        {cargando ? (
           <div aria-busy="true" aria-label="Cargando el proyecto">
-            <div className="bit-tapa es-proyecto"><span className="bit-corte es-naranja" /><span className="bit-corte es-azul" /><span className="bit-corte" /><div className="bit-tapa-t"><i className="hueso" style={{ width: "44%", height: 18 }} /><i className="hueso" style={{ width: "88%", height: 34, marginTop: 20 }} /><i className="hueso" style={{ width: "62%", height: 16, marginTop: 20 }} /></div></div>
+            {deLista ? <Portada project={deLista} logo={logos[deLista.client?.id]} vencidos={0} /> : <div className="bit-tapa es-proyecto"><span className="bit-corte es-naranja" /><span className="bit-corte es-azul" /><span className="bit-corte" /><div className="bit-tapa-t"><i className="hueso" style={{ width: "44%", height: 18 }} /><i className="hueso" style={{ width: "88%", height: 34, marginTop: 20 }} /><i className="hueso" style={{ width: "62%", height: 16, marginTop: 20 }} /></div></div>}
             <div className="bit-barra es-proyecto" />
             <div className="bit-dos"><div className="bit-dia"><header /><div className="bit-dia-cuerpo" style={{ minHeight: 300 }}><i className="hueso" style={{ width: "92%", height: 16 }} /><i className="hueso" style={{ width: "74%", height: 16 }} /></div></div><div className="bit-lado"><div className="bit-pends" style={{ minHeight: 240 }}><i className="hueso" style={{ width: "60%", height: 20 }} /></div></div></div>
           </div>
         ) : (
           <section className="bit-hoja bit-nada" role="alert">
             <AlertTriangle aria-hidden="true" />
-            <h2 className="tit">{error === "404" ? "Este proyecto no existe o fue archivado" : "No se pudo cargar el proyecto"}</h2>
-            <p>{error === "404" ? "Búsquelo desde la Bitácora." : "Revise su conexión. Todo sigue guardado."}</p>
-            <div className="bit-nada-pie"><button type="button" className="bot bot-azul" disabled={cargando} onClick={() => { setCargando(true); load(); }}>{cargando ? "Cargando..." : "Reintentar"}</button><Link to={LISTA} className="bot bot-linea">Volver a la Bitácora</Link></div>
+            <h2 className="tit">{estado === "404" ? "Este proyecto no existe o fue archivado" : "No se pudo cargar el proyecto"}</h2>
+            <p>{estado === "404" ? "Búsquelo desde la Bitácora." : "Revise su conexión. Todo sigue guardado."}</p>
+            <div className="bit-nada-pie"><button type="button" className="bot bot-azul" onClick={load}>Reintentar</button><Link to={LISTA} className="bot bot-linea">Volver a la Bitácora</Link></div>
           </section>
         )}
       </div>
@@ -239,6 +259,7 @@ export default function BitacoraDetail() {
   const abiertos = openPendings(project).length;
   const cerrado = project.status === "TERMINADO";
 
+  const terminar = async (bien) => { avisar((await load()) ? bien : A_MEDIAS); };
   // Reporte diario equivocado: se archiva completo (no se borra de la base).
   const eliminarReporte = async () => {
     if (!(await preguntar({ titulo: "¿Eliminar este reporte?", contenido: "El reporte, sus fotos y sus pendientes dejarán de verse.", si: "Sí, eliminar", rojo: true }))) return;
@@ -246,26 +267,26 @@ export default function BitacoraDetail() {
       await bitacoraService.archiveProject(project.id);
       olvidarDetalle(project.id);
       avisar("Reporte eliminado");
-      navigate(`${LISTA}?cliente=${project.client?.id}`);
+      navigate(`${LISTA}?cliente=${project.client?.id}`, { state: { sitio: true } });
     } catch (e) { fallo("No se pudo eliminar el reporte", e.response?.data?.error || "Revise su conexión e intente de nuevo."); }
   };
   const eliminarDia = async (entrada) => {
     const cuando = formatLongDate(entrada.date);
     if (!(await preguntar({ titulo: `¿Eliminar ${cuando.charAt(0).toLowerCase()}${cuando.slice(1)}?`, contenido: `${soporte ? "La visita" : "El día"} y sus fotos dejarán de verse en la bitácora y en el informe.`, si: "Sí, eliminar", rojo: true }))) return;
-    try { await bitacoraService.deleteEntry(entrada.id); await load(); avisar(soporte ? "Visita eliminada" : "Día eliminado"); } catch (e) { fallo("No se pudo eliminar", e.response?.data?.error || "Revise su conexión e intente de nuevo."); }
+    try { await bitacoraService.deleteEntry(entrada.id); await terminar(soporte ? "Visita eliminada" : "Día eliminado"); } catch (e) { fallo("No se pudo eliminar", e.response?.data?.error || "Revise su conexión e intente de nuevo."); }
   };
   const reabrir = async () => {
-    try { await bitacoraService.reopenProject(project.id); await load(); avisar(soporte ? "Soporte reabierto" : "Proyecto reabierto"); } catch (e) { fallo("No se pudo reabrir", e.response?.data?.error || "Revise su conexión e intente de nuevo."); }
+    try { await bitacoraService.reopenProject(project.id); await terminar(soporte ? "Soporte reabierto" : "Proyecto reabierto"); } catch (e) { fallo("No se pudo reabrir", e.response?.data?.error || "Revise su conexión e intente de nuevo."); }
   };
   const editarTitulo = diario ? "Título y cotización" : "Editar proyecto";
   const agregarTitulo = soporte ? "Agregar visita" : "Agregar día";
   const fotosVisor = visor ? porId.get(visor.entrada)?.photos || [] : [];
 
-  const enEdicion = dia && (dia === "nuevo" ? {} : porId.get(Number(dia)));
+  const enEdicion = dia && !["cargando", "red"].includes(estado) && (dia === "nuevo" ? {} : porId.get(Number(dia)));
   if (enEdicion) {
     return (
       <BitacoraEditor key={dia} project={project} entry={dia === "nuevo" ? undefined : enEdicion} onClose={cerrarDia}
-        onSaved={async (_, entradaId) => { cerrarDia(); await load(); setDestino(entradaId); avisar(diario ? "Reporte guardado" : soporte ? "Visita guardada" : "Día guardado"); }} />
+        onSaved={async (_, entradaId) => { cerrarDia(); await terminar(diario ? "Reporte guardado" : soporte ? "Visita guardada" : "Día guardado"); setDestino(entradaId); }} />
     );
   }
 
@@ -280,10 +301,10 @@ export default function BitacoraDetail() {
         </div>
         <Dias entradas={entradas} clase={clase} actual={actual} onIr={irA} />
         <div className="bit-hacer">
-          <button type="button" className="bot-ic" aria-label={editarTitulo} title={editarTitulo} onClick={() => setVentana("proyecto")}><Pencil aria-hidden="true" /></button>
-          {diario ? <button type="button" className="bot bot-marino" onClick={eliminarReporte}><Trash2 aria-hidden="true" />Eliminar reporte</button>
-            : cerrado ? <button type="button" className="bot bot-marino" onClick={reabrir}><RotateCcw aria-hidden="true" />Reabrir</button>
-              : <button type="button" className="bot bot-marino" onClick={() => setVentana("close")}><CheckCircle2 aria-hidden="true" />{soporte ? "Cerrar soporte" : "Cerrar proyecto"}</button>}
+          <button type="button" className="bot-ic" aria-label={editarTitulo} title={editarTitulo} onClick={() => abrirVentana("proyecto")}><Pencil aria-hidden="true" /></button>
+          {diario ? <button type="button" className="bot bot-marino" onClick={() => conAlDia(eliminarReporte)}><Trash2 aria-hidden="true" />Eliminar reporte</button>
+            : cerrado ? <button type="button" className="bot bot-marino" onClick={() => conAlDia(reabrir)}><RotateCcw aria-hidden="true" />Reabrir</button>
+              : <button type="button" className="bot bot-marino" onClick={() => abrirVentana("close")}><CheckCircle2 aria-hidden="true" />{soporte ? "Cerrar soporte" : "Cerrar proyecto"}</button>}
           {!diario && <button type="button" className="bot bot-naranja" onClick={() => abrirDia("nuevo")}><Plus aria-hidden="true" />{agregarTitulo}</button>}
         </div>
       </div>
@@ -292,28 +313,33 @@ export default function BitacoraDetail() {
         <div className="bit-trabajo">
           {(project.finalSummary || (cerrado && !diario)) && (
             <section className="bit-resumen" aria-label="Resumen del informe">
-              <header><h2 className="tit">Resumen del informe</h2>{cerrado && !diario && <button type="button" className="bot bot-suave" onClick={() => setVentana("edit")}><Pencil aria-hidden="true" />Editar resumen</button>}</header>
+              <header><h2 className="tit">Resumen del informe</h2>{cerrado && !diario && <button type="button" className="bot bot-suave" onClick={() => abrirVentana("edit")}><Pencil aria-hidden="true" />Editar resumen</button>}</header>
               <p className="bit-parrafo">{project.finalSummary || "Aún no tiene resumen final."}</p>
             </section>
           )}
           {entradas.length ? [...entradas].reverse().map((e) => (
             <BitacoraDia key={e.id} entrada={e} numero={entradas.indexOf(e) + 1} total={entradas.length} clase={clase} entradas={porId} resaltada={resaltada === e.id}
               nacidos={(project.pendings || []).filter((p) => p.createdFromEntryId === e.id)} cerrados={(project.pendings || []).filter((p) => p.resolvedInEntryId === e.id)}
-              onEditar={() => abrirDia(e.id)} onEliminar={diario ? null : () => eliminarDia(e)} onFoto={(i) => setVisor({ entrada: e.id, i })} onIr={irA} />
+              onEditar={() => abrirDia(e.id)} onEliminar={diario ? null : () => conAlDia(() => eliminarDia(e))} onFoto={(i) => setVisor({ entrada: e.id, i })} onIr={irA} />
           )) : (
             <section className="bit-hoja bit-nada"><FileText aria-hidden="true" /><h2 className="tit">{soporte ? "Aún no hay visitas registradas" : "Aún no hay días registrados"}</h2><p>Registre lo que se hizo y suba las fotos de la visita.</p>
               <button type="button" className="bot bot-azul" onClick={() => abrirDia("nuevo")}><Plus aria-hidden="true" />{soporte ? "Agregar la primera visita" : "Agregar el primer día"}</button></section>
           )}
         </div>
         <aside className="bit-lado" ref={columna}>
-          <BitacoraPendings project={project} entradas={porId} angosta={angosta} resaltados={resaltada === "pendientes"} onCrecer={alCrecer} onChanged={load} onIr={irA} />
+          <BitacoraPendings project={project} entradas={porId} angosta={angosta} resaltados={resaltada === "pendientes"} onCrecer={alCrecer} conAlDia={conAlDia} onChanged={load} onIr={irA} />
           <BitacoraInformeMenu project={project} />
         </aside>
       </div>
 
-      {ventana === "proyecto" && <BitacoraProjectModal project={project} onClose={() => setVentana(null)} onCreated={async () => { setVentana(null); await load(); avisar(diario ? "Reporte actualizado" : "Proyecto actualizado"); }} />}
-      {(ventana === "close" || ventana === "edit") && <BitacoraSummaryModal project={project} mode={ventana} onClose={() => setVentana(null)} onSaved={async () => { const cierra = ventana === "close"; setVentana(null); await load(); avisar(cierra ? (soporte ? "Soporte cerrado" : "Proyecto cerrado") : "Resumen guardado"); }} />}
-      {visor && fotosVisor.length > 0 && <BitacoraLightbox photos={fotosVisor} systems={project.client?.systems || []} startIndex={Math.min(visor.i, fotosVisor.length - 1)} onClose={() => setVisor(null)} onChanged={load} />}
+      {ventana === "proyecto" && <BitacoraProjectModal project={project} onClose={() => setVentana(null)} onCreated={async () => { setVentana(null); await terminar(diario ? "Reporte actualizado" : "Proyecto actualizado"); }} />}
+      {(ventana === "close" || ventana === "edit") && <BitacoraSummaryModal project={project} mode={ventana} onClose={() => setVentana(null)} onSaved={async () => { const cierra = ventana === "close"; setVentana(null); await terminar(cierra ? (soporte ? "Soporte cerrado" : "Proyecto cerrado") : "Resumen guardado"); }} />}
+      {visor && fotosVisor.length > 0 && <BitacoraLightbox photos={fotosVisor} systems={project.client?.systems || []} startIndex={Math.min(visor.i, fotosVisor.length - 1)} soloVer={estado !== "aldia"} sinActualizar={estado === "red"} onClose={() => setVisor(null)} onChanged={load} />}
+      <div className="bit-fallos">
+        {estado === "red" && <AvisoFallo onReintentar={load}>No se pudo actualizar: puede haber cambios que no se ven.</AvisoFallo>}
+        {estado === "cargando" && <p className="bit-fallo es-espera" role="status">Actualizando...</p>}
+        <AvisoFotos />
+      </div>
     </div>
   );
 }

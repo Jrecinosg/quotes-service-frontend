@@ -262,6 +262,8 @@ html:has(.bit-visor) { overflow: hidden; }
 .bit-visor-datos > div + div { margin-top: 12px; }
 .bit-visor-datos b { min-width: 104px; font-weight: 800; white-space: nowrap; }
 .bit-visor-datos textarea.bit-campo { field-sizing: content; flex: 1 1 260px; width: auto; min-height: 0; max-height: 96px; padding: 11px 14px; line-height: 1.4; overflow: auto; }
+.bit-visor-nota { font-weight: 700; color: var(--bad); }
+.bit-visor-nota .bit-enlace { min-height: 44px; margin: -11px 0; }
 .bit-visor-datos .bit-banderas { display: contents; }
 .bit-visor-datos .bit-elegir { flex: 0 1 190px; }
 .bit-visor-datos .bit-marca { align-items: center; }
