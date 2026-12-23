@@ -86,8 +86,8 @@
 .tit.es-largo { letter-spacing: -.04em; }
 
 /* ---------- Ventanas ---------- */
-.velo { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 16px; overflow-y: auto; overscroll-behavior: contain; background: var(--scrim); font-family: var(--ui); font-size: 15px; font-weight: 500; line-height: 1.5; color: var(--ink); animation: aparece .2s ease-out; }
-.ventana { width: min(460px, 100%); padding: 26px; border-radius: 24px; background: var(--sup); box-shadow: var(--pop); animation: entra .35s var(--reb); }
+.velo { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 16px; overflow-y: auto; overscroll-behavior: contain; background: var(--scrim); font-family: var(--ui); font-size: 15px; font-weight: 500; line-height: 1.5; color: var(--ink); }
+.ventana { width: min(460px, 100%); padding: 26px; border-radius: 24px; background: var(--sup); box-shadow: var(--pop); }
 .ventana.es-ancha { width: min(520px, 100%); padding: 28px; }
 .ventana h2 { font-size: 25px; line-height: 1.18; text-wrap: balance; }
 .ventana > p { color: var(--ink2); margin: 8px 0 22px; }

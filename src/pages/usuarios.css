@@ -70,7 +70,7 @@ select.usu-campo { appearance: none; padding-right: 40px; text-overflow: ellipsi
 /* a qué entra */
 .usu-alcance { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 0 18px; align-items: center; padding: 18px var(--p) 0; }
 .pantalla .usu-puerta { display: block; width: 56px; height: 70px; }
-.usu-hoja { transform-origin: 4px 0; animation: usu-abre .38s var(--sale); }
+.usu-hoja { transform-origin: 4px 0; }
 @keyframes usu-abre { from { transform: scaleX(1.8); } }
 .usu-alcance h3 { font-size: 21px; }
 .usu-alcance p { margin-top: 3px; font-size: 14.5px; font-weight: 600; line-height: 1.4; color: var(--ink2); text-wrap: pretty; }

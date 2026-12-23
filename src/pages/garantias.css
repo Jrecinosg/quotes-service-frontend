@@ -44,7 +44,7 @@
 .gar-acciones .bot-ic { margin-right: -10px; }
 
 /* la compra */
-.gar-compras { padding: 12px var(--p) 18px; animation: aparece .28s ease-out; }
+.gar-compras { padding: 12px var(--p) 18px; }
 .gar-compras > p { padding-top: 6px; font-weight: 600; color: var(--ink2); }
 .gar-compra { display: grid; grid-template-columns: 136px minmax(0, 1fr); gap: 20px; align-items: start; }
 .gar-compra + .gar-compra { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }

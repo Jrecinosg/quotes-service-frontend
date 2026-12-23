@@ -101,7 +101,7 @@ body:has(.soli) .aviso-breve.is-visible { transform: translate(-50%, 0); }
 .soli-zonas .soli-ficha h2 { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
 .soli-zonas .soli-ficha h2.es-extenso { font-size: 21px; }
 .soli-ficha > header .hueso { background: var(--sup); }
-.soli-zonas :is(.soli-ficha h2, .soli-cuerpo) { animation: aparece .28s ease-out; }
+.soli-zonas :is(.soli-ficha h2, .soli-cuerpo) { }
 .soli-acciones { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 12px; padding: 16px var(--p) 0; }
 .soli-acciones .bot { padding: 0 8px; }
 /* la descripción va primero y completa */

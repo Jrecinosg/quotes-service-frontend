@@ -31,7 +31,7 @@ button.cli-renglon:hover:not(.es-elegido) { background: var(--sup2); }
 
 /* zona 2: la ficha */
 .cli-ficha { container: ficha / inline-size; border-radius: 26px; overflow: clip; background: var(--sup); box-shadow: var(--carta); }
-.cli-ficha :is(.cli-tapa h2, .cli-llamar, dl) { animation: aparece .28s ease-out; }
+.cli-ficha :is(.cli-tapa h2, .cli-llamar, dl) { }
 .cli-tapa { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px 16px; align-items: center; padding: 28px 32px 20px; background: var(--ca); box-shadow: 0 1px 0 var(--cb) inset; }
 .cli-tapa h2 { grid-column: 1 / -1; font-size: clamp(23px, 5.2cqi, 36px); text-wrap: balance; overflow-wrap: anywhere; }
 .cli-tapa h2.es-extenso { font-size: clamp(20px, 4.3cqi, 30px); }
