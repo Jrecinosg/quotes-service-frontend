@@ -1,8 +1,10 @@
 """Regenera las imágenes fijas de la portada a partir de la maqueta 3D: la vista general (maqueta-*.webp) y cada equipo de cerca (equipos/*.webp).
 Es lo que se ve mientras carga el 3D y lo que queda si el equipo no puede mostrarlo: correrlo cada vez que cambie la maqueta.
 
+La vista general se toma SIN personas: aparecen ya caminando cuando el 3D releva a la imagen.
+
 Uso:  npx vite --mode vistaprevia --port 5196      (en otra terminal)
-      python scripts/respaldo-maqueta.py http://localhost:5196
+      python scripts/respaldo-maqueta.py http://localhost:5196 [general]     (general: no rehace las de cada equipo)
 Necesita Chrome con tarjeta gráfica, y playwright y Pillow en Python.
 """
 import base64, io, sys
@@ -24,7 +26,7 @@ MONTAR = """
   const $ = (i) => document.getElementById(i), foto = (l) => l.querySelector("canvas:not([data-relevo])").toDataURL();
   const caja = (id, w, h, dentro = "") => `<div id="${id}" style="position:relative;width:${w}px;height:${h}px"><canvas data-relevo></canvas>${dentro}</div>`;
 """
-# La foto se toma en el instante en que la maqueta queda lista: las personas están donde empiezan a caminar y nada salta al relevarla.
+# La foto se toma en el instante en que la maqueta queda lista, en la misma pose que el 3D, para que nada salte al relevarla.
 GENERAL = "async (ancho) => {" + MONTAR + """
   const { look, add, mul, RAD } = await import("/src/components/portada/maqueta/mate.js");
   const { TODO, GENERAL } = await import("/src/components/portada/maqueta/vistas.js");
@@ -33,7 +35,7 @@ GENERAL = "async (ancho) => {" + MONTAR + """
   const q = TODO.map((p) => { const e = (f) => m[f] * p[0] + m[4 + f] * p[1] + m[8 + f] * p[2] + m[12 + f]; return [e(0) / -e(2), e(1) / -e(2)]; });
   const lado = (i) => Math.max(...q.map((x) => x[i])) - Math.min(...q.map((x) => x[i])), alto = Math.round(ancho * lado(1) / lado(0));
   document.body.innerHTML = caja("l", ancho, alto, `<div id="e" style="position:absolute;inset:${100 * .12 / 1.24}%"></div><div id="p" hidden></div>`);
-  return new Promise((ok, mal) => montar({ casa: $("l"), escenario: $("e"), puntos: $("p"), alListo: () => ok(foto($("l"))), alFallar: () => mal(Error("sin 3D")) }));
+  return new Promise((ok, mal) => montar({ casa: $("l"), escenario: $("e"), puntos: $("p"), gente: false, alListo: () => ok(foto($("l"))), alFallar: () => mal(Error("sin 3D")) }));
 }"""
 EQUIPOS = "async (formatos) => {" + MONTAR + """
   const { EQUIPOS } = await import("/src/components/portada/maqueta/vistas.js");
@@ -86,7 +88,7 @@ with sync_playwright() as p:
     grande = desvanece(imagen(abre(ANCHO).evaluate(GENERAL, ANCHO)))
     for ancho in (1200, 2200, 2900):
         guarda(grande, f"maqueta-{ancho}.webp", ancho, 84)
-    guarda(desvanece(imagen(abre(860).evaluate(GENERAL, 860))), "maqueta-movil.webp", 1400, 84)  # en celular hay una persona menos
-    for nombre, url in abre(ANCHO, reduced_motion="reduce").evaluate(EQUIPOS, FORMATOS).items():
+    guarda(desvanece(imagen(abre(860).evaluate(GENERAL, 860))), "maqueta-movil.webp", 1400, 84)  
+    for nombre, url in ({} if "general" in sys.argv else abre(ANCHO, reduced_motion="reduce").evaluate(EQUIPOS, FORMATOS)).items():
         guarda(imagen(url), f"equipos/{nombre}.webp", 1280, 80)
     nav.close()

@@ -83,9 +83,10 @@ function esquinas(caras) {
  *  mudar(a, id, { directo }): se lleva la maqueta a otro recuadro y encuadra ese equipo; directo: sin acercamiento
  *  demo(d): la conecta con la demostración de la ficha · resaltar(id): contornea un equipo · quitar(): libera todo
  * casa y los demás recuadros llevan dentro un canvas [data-relevo], donde queda la foto cuando la maqueta se va.
+ *  gente: false la arma sin personas (para la imagen fija: quietas en ella, al relevarla parecían trabadas)
  *  escenario: recuadro donde debe caber la vista general · puntos: contenedor con un botón [data-id] por servicio
  */
-export function montar({ casa, escenario, puntos, alListo, alFallar }) {
+export function montar({ casa, escenario, puntos, alListo, alFallar, gente = true }) {
   const cv = document.createElement("canvas");
   cv.setAttribute("aria-hidden", "true");
   // Sin tarjeta gráfica el navegador la imitaría con el procesador y trabaría la página: mejor la imagen fija.
@@ -142,7 +143,7 @@ export function montar({ casa, escenario, puntos, alListo, alFallar }) {
     };
     const pS = prog("pS"), pB = prog("pB"), pC = prog("pC"), pM = prog("pM"), pF = prog("pF"), pH = prog("pH"), pO = prog("pO");
     let personas = null;
-    try { personas = crearPersonas(gl, SOL, prog); } catch (e) { console.warn("Maqueta sin personas:", e.message); } // si la figura falla, la maqueta sigue igual sin nadie
+    try { if (gente) personas = crearPersonas(gl, SOL, prog); } catch (e) { console.warn("Maqueta sin personas:", e.message); } // si la figura falla, la maqueta sigue igual sin nadie
 
     const vao = (d, tam) => {
       const a = gl.createVertexArray(); gl.bindVertexArray(a); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, d, gl.STATIC_DRAW);
