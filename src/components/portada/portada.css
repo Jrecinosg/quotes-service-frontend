@@ -57,6 +57,10 @@
 .gp-barra.oculta { transform: translateY(-101%); visibility: hidden; } /* la barra de servicios ocupa su lugar */
 .gp-barra > .gp-ancho { display: flex; align-items: center; gap: 8px; height: var(--cabecera); max-width: none; }
 .gp-marca { display: flex; align-items: center; gap: 13px; margin-right: auto; min-height: 44px; }
+/* arriba del todo el logo grande ya está en la portada: el de la barra aparece al bajar */
+.gp-barra:not(.solida, .abierta) { background: transparent; }
+.gp-barra:not(.solida, .abierta) .gp-marca { visibility: hidden; }
+@media (min-width: 861px) { .gp-barra:not(.solida, .abierta) { background: linear-gradient(90deg, transparent 41%, var(--fondo) 41%); } }
 .gp-menu { display: flex; gap: 2px; margin-right: 14px; }
 .gp-menu a { display: flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 10px; font-size: 16px; font-weight: 600; }
 .gp-menu a:hover { background: #fff; }
@@ -138,8 +142,6 @@
 @media (max-width: 860px) {
   .gac-landing { --borde: 20px; --cabecera: 64px; --selector: 215px; --pegada: 64px; font-size: 16px; }
   .gp-marca { gap: 9px; }
-  .gp-barra:not(.solida, .abierta) { background: transparent; }
-  .gp-barra:not(.solida, .abierta) .gp-marca { visibility: hidden; }
   .gp-marca img:first-child { width: 34px; height: 35px; }
   .gp-marca img:last-child { width: 104px; height: 14px; }
   .gp-barra .gp-b { padding: 0 14px; font-size: 15px; }

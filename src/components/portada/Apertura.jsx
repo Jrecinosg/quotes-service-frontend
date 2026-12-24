@@ -28,10 +28,9 @@ export default function Apertura({ refs: { casa, escenario, puntos }, modo, sena
       <div className="ap-cuerpo">
         <div className="ap-texto">
           <div className="ap-titulo"><h1>Telecomunicaciones <span>Tecnoseguridad e informática</span></h1></div>
-          {/* en celular el título es el logo; el h1 queda para lectores y buscadores */}
+          {/* el título que se ve es el logo; el h1 queda para lectores y buscadores */}
           <div className="ap-logo" aria-hidden="true"><img src={cubo} alt="" width="62" height="63" /><img src={nombre} alt="" width="168" height="22" /><p>Tecnoseguridad e Informática</p></div>
-          <p className="ap-bajada"><span className="ap-largo">Cámaras, alarmas, redes y sistemas para tu empresa. <b>Grupo AC</b> los diseña, instala y les da soporte en toda Guatemala.</span>
-            <span className="ap-corto">Cámaras, alarmas, redes y sistemas para tu empresa en toda Guatemala.</span></p>
+          <p className="ap-bajada">Cámaras, alarmas, redes y sistemas para tu empresa en toda Guatemala.</p>
           <a className="gp-b gp-b-naranja" href="#contacto" onClick={alCotizar}>Cotiza tu proyecto</a>
           <p className="ap-guia"><i aria-hidden="true" /><span>En naranja, lo que instalamos.{" "}
             <span className="ap-largo">{viva ? "Toca un equipo y conócelo." : "Elige un servicio para conocerlo."}</span>
