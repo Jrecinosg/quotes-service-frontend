@@ -313,7 +313,9 @@ export function montar({ casa, escenario, puntos, alListo, alFallar, gente = tru
   function pinta() { if (!pide && esc && (visible || !listo)) pide = requestAnimationFrame(cuadro); } // la luz se termina de preparar aunque la persona ya haya bajado
   function cuadro(t) {
     pide = 0; if (!esc) return;
-    const real = t - ult, dt = Math.min(.05, real / 1000 || .016); ult = t;
+    const real = t - ult, dt = Math.min(.05, real / 1000 || .016);
+    if (listo && real < ritmo.pausa) { pinta(); return; } // equipo lento: menos cuadros, nadie se detiene
+    ult = t;
     if (!listo) { // horneando: tantas luces por cuadro como aguante el equipo sin trabar la página
       if (real < 24) porCuadro = Math.min(24, porCuadro + 4); else if (real > 40) porCuadro = Math.max(1, porCuadro >> 1);
       if (esc.hornear(porCuadro)) { // releva a la imagen fija en la misma pose: nada salta
@@ -328,7 +330,7 @@ export function montar({ casa, escenario, puntos, alListo, alFallar, gente = tru
     const hacia = (v, m, s) => { if (quieto()) return m; const r = v + (m - v) * Math.min(1, dt * s); if (Math.abs(m - r) < .002) return m; sigue = true; return r; };
     puerta = enCasa() ? puertaAbierta(paseo, quieto()) : hacia(puerta, sel === "acceso" && demo.puerta !== false ? 1 : 0, 5); cajon = hacia(cajon, sel === "firewall" ? 1 : 0, 6); onda = hacia(onda, sel === "video" || (sel === "enlaces" && demo.radio) ? 1 : 0, 6); gir = hacia(gir, arr ? arr.g : mover, arr ? 30 : 6);
     fxT += dt; if (luz) fuerza = hacia(fuerza, 1, 16);
-    if (enCasa() && !quieto() && !ritmo.agotado) { paseo += dt; sigue = true; }
+    if (enCasa() && !quieto()) { paseo += Math.min(.1, real / 1000 || .016); sigue = true; } // a pocos cuadros siguen a su paso, no en cámara lenta
     if (!quieto()) {
       if (pulso >= 0) { pulso += dt * 4.6; if (pulso > 24) pulso = -1; sigue = true; }
       if ((sel === "alarmas" && fxT < 3.2) || (sel === "enlaces" && demo.radio && fxT < 8)) sigue = true;
