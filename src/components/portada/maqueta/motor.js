@@ -351,9 +351,7 @@ export function montar({ casa, escenario, puntos, alListo, alFallar, libre, gent
       if (!vaciada) { // la tarjeta trabaja por detrás: leer un punto obliga a que termine aquí, todavía oculta, y no durante la aparición
         vaciada = true; gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); parejos = 0; requestAnimationFrame(mira); return;
       }
-      const relevo = "respaldo" in casa.dataset; // tras perder el 3D: entra de una vez bajo la foto y solo la foto se desvanece
       lienzo.dataset.viva = ""; delete casa.dataset.respaldo;
-      if (enCasa() && !relevo) cv.dataset.entra = ""; // aparición suave, solo la primera vez y si sigue arriba
     };
     requestAnimationFrame(mira);
   }
@@ -374,7 +372,6 @@ export function montar({ casa, escenario, puntos, alListo, alFallar, libre, gent
   }
 
   /* ---------- Entradas ---------- */
-  cv.addEventListener("animationend", () => delete cv.dataset.entra, oye); // al mudarse a la ficha no se repite
   cv.addEventListener("pointerdown", (e) => { arr = { x: e.clientX, g0: gir, g: gir }; cv.setPointerCapture(e.pointerId); }, oye);
   cv.addEventListener("pointermove", (e) => {
     if (arr) arr.g = Math.max(-38, Math.min(34, arr.g0 - (e.clientX - arr.x) * .16));
@@ -403,7 +400,6 @@ export function montar({ casa, escenario, puntos, alListo, alFallar, libre, gent
     if (!listo) { pendiente = [a, id, { directo }]; return; }
     if (a === lienzo && id === sel) return;
     if (a !== lienzo) {
-      delete cv.dataset.entra; // moverlo reiniciaría la aparición
       gir = mover = 0; foto(); relevo(a).after(cv); a.dataset.viva = "";
       ro.unobserve(lienzo); io.unobserve(lienzo); lienzo = a; medir(); ro.observe(a); io.observe(a); visible = true; an = null;
       Object.assign(est, vista(null));

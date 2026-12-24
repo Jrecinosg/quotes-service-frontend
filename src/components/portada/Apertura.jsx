@@ -37,7 +37,7 @@ export default function Apertura({ refs: { casa, escenario, puntos }, modo, sena
           <div className="ap-escenario" ref={escenario}>
             <picture>
               <source media="(max-width: 860px)" srcSet={respaldoMovil} />
-              <img className="ap-respaldo" src={respaldo2} srcSet={`${respaldo1} 1200w, ${respaldo2} 2200w, ${respaldo3} 2900w`} sizes="73vw" decoding="async"
+              <img className="ap-respaldo" src={respaldo2} srcSet={`${respaldo1} 1200w, ${respaldo2} 2200w, ${respaldo3} 2900w`} sizes="73vw" decoding="async" fetchPriority="high" onLoad={(e) => e.currentTarget.setAttribute("data-cargada", "")}
                 alt="Maqueta de una empresa: fachada con cámara, sirena y lector de acceso, torre con radioenlace, gabinete de red y oficina con pantallas" />
             </picture>
           </div>

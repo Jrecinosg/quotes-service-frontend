@@ -24,25 +24,23 @@
 
 .ap-lienzo { position: absolute; inset: 0; }
 /* Entrada: el título y el fondo de la barra están desde el primer cuadro (recién abierta, la página se traba y lo animado salta).
-   Lo demás sube apenas y se enciende en tiempos que se enciman; la maqueta es la gran entrada. */
+   Lo demás sube apenas y se enciende en tiempos que se enciman. El edificio entra primero como imagen; las personas llegan con el 3D. */
 .ap-texto > :not(.ap-titulo), .se-barra > * { animation: ap-sube .6s cubic-bezier(.22, 1, .36, 1) backwards; }
 .ap-texto > .gp-b, .ap-texto > .ap-guia { animation-delay: .08s; }
 .se-barra > * { animation-delay: .16s; }
 .gac-landing:not([data-va]) :is(.ap-texto > :not(.ap-titulo), .se-barra > *) { animation-play-state: paused; }
 @keyframes ap-sube { from { opacity: 0; transform: translateY(14px); } }
-.mq canvas[data-entra] { animation: ap-rotulo .9s ease-in-out .1s both; }
 .ap-lienzo:not([data-viva]) .ap-puntos { visibility: hidden; } .ap-lienzo:not([data-viva]) .ap-puntos * { visibility: hidden; }
 .ap-lienzo[data-viva] .ap-puntos { animation: ap-rotulo .5s ease-out .9s both; } /* el rótulo llega después de la maqueta */
 @keyframes ap-rotulo { from { opacity: 0; } }
-/* la sombra del piso reserva el sitio mientras la maqueta se prepara y se va cuando ella llega */
-.ap-escenario::after { content: ""; position: absolute; left: 4%; right: 4%; bottom: 8%; height: 34%; border-radius: 50%; background: radial-gradient(closest-side, rgb(14 17 30 / .13), transparent); animation: ap-rotulo .5s ease-out .12s backwards; transition: opacity .9s ease-in-out .1s; }
-[data-viva] .ap-escenario::after, [data-fija] .ap-escenario::after { opacity: 0; }
 @media (prefers-reduced-motion: reduce) { .ap-texto > :not(.ap-titulo), .se-barra > * { animation: ap-rotulo .2s ease-out backwards; } }
 .ap-escenario { position: absolute; left: 40.5%; right: 20px; top: 6px; bottom: 22px; pointer-events: none; }
 /* imagen fija: 12 % de margen por lado sobre el encuadre general, igual que como se genera (scripts/respaldo-maqueta.py) */
-.ap-respaldo { position: absolute; inset: -12%; width: 124%; height: 124%; max-width: none; object-fit: contain; opacity: 0; }
-[data-fija] .ap-respaldo, [data-respaldo] .ap-respaldo { opacity: 1; }
-.ap-lienzo:not([data-fija], [data-respaldo]) .ap-respaldo { transition: opacity .35s ease-out; } /* solo si el equipo no puede con el 3D */
+.ap-respaldo { position: absolute; inset: -12%; width: 124%; height: 124%; max-width: none; object-fit: contain; background: var(--fondo); transition: opacity .35s ease-out; }
+.ap-respaldo:not([data-cargada]) { opacity: 0; }
+/* el 3D está debajo y entra de una vez: al desvanecerse solo la imagen, el edificio no se deslava y las personas aparecen poco a poco */
+[data-viva] .ap-respaldo { opacity: 0; transition: opacity .9s ease-in-out; }
+[data-respaldo] .ap-respaldo { transition: none; } /* se perdió el 3D: la imagen vuelve en el acto */
 
 /* Sin marcadores: cada equipo es su propio botón, del tamaño del equipo (maqueta/zonas.js). El encendido lleva su título, que también se toca. */
 .ap-puntos { position: absolute; inset: 0; z-index: 2; pointer-events: none; overflow: hidden; }
