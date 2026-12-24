@@ -320,7 +320,7 @@ export function montar({ casa, escenario, puntos, alListo, alFallar, gente = tru
       if (real < 24) porCuadro = Math.min(24, porCuadro + 4); else if (real > 40) porCuadro = Math.max(1, porCuadro >> 1);
       if (esc.hornear(porCuadro)) { // releva a la imagen fija en la misma pose: nada salta
         listo = true; medir(); an = null; Object.assign(est, encuadre()); pulso = quieto() ? -1 : 0; esc.dibujar();
-        lienzo.dataset.viva = ""; alListo();
+        calentar(); presentar();
         if (pendiente) { const p = pendiente; pendiente = null; mudar(...p); }
       }
       pinta(); return;
@@ -339,7 +339,27 @@ export function montar({ casa, escenario, puntos, alListo, alFallar, gente = tru
     ritmo.medir(real); ajustar();
     esc.dibujar();
   }
-  function caer() { listo = false; esc = null; turno++; cancelAnimationFrame(pide); pide = 0; for (const l of [casa, lienzo]) delete l.dataset.viva; alFallar(); }
+  /** La maqueta se enseña cuando los cuadros ya van parejos: los primeros pueden tardar medio segundo y la aparición suave se saltaba. */
+  function presentar() {
+    const mio = turno, desde = performance.now(); let antes = desde, parejos = 0;
+    alListo(); // lo que se enciende al estar lista (rótulos, contorno) trabaja mientras todavía no se ve
+    const mira = (t) => {
+      if (!vivo || mio !== turno || !esc) return;
+      parejos = t - antes < 40 ? parejos + 1 : 0; antes = t;
+      if ((parejos < 8 || t < desde + 500) && t < desde + 1500) { requestAnimationFrame(mira); return; }
+      const relevo = "respaldo" in casa.dataset; // tras perder el 3D: entra de una vez bajo la foto y solo la foto se desvanece
+      lienzo.dataset.viva = ""; delete casa.dataset.respaldo;
+      if (enCasa() && !relevo) cv.dataset.entra = ""; // aparición suave, solo la primera vez y si sigue arriba
+    };
+    requestAnimationFrame(mira);
+  }
+  /** El primer contorno compila sus programas y reserva memoria (medio segundo): se dibuja uno oculto para no trabar la aparición. */
+  function calentar() {
+    const antes = [luz, fuerza];
+    luz = "video"; fuerza = .01; esc.dibujar();
+    [luz, fuerza] = antes; esc.dibujar();
+  }
+  function caer() { listo = false; esc = null; turno++; cancelAnimationFrame(pide); pide = 0; for (const l of [casa, lienzo]) delete l.dataset.viva; casa.dataset.respaldo = ""; alFallar(); }
   async function arrancar() {
     const mio = ++turno;
     try {
@@ -350,6 +370,7 @@ export function montar({ casa, escenario, puntos, alListo, alFallar, gente = tru
   }
 
   /* ---------- Entradas ---------- */
+  cv.addEventListener("animationend", () => delete cv.dataset.entra, oye); // al mudarse a la ficha no se repite
   cv.addEventListener("pointerdown", (e) => { arr = { x: e.clientX, g0: gir, g: gir }; cv.setPointerCapture(e.pointerId); }, oye);
   cv.addEventListener("pointermove", (e) => {
     if (arr) arr.g = Math.max(-38, Math.min(34, arr.g0 - (e.clientX - arr.x) * .16));
@@ -378,6 +399,7 @@ export function montar({ casa, escenario, puntos, alListo, alFallar, gente = tru
     if (!listo) { pendiente = [a, id, { directo }]; return; }
     if (a === lienzo && id === sel) return;
     if (a !== lienzo) {
+      delete cv.dataset.entra; // moverlo reiniciaría la aparición
       gir = mover = 0; foto(); relevo(a).after(cv); a.dataset.viva = "";
       ro.unobserve(lienzo); io.unobserve(lienzo); lienzo = a; medir(); ro.observe(a); io.observe(a); visible = true; an = null;
       Object.assign(est, vista(null));

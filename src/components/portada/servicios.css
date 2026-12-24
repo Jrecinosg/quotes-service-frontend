@@ -23,14 +23,24 @@
 .ap-corto { display: none; }
 
 .ap-lienzo { position: absolute; inset: 0; }
-/* mientras carga no se ve nada (una foto quieta parecía la animación trabada); la maqueta aparece ya en movimiento */
-.ap-lienzo[data-viva] canvas { transition: opacity .5s ease-out; }
-.ap-lienzo .ap-puntos { animation: ap-entra .5s ease-out; }
-@keyframes ap-entra { from { opacity: 0; } }
+/* Entrada por etapas: primero el texto, enseguida la barra y al final la maqueta, ya en movimiento (una foto quieta parecía la animación trabada). */
+.ap-texto > * { animation: ap-texto .45s ease-out backwards; }
+.ap-texto > .ap-bajada, .ap-texto > .gp-b, .ap-texto > .ap-guia { animation-delay: .12s; }
+@keyframes ap-texto { from { opacity: 0; filter: blur(6px); transform: translateY(12px); } }
+.se-barra { animation: ap-rotulo .5s ease-out .25s backwards; }
+.mq canvas[data-entra] { animation: ap-rotulo .9s ease-in-out .1s both; }
+.ap-lienzo:not([data-viva]) .ap-puntos { visibility: hidden; } .ap-lienzo:not([data-viva]) .ap-puntos * { visibility: hidden; }
+.ap-lienzo[data-viva] .ap-puntos { animation: ap-rotulo .5s ease-out .9s both; } /* el rótulo llega después de la maqueta */
+@keyframes ap-rotulo { from { opacity: 0; } }
+/* la sombra del piso reserva el sitio mientras la maqueta se prepara y se va cuando ella llega */
+.ap-escenario::after { content: ""; position: absolute; left: 4%; right: 4%; bottom: 8%; height: 34%; border-radius: 50%; background: radial-gradient(closest-side, rgb(14 17 30 / .13), transparent); animation: ap-rotulo .6s ease-out .4s backwards; transition: opacity .9s ease-in-out .1s; }
+[data-viva] .ap-escenario::after, [data-fija] .ap-escenario::after { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .ap-texto > *, .se-barra { animation: ap-rotulo .2s ease-out backwards; } }
 .ap-escenario { position: absolute; left: 40.5%; right: 20px; top: 6px; bottom: 22px; pointer-events: none; }
 /* imagen fija: 12 % de margen por lado sobre el encuadre general, igual que como se genera (scripts/respaldo-maqueta.py) */
 .ap-respaldo { position: absolute; inset: -12%; width: 124%; height: 124%; max-width: none; object-fit: contain; opacity: 0; }
-[data-fija] .ap-respaldo { opacity: 1; } /* solo si el equipo no puede con el 3D */
+[data-fija] .ap-respaldo, [data-respaldo] .ap-respaldo { opacity: 1; }
+.ap-lienzo:not([data-fija], [data-respaldo]) .ap-respaldo { transition: opacity .35s ease-out; } /* solo si el equipo no puede con el 3D */
 
 /* Sin marcadores: cada equipo es su propio botón, del tamaño del equipo (maqueta/zonas.js). El encendido lleva su título, que también se toca. */
 .ap-puntos { position: absolute; inset: 0; z-index: 2; pointer-events: none; overflow: hidden; }
