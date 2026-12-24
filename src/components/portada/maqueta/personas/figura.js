@@ -59,8 +59,12 @@ const CUERPO = [`uniform mat4 V;uniform vec3 B;out vec3 P;
     vec3 d=normalize(P-O);vec2 l=caja(O,d);float t=max(l.x,0.),m=1e3,tm=t;bool ok=false;
     for(int i=0;i<72;i++){float s=mapa(O+d*t).x,e=PX*t;if(s/e<m){m=s/e;tm=t;}if(s<e*.12){ok=true;break;}t+=s*.92;if(t>l.y)break;}
     float a=ok?1.:clamp(1.-m,0.,1.);if(a<.02)discard;if(!ok)t=tm;
-    vec3 p=O+d*t;float id=mapa(p).y;vec2 e=vec2(1,-1)*max(.0012,PX*t*.35);
-    vec3 n=normalize(e.xyy*mapa(p+e.xyy).x+e.yyx*mapa(p+e.yyx).x+e.yxy*mapa(p+e.yxy).x+e.xxx*mapa(p+e.xxx).x);
+    vec3 p=O+d*t,n=vec3(0.);vec2 e=vec2(1,-1)*max(.0012,PX*t*.35);float id=0.,ao=1.;
+    // Material, normal (4 muestras) y oclusión (3) en UN bucle: cada llamada a mapa() se copia entera al compilar y aquí pesaban 1 s
+    // la primera visita. El límite con G.w (siempre 0) impide que el compilador desenrolle el bucle y vuelva a copiarla.
+    for(int j=0;j<8+min(0,int(G.w));j++){vec3 k=j==1?e.xyy:j==2?e.yyx:j==3?e.yxy:e.xxx;float h=.035*float(j-4);vec2 s=mapa(p+(j==0?vec3(0.):j<5?k:n*h));
+      if(j==0)id=s.y;else if(j<5){n+=k*s.x;if(j==4)n=normalize(n);}else ao-=(h-s.x)*(1.9/float(j-4));}
+    ao=clamp(ao,.35,1.);
     vec3 tl=(p-J[1])*F[1],c=K[0];float g=.06;
     if(id<1.5){float rf=smoothstep(.004,.0,abs(tl.y+.075)-.017)*step(abs(tl.x),.2)*step(length(tl.xz),.24);
       float ab=min(cap(p,J[9],J[10],.0,.0),cap(p,J[13],J[14],.0,.0));c=mix(c,K[5],rf*G.z*(ab<.06&&abs(tl.x)>.13?0.:1.));}
@@ -69,7 +73,6 @@ const CUERPO = [`uniform mat4 V;uniform vec3 B;out vec3 P;
     else if(id<4.5){c=K[3];g=mix(.16,.35,G.x);}
     else if(id<5.5){c=K[4];g=.2;}
     else{vec3 q=(p-J[17])*F[5];c=vec3(.012,.014,.022);g=.5;if(q.z>.004&&abs(q.x)<OB.x-.01&&abs(q.y)<OB.y-.011)c=vec3(.42,.55,.75);}
-    float ao=1.;for(int i=1;i<4;i++){float h=.035*float(i);ao-=(h-mapa(p+n*h).x)*(1.9/float(i));}ao=clamp(ao,.35,1.);
     float bajo=p.y<3.&&p.x<-1.?1.-smoothstep(-.1,.7,p.z):0.;
     float sol=max(dot(n,SD),0.)*edificio(p);if(sol>0.)sol*=sombra(p+n*.012,14.,.02);
     vec3 luz=vec3(.86,.82,.755)*sol+vec3(1.,1.04,1.12)*(.25+.25*n.y)*ao*(1.-.55*bajo)+vec3(.10,.10,.105)*max(-n.y*.6+.4,0.)*ao+vec3(.2,.18,.15)*bajo*ao;

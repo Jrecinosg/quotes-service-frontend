@@ -342,12 +342,15 @@ export function montar({ casa, escenario, puntos, alListo, alFallar, libre, gent
   }
   /** La maqueta se enseña cuando los cuadros ya van parejos: los primeros pueden tardar medio segundo y la aparición suave se saltaba. */
   function presentar() {
-    const mio = turno, desde = performance.now(); let antes = desde, parejos = 0;
+    const mio = turno, desde = performance.now(); let antes = desde, parejos = 0, vaciada = false;
     alListo(); // lo que se enciende al estar lista (rótulos, contorno) trabaja mientras todavía no se ve
     const mira = (t) => {
       if (!vivo || mio !== turno || !esc) return;
       parejos = t - antes < 40 ? parejos + 1 : 0; antes = t;
       if (parejos < 4 && t < desde + 600) { requestAnimationFrame(mira); return; }
+      if (!vaciada) { // la tarjeta trabaja por detrás: leer un punto obliga a que termine aquí, todavía oculta, y no durante la aparición
+        vaciada = true; gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); parejos = 0; requestAnimationFrame(mira); return;
+      }
       const relevo = "respaldo" in casa.dataset; // tras perder el 3D: entra de una vez bajo la foto y solo la foto se desvanece
       lienzo.dataset.viva = ""; delete casa.dataset.respaldo;
       if (enCasa() && !relevo) cv.dataset.entra = ""; // aparición suave, solo la primera vez y si sigue arriba
