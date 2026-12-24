@@ -153,6 +153,7 @@
   [data-s="enlaces"] { order: 5; } [data-s="firewall"] { order: 6; } [data-s="video"] { order: 7; } [data-s="alarmas"] { order: 8; }
   .se-barra .se-tecla > .se-largo { display: none; } .se-barra .se-tecla > .se-corto { display: inline; } .se-grupo, .se-teclas { display: contents; } .se-grupo h3 { display: none; }
   .gac-landing .se-tecla { flex-direction: row; align-items: center; height: 40px; padding: 0 6px 0 9px; gap: 9px; border-radius: 10px; font-size: 14.5px; line-height: 1.15; }
+  .gac-landing .se-tecla { letter-spacing: 0; word-spacing: .05em; gap: 7px; padding: 0 4px 0 8px; } /* letra más abierta: blanca sobre oscuro, apretada se ve empastada en pantallas de poca resolución */
   .se-barra .se-tecla > span { white-space: normal; } .se-barra .se-tecla br { display: none; } .se-tecla svg { width: 22px; height: 22px; }
   .unida .se-barra .se-tecla[aria-current="true"]::after { display: none; }
   .se-nuevo { right: 4px; top: -5px; padding: 1px 6px; border-radius: 6px; font-size: 10.5px; } .se-volver { display: none; }
