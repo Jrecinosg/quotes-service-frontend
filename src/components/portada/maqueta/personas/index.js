@@ -2,6 +2,9 @@
 import { GENTE, abierta, daPaso, pose } from "./recorridos";
 export { FIGURA } from "./figura";
 
+// Segundo del reloj en que empieza la escena: ahí las tres van caminando 4 s seguidos y la puerta está cerrada, como en la imagen fija.
+// Si cambia una ronda hay que volver a buscarlo.
+export const ARRANQUE = 31.7;
 const ANGOSTA = 860;
 const lin = (h) => [1, 3, 5].map((i) => { const c = parseInt(h.slice(i, i + 2), 16) / 255; return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4; });
 for (const P of Object.values(GENTE)) P.color = P.ropa.flatMap(lin);

@@ -4,7 +4,7 @@
 import { RAD, add, cross, len, look, mix, mix3, mm, mul, nor, sub } from "./mate";
 import { crearContorno } from "./contorno";
 import { construir } from "./piezas";
-import { FIGURA, crearPersonas, lectorDaPaso, puertaAbierta } from "./personas";
+import { FIGURA, ARRANQUE, crearPersonas, lectorDaPaso, puertaAbierta } from "./personas";
 import { FUENTES, RESUMEN, SISTEMA } from "./pantallas";
 import { crearRitmo } from "./ritmo";
 import { PROGRAMAS } from "./sombreadores";
@@ -104,7 +104,7 @@ export function montar({ casa, escenario, puntos, alListo, alFallar, gente = tru
   const est = { az: 0, el: 0, k: 0, tx: 0, ty: 0, tz: 0, ox: 0, oy: 0 };
   let W = 1, H = 1, visible = true;
   let sel = null, an = null, arr = null, mover = 0, gir = 0, pulso = -1, fxT = 0, onda = 0, puerta = 0, cajon = 0;
-  let demo = {}, luz = null, fuerza = 0, paseo = 0; // demostración de la ficha · equipo contorneado y su intensidad · reloj de las personas
+  let demo = {}, luz = null, fuerza = 0, paseo = ARRANQUE; // demostración de la ficha · equipo contorneado y su intensidad · reloj de las personas
   let vivo = true, turno = 0, esc = null, listo = false, pendiente = null, pide = 0, ult = 0, porCuadro = 4;
   const ritmo = crearRitmo(() => { if (listo) { ajustar(); pinta(); } });
 

@@ -23,7 +23,7 @@
 .ap-corto { display: none; }
 
 .ap-lienzo { position: absolute; inset: 0; }
-.ap-lienzo canvas { transition: opacity .35s ease-out; }
+/* el 3D está debajo de la foto y entra de una vez: solo la foto se desvanece (fundir los dos a la vez deslavaba el edificio) */
 .ap-escenario { position: absolute; left: 40.5%; right: 20px; top: 6px; bottom: 22px; pointer-events: none; }
 /* imagen fija: 12 % de margen por lado sobre el encuadre general, igual que como se genera (scripts/respaldo-maqueta.py) */
 .ap-respaldo { position: absolute; inset: -12%; width: 124%; height: 124%; max-width: none; object-fit: contain; transition: opacity .35s ease-out; }
