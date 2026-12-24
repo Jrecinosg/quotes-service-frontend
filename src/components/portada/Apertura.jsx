@@ -18,7 +18,7 @@ export default function Apertura({ refs: { casa, escenario, puntos }, modo, sena
             <span className="ap-largo">{viva ? "Toca un equipo y conócelo." : "Elige un servicio para conocerlo."}</span>
             <span className="ap-corto">{viva ? "Toca un equipo." : "Toca un servicio."}</span></span></p>
         </div>
-        <div className="mq ap-lienzo" ref={casa}>
+        <div className="mq ap-lienzo" ref={casa} data-fija={modo === "fija" ? "" : undefined}>
           <canvas className="mq-relevo" data-relevo aria-hidden="true" />
           <div className="ap-escenario" ref={escenario}>
             <picture>

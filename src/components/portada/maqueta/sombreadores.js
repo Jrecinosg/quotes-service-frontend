@@ -30,8 +30,9 @@ export const PROGRAMAS = {
   // Selección: pH pinta la silueta del equipo elegido (respeta lo que lo tapa) y pO la vuelve una sola línea naranja, suavizada y
   // de ancho fijo en pantalla (R: borde interior y exterior). En m.w va el servicio (decenas) y la pieza que se mueve (unidades).
   pH: ["layout(location=0) in vec3 p;layout(location=4) in vec4 m;uniform mat4 V;uniform vec3 G[3];uniform float ID;flat out float h;void main(){h=abs(floor(m.w/10.+.01)-ID)<.5?1.:0.;gl_Position=V*vec4(p+G[int(mod(m.w,10.))],1.);}", "flat in float h;out vec4 o;void main(){o=vec4(h);}"],
-  pO: ["void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0.,1.);}", `uniform sampler2D T;uniform vec2 S,R;uniform float K;out vec4 o;
-    float m(vec2 d){return texture(T,(gl_FragCoord.xy+d)*S).r;}
+  pO: ["void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0.,1.);}", `uniform sampler2D T,GD,ED;uniform vec2 S,R;uniform float K;out vec4 o;
+    float z=1.;
+    float m(vec2 d){vec2 q=(gl_FragCoord.xy+d)*S;float v=texture(T,q).r;if(v>.5)z=min(z,texture(ED,q).r);return v;}
     float aro(float r){float a=0.;for(int i=0;i<48;i++){float t=float(i)*.1308997;a=max(a,m(vec2(cos(t),sin(t))*r));}return a;}
-    void main(){float a=max(m(vec2(0)),max(aro(R.x*.5),aro(R.x))),b=max(aro((R.x+R.y)*.5),aro(R.y))*(1.-a);if(b<.004)discard;o=vec4(vec3(.965,.541,.106),1.)*b*K;}`],
+    void main(){float a=max(m(vec2(0)),max(aro(R.x*.5),aro(R.x))),b=max(aro((R.x+R.y)*.5),aro(R.y))*(1.-a);if(b<.004||texture(GD,gl_FragCoord.xy*S).r<z-.0005)discard;o=vec4(vec3(.965,.541,.106),1.)*b*K;}`],
 };

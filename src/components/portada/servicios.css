@@ -23,11 +23,14 @@
 .ap-corto { display: none; }
 
 .ap-lienzo { position: absolute; inset: 0; }
-/* el 3D está debajo de la foto y entra de una vez: solo la foto se desvanece (fundir los dos a la vez deslavaba el edificio) */
+/* mientras carga no se ve nada (una foto quieta parecía la animación trabada); la maqueta aparece ya en movimiento */
+.ap-lienzo[data-viva] canvas { transition: opacity .5s ease-out; }
+.ap-lienzo .ap-puntos { animation: ap-entra .5s ease-out; }
+@keyframes ap-entra { from { opacity: 0; } }
 .ap-escenario { position: absolute; left: 40.5%; right: 20px; top: 6px; bottom: 22px; pointer-events: none; }
 /* imagen fija: 12 % de margen por lado sobre el encuadre general, igual que como se genera (scripts/respaldo-maqueta.py) */
-.ap-respaldo { position: absolute; inset: -12%; width: 124%; height: 124%; max-width: none; object-fit: contain; transition: opacity .35s ease-out; }
-[data-viva] .ap-respaldo { opacity: 0; }
+.ap-respaldo { position: absolute; inset: -12%; width: 124%; height: 124%; max-width: none; object-fit: contain; opacity: 0; }
+[data-fija] .ap-respaldo { opacity: 1; } /* solo si el equipo no puede con el 3D */
 
 /* Sin marcadores: cada equipo es su propio botón, del tamaño del equipo (maqueta/zonas.js). El encendido lleva su título, que también se toca. */
 .ap-puntos { position: absolute; inset: 0; z-index: 2; pointer-events: none; overflow: hidden; }

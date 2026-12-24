@@ -274,7 +274,7 @@ export function montar({ casa, escenario, puntos, alListo, alFallar, gente = tru
       }
       if (!enCasa()) return;
       const marcos = cajas.map((c) => marco(c, V));
-      if (luz && fuerza > 0) contorno(V, { id: luz, fuerza, marco: marcos[EQUIPOS.indexOf(luz)], R: cv.width / W, H, piezas: piezas() });
+      if (luz && fuerza > 0) contorno(V, { id: luz, fuerza, marco: marcos[EQUIPOS.indexOf(luz)], R: cv.width / W, H, piezas: piezas(), gente: () => personas?.dibujar(V, ojo, W / (zk * cv.width), paseo, quieto()) });
       if (!puntos.hidden) ubicar(btns, marcos, { W, unidad: zk / DIST, base: [TODO[0], TODO[1]].map((p) => marco([p], V)) });
     }
     return { hornear, dibujar };
