@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import respaldo1 from "./maqueta-1200.webp";
 import respaldo2 from "./maqueta-2200.webp";
 import respaldo3 from "./maqueta-2900.webp";
@@ -6,6 +7,17 @@ import { SERVICIOS, nombreCorto } from "./datos";
 
 // Primera pantalla: el título y la maqueta de una empresa. Tocar un equipo baja a su ficha.
 export default function Apertura({ refs: { casa, escenario, puntos }, modo, senal, alElegir, alCotizar }) {
+  // La entrada arranca cuando los cuadros ya van parejos: recién abierta, la página se traba un instante y se veía a golpes.
+  useEffect(() => {
+    let pide = 0, antes = performance.now(), parejos = 0;
+    const limite = antes + 400, mira = (t) => {
+      parejos = t - antes < 40 ? parejos + 1 : 0; antes = t;
+      if (parejos < 2 && t < limite) pide = requestAnimationFrame(mira);
+      else casa.current?.closest(".gac-landing")?.setAttribute("data-va", "");
+    };
+    pide = requestAnimationFrame(mira);
+    return () => cancelAnimationFrame(pide);
+  }, [casa]);
   const viva = modo === "3d"; // hasta entonces es una imagen: no se ofrece tocarla
   return (
     <section className="ap" id="inicio">

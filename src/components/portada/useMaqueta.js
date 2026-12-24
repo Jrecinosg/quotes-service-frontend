@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
-// El 3D espera a que la página termine de cargar y quede libre: primero el texto y la imagen fija, después la maqueta.
+// El 3D espera a que la página cargue, a que texto y barra terminen de entrar y a que quede libre:
+// prepararlo traba el equipo medio segundo y, si cae durante la entrada, se ve a golpes.
 const paginaLibre = async () => {
   if (document.readyState !== "complete") await new Promise((r) => window.addEventListener("load", r, { once: true }));
+  const entran = [...document.querySelectorAll(".ap-texto > *, .se-barra > *")].flatMap((e) => e.getAnimations().map((a) => a.finished));
+  await Promise.race([Promise.allSettled(entran), new Promise((r) => setTimeout(r, 2500))]);
   await new Promise((r) => (window.requestIdleCallback ? window.requestIdleCallback(r, { timeout: 2000 }) : setTimeout(r, 200)));
 };
 
