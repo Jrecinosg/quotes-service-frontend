@@ -9,6 +9,8 @@ import { SERVICIOS, nombreCorto } from "./datos";
 export default function Apertura({ refs: { casa, escenario, puntos }, modo, senal, alElegir, alCotizar }) {
   // La entrada arranca cuando los cuadros ya van parejos: recién abierta, la página se traba un instante y se veía a golpes.
   useEffect(() => {
+    // Encender la tarjeta gráfica la primera vez traba la página (~0.4 s): se paga aquí, con solo el título fijo a la vista.
+    document.createElement("canvas").getContext("webgl2", { powerPreference: "high-performance", failIfMajorPerformanceCaveat: true })?.getExtension("WEBGL_lose_context")?.loseContext();
     let pide = 0, antes = performance.now(), parejos = 0;
     const limite = antes + 400, mira = (t) => {
       parejos = t - antes < 40 ? parejos + 1 : 0; antes = t;

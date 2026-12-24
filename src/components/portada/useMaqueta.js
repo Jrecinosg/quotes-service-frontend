@@ -34,15 +34,15 @@ export default function useMaqueta({ casa, cerca, escenario, puntos }, { sel, se
     const cargar = async () => {
       if (cargando) return;
       cargando = true;
-      await paginaLibre();
-      if (!vivo || !aLaVista) { cargando = false; return; } // si la persona está más abajo, la maqueta espera a que suba
       espera.disconnect();
       try {
+        // los programas gráficos se compilan ya, mientras entra el texto; lo pesado espera a que la página quede libre
+        const libre = paginaLibre();
         const { montar } = await import("./maqueta/motor");
         if (!vivo) return;
         const a = ahora.current;
         motor.current = montar({
-          casa: casa.current, escenario: escenario.current, puntos: puntos.current,
+          casa: casa.current, escenario: escenario.current, puntos: puntos.current, libre,
           alListo: () => { flushSync(() => setModo("3d")); a.alListo(); }, alFallar: () => setModo("fija"),
         });
         motor.current?.demo(a.demo); motor.current?.resaltar(a.senal);

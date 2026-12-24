@@ -86,7 +86,7 @@ function esquinas(caras) {
  *  gente: false la arma sin personas (para la imagen fija: quietas en ella, al relevarla parecían trabadas)
  *  escenario: recuadro donde debe caber la vista general · puntos: contenedor con un botón [data-id] por servicio
  */
-export function montar({ casa, escenario, puntos, alListo, alFallar, gente = true }) {
+export function montar({ casa, escenario, puntos, alListo, alFallar, libre, gente = true }) {
   const cv = document.createElement("canvas");
   cv.setAttribute("aria-hidden", "true");
   // Sin tarjeta gráfica el navegador la imitaría con el procesador y trabaría la página: mejor la imagen fija.
@@ -124,8 +124,9 @@ export function montar({ casa, escenario, puntos, alListo, alFallar, gente = tru
         gl.compileShader(h); gl.attachShader(p, h);
       });
       gl.linkProgram(p); pr[k] = p;
+      await respiro(); if (!sigue()) return null; // uno por turno: en fila trabarían la entrada del texto
     }
-    await respiro(); if (!sigue()) return null;
+    await libre; if (!sigue()) return null;
     const { caras, desde } = construir();
     await respiro(); if (!sigue()) return null;
     empacar(caras);
@@ -346,7 +347,7 @@ export function montar({ casa, escenario, puntos, alListo, alFallar, gente = tru
     const mira = (t) => {
       if (!vivo || mio !== turno || !esc) return;
       parejos = t - antes < 40 ? parejos + 1 : 0; antes = t;
-      if ((parejos < 8 || t < desde + 500) && t < desde + 1500) { requestAnimationFrame(mira); return; }
+      if (parejos < 4 && t < desde + 600) { requestAnimationFrame(mira); return; }
       const relevo = "respaldo" in casa.dataset; // tras perder el 3D: entra de una vez bajo la foto y solo la foto se desvanece
       lienzo.dataset.viva = ""; delete casa.dataset.respaldo;
       if (enCasa() && !relevo) cv.dataset.entra = ""; // aparición suave, solo la primera vez y si sigue arriba
