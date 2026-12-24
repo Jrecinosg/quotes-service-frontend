@@ -138,6 +138,8 @@
 @media (max-width: 860px) {
   .gac-landing { --borde: 20px; --cabecera: 64px; --selector: 215px; --pegada: 64px; font-size: 16px; }
   .gp-marca { gap: 9px; }
+  .gp-barra:not(.solida, .abierta) { background: transparent; }
+  .gp-barra:not(.solida, .abierta) .gp-marca { visibility: hidden; }
   .gp-marca img:first-child { width: 34px; height: 35px; }
   .gp-marca img:last-child { width: 104px; height: 14px; }
   .gp-barra .gp-b { padding: 0 14px; font-size: 15px; }
