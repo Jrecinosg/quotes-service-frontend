@@ -26,7 +26,8 @@ export default function Apertura({ refs: { casa, escenario, puntos }, modo, sena
       <div className="ap-cuerpo">
         <div className="ap-texto">
           <div className="ap-titulo"><h1>Telecomunicaciones <span>Tecnoseguridad e informática</span></h1></div>
-          <p className="ap-bajada">Cámaras, alarmas, redes y sistemas para tu empresa. <b>Grupo AC</b> los diseña, instala y les da soporte en toda Guatemala.</p>
+          <p className="ap-bajada"><span className="ap-largo">Cámaras, alarmas, redes y sistemas para tu empresa. <b>Grupo AC</b> los diseña, instala y les da soporte en toda Guatemala.</span>
+            <span className="ap-corto"><b>Grupo AC</b> diseña, instala y da soporte en toda Guatemala.</span></p>
           <a className="gp-b gp-b-naranja" href="#contacto" onClick={alCotizar}>Cotiza tu proyecto</a>
           <p className="ap-guia"><i aria-hidden="true" /><span>En naranja, lo que instalamos.{" "}
             <span className="ap-largo">{viva ? "Toca un equipo y conócelo." : "Elige un servicio para conocerlo."}</span>

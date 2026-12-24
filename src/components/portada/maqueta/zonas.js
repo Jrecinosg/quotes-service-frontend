@@ -43,14 +43,14 @@ export function ubicar(botones, marcos, { W, unidad, base: [a, b] }) {
   hecho.set(botones, { clave, talla, lugar });
   const rotulos = botones.map((b) => b.firstElementChild), tallas = rotulos.map((r) => [r.offsetWidth, r.offsetHeight]);
   const ancha = window.innerWidth > 860; // igual que los estilos: cuenta la barra de desplazamiento, que W no incluye
-  const izq = ancha ? W * .41 + 6 : 20, der = W - 8; // la columna del texto llega al 41 %
+  const izq = ancha ? W * .41 + 6 : 8, der = W - 8; // la columna del texto llega al 41 %
   const fx = Math.max(izq, a[0]), fy = a[1] + (b[1] - a[1]) * (fx + Math.max(...tallas.map(([an]) => an)) - a[0]) / (b[0] - a[0]) + 8;
   botones.forEach((boton, i) => {
     const id = boton.dataset.id, s = zona[id], [an, al] = tallas[i], w = Math.round(s.w), h = Math.round(s.h), x = Math.round(s.x - w / 2), y = Math.round(s.y - h / 2);
     boton.style.cssText = `width:${w}px;height:${h}px;transform:translate(${x}px,${y}px)`;
-    const posibles = ancha ? lugares(id, { an, al, w, h, y, m: unidad }).map(([rx, ry]) => [Math.min(Math.max(x + rx, izq), der - an), y + ry, x + rx]) : [];
+    const posibles = lugares(id, { an, al, w, h, y, m: unidad }).map(([rx, ry]) => [Math.min(Math.max(x + rx, izq), der - an), Math.max(y + ry, 4), x + rx]);
     lugar[id] ??= posibles.findIndex(([px, py, ideal]) => Math.abs(px - ideal) < .2 * unidad && !EQUIPOS.some((o) => o !== id && tapa(px, py, an, al, zona[o])));
-    const [rx, ry] = posibles[lugar[id]] ?? [fx, fy];
+    const [rx, ry] = posibles[lugar[id]] ?? (ancha ? [fx, fy] : [der - an, 4]); // en celular, arriba a la derecha: abajo chocaba con la guía
     rotulos[i].style.cssText = `left:${Math.round(rx - x)}px;top:${Math.round(ry - y)}px`;
   });
 }

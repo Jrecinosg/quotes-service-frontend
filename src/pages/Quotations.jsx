@@ -1,10 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Link, useLocation } from "react-router-dom";
 import { Plus, Pencil, Trash2, Eye, Search, ChevronDown, CalendarClock, Clock } from "lucide-react";
 import { quotationService } from "../services/quotation.service";
 import { formatQuotationId, formatCurrency } from "../utils/formatters";
 import { claseMonto } from "../utils/cotizacion";
 import { fechaCorta, plural, vigenciaDe } from "../utils/vigencia";
+import { iniciales } from "../utils/bitacoraVista";
+import { memoriaDe, pedirLogos } from "../utils/bitacoraMemoria";
 import { useMedia } from "../utils/useMedia";
 import { useAuth } from "../context/AuthContext";
 import { useAvisos } from "../components/plataforma/avisos";
@@ -56,25 +59,75 @@ function Hoja({ q, i, onEliminar }) {
     );
 }
 
-function Empresa({ g, i, abierta, completa, onAbrir, onVerTodas, onEliminar }) {
+/* ---------- logo del cliente en la fila contraída (solo en pantalla; el PDF de la cotización no lleva logo) ---------- */
+// Fondo de cada logo, medido una sola vez por sesión: "" placa blanca · "es-oscura" placa marina (logo claro sin fondo) ·
+// "cubo" iniciales (no abre, o sobre blanco no se vería).
+const tonos = new Map();
+const MUESTRA = 96;
+const medirTono = async (logo) => {
+    try {
+        const img = new Image();
+        img.src = logo;
+        await img.decode();
+        const lienzo = document.createElement("canvas");
+        lienzo.width = lienzo.height = MUESTRA;
+        const x = lienzo.getContext("2d", { willReadFrequently: true });
+        x.drawImage(img, 0, 0, MUESTRA, MUESTRA);
+        const d = x.getImageData(0, 0, MUESTRA, MUESTRA).data;
+        let opacos = 0, claros = 0, oscuros = 0;
+        for (let i = 0; i < d.length; i += 4) {
+            if (d[i + 3] < 128) continue;
+            const luz = 0.2126 * (d[i] / 255) ** 2.2 + 0.7152 * (d[i + 1] / 255) ** 2.2 + 0.0722 * (d[i + 2] / 255) ** 2.2;
+            opacos += 1;
+            if (luz > 0.75) claros += 1;
+            if (luz < 0.18) oscuros += 1;
+        }
+        if (!opacos) return "cubo";
+        if (opacos > MUESTRA * MUESTRA * 0.97) return opacos - claros < 12 ? "cubo" : ""; // trae su propio fondo
+        return claros / opacos > 0.35 && oscuros / opacos < 0.1 ? "es-oscura" : "";
+    } catch (e) {
+        console.error("No se pudo leer un logo; se ven las iniciales:", e);
+        return "cubo";
+    }
+};
+
+// logo: undefined = todavía no llega (placa vacía) · null = el cliente no tiene
+function Placa({ logo, nombre }) {
+    const [, repintar] = useReducer((n) => n + 1, 0);
+    useEffect(() => {
+        if (!logo || tonos.has(logo)) return undefined;
+        let vivo = true;
+        medirTono(logo).then((t) => { tonos.set(logo, t); if (vivo) repintar(); });
+        return () => { vivo = false; };
+    }, [logo]);
+    const tono = logo === null ? "cubo" : tonos.get(logo);
+    return (
+        <span className={`cot-placa ${tono === "es-oscura" ? tono : ""}`} aria-hidden="true">
+            {tono === "cubo" ? <span className="cot-cubo tit">{iniciales(nombre)}</span> : tono !== undefined && <img src={logo} alt="" />}
+        </span>
+    );
+}
+
+function Empresa({ g, i, logo, abierta, completa, onAbrir, onVerTodas, onEliminar }) {
     const nombre = g.cliente?.name || "Cliente no disponible";
+    const extenso = nombre.length > 34 ? "es-extenso" : "";
+    // Abrir o cerrar cambia el botón por otro: el foco del teclado pasa al nuevo en vez de perderse
+    const boton = useRef(null);
+    const tocar = () => { flushSync(onAbrir); boton.current?.focus({ preventScroll: true }); };
     if (!abierta) {
+        const hay = g.vigentes.length > 0;
+        const pronto = g.proxima?.vig.estado === "pronto";
         return (
-            <button type="button" className="cot-cerrada entra" style={{ "--i": Math.min(i + 2, 10) }} aria-expanded="false" onClick={onAbrir}>
-                {g.lista.slice(0, 3).map((q, k) => <i key={q.id} className="cot-asoma" style={{ "--k": k }} aria-hidden="true" />)}
-                <span className="cot-frente">
-                    <span className="cot-nombre">
-                        <b className="tit" title={nombre}>{nombre}</b>
-                        <span>
-                            {cuantas(g.lista.length)}
-                            {g.proxima?.vig.estado === "pronto" && <>, <span className="vig-texto">una {g.proxima.vig.texto.toLowerCase()}</span></>}
-                        </span>
-                    </span>
-                    <span className="cot-dinero">
-                        {g.vigentes.length ? <><b className="tit junto">{formatCurrency(g.dinero)}</b><span>vigente</span></> : <span>Sin vigentes</span>}
-                    </span>
-                    <span className="flecha"><ChevronDown aria-hidden="true" /></span>
+            <button ref={boton} type="button" className={`cot-cerrada entra ${hay ? "" : "es-sin"} ${pronto ? "es-pronto" : ""}`} style={{ "--i": Math.min(i + 2, 10) }} aria-expanded="false" onClick={tocar}>
+                <Placa logo={logo} nombre={nombre} />
+                <span className={`cot-nombre ${extenso}`}>
+                    <b className="tit" title={nombre}>{nombre}</b>
+                    <span>{cuantas(g.lista.length)}{pronto && <>, <span className="vig-texto">una {g.proxima.vig.texto.toLowerCase()}</span></>}</span>
                 </span>
+                <span className="cot-dinero">
+                    {hay ? <><b className={`tit junto${claseMonto(g.dinero)}`}>{formatCurrency(g.dinero)}</b><span>vigente</span></> : <span>Sin vigentes</span>}
+                </span>
+                <span className="flecha"><ChevronDown aria-hidden="true" /></span>
             </button>
         );
     }
@@ -82,13 +135,13 @@ function Empresa({ g, i, abierta, completa, onAbrir, onVerTodas, onEliminar }) {
     const faltan = g.lista.length - visibles.length;
     return (
         <section className="cot-abierta sobre-marino entra" style={{ "--i": Math.min(i + 2, 10) }} aria-label={nombre}>
-            <button type="button" className="cot-lomo" aria-expanded="true" onClick={onAbrir}>
+            <button ref={boton} type="button" className="cot-lomo" aria-expanded="true" onClick={tocar}>
                 <span className="cot-pliegue-n" /><span className="cot-pliegue-a" />
                 <span className="cot-dinero">
                     <b className={`tit junto${claseMonto(g.dinero)}`}>{formatCurrency(g.dinero)}</b>
                     <span>{g.vigentes.length ? `en ${plural(g.vigentes.length, "cotización vigente", "cotizaciones vigentes")}` : "sin cotizaciones vigentes"}</span>
                 </span>
-                <span className={`cot-nombre ${nombre.length > 34 ? "es-extenso" : ""}`}><b className="tit" title={nombre}>{nombre}</b><span>{cuantas(g.lista.length)}</span></span>
+                <span className={`cot-nombre ${extenso}`}><b className="tit" title={nombre}>{nombre}</b><span>{cuantas(g.lista.length)}</span></span>
                 <span className="flecha"><ChevronDown aria-hidden="true" /></span>
             </button>
             <ul className="cot-hojas">{visibles.map((q, k) => <Hoja key={q.id} q={q} i={k} onEliminar={onEliminar} />)}</ul>
@@ -100,9 +153,9 @@ function Empresa({ g, i, abierta, completa, onAbrir, onVerTodas, onEliminar }) {
 const Espera = () => (
     <div className="cot-espera" role="status" aria-label="Cargando cotizaciones">
         {[62, 44, 52, 38].map((ancho) => (
-            <div key={ancho} className="cot-cerrada es-espera">
-                {[0, 1].map((k) => <i key={k} className="cot-asoma" style={{ "--k": k }} />)}
-                <div className="cot-frente"><i className="hueso" style={{ width: `${ancho}%`, height: 22 }} /></div>
+            <div key={ancho} className="cot-cerrada es-sin">
+                <span className="cot-placa" />
+                <span className="cot-nombre"><i className="hueso" style={{ width: `${ancho}%`, height: 20 }} /><i className="hueso" style={{ width: 96, height: 13 }} /></span>
             </div>
         ))}
     </div>
@@ -119,6 +172,7 @@ export default function Quotations() {
     const [completas, setCompletas] = useState(() => new Set());
     const [backfilling, setBackfilling] = useState(false);
     const [porEliminar, setPorEliminar] = useState(null);
+    const [logos, setLogos] = useState(null); // null = todavía no llegan
     const angosto = useMedia("(max-width: 480px)");
     const peticion = useRef(0);
     const primera = useRef(true);
@@ -146,6 +200,14 @@ export default function Quotations() {
         const reloj = setTimeout(() => loadQuotations(searchTerm), primera.current ? 0 : ESPERA_MS);
         return () => clearTimeout(reloj);
     }, [searchTerm, loadQuotations]);
+
+    // Los mismos logos de la Bitácora, pedidos una vez por sesión; van aparte para no retrasar los montos
+    useEffect(() => {
+        let vivo = true;
+        memoriaDe(user?.uid);
+        pedirLogos().then((l) => { if (vivo) setLogos(l); });
+        return () => { vivo = false; };
+    }, [user?.uid]);
 
     // Acción de una sola vez: cotizaciones creadas antes de que existiera la vigencia real quedaron en "Sin fecha"; esto la
     // calcula para todas usando su propio texto de Validez + fecha de creación. Solo ADMIN.
@@ -241,7 +303,7 @@ export default function Quotations() {
                         ? <div className="vacio"><b className="tit">Ninguna cotización coincide</b>Pruebe con otro cliente, número o proyecto.</div>
                         : <div className="vacio"><b className="tit">Todavía no hay cotizaciones</b>La primera se crea con el botón «Nueva cotización».</div>
                 ) : grupos.map((g, i) => (
-                    <Empresa key={g.id} g={g} i={i} abierta={isSearching || expanded.has(g.id)} completa={isSearching || completas.has(g.id)}
+                    <Empresa key={g.id} g={g} i={i} logo={logos ? logos[g.id] ?? null : undefined} abierta={isSearching || expanded.has(g.id)} completa={isSearching || completas.has(g.id)}
                         onAbrir={() => alternar(setExpanded, g.id)} onVerTodas={() => alternar(setCompletas, g.id)} onEliminar={setPorEliminar} />
                 ))}
             </div>

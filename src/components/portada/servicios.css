@@ -60,6 +60,7 @@
 .se-teclas li { flex: 1 1 auto; }
 .gac-landing .se-tecla { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; height: 68px; padding: 0 12px; border-radius: 12px; background: var(--tinta-2); font: 600 clamp(15px, 1.1vw, 20px)/1.2 var(--tit); letter-spacing: -.01em; transition: background-color .12s ease-out; }
 .se-tecla > span { white-space: nowrap; }
+.se-tecla > .se-corto { display: none; }
 .se-tecla svg { flex: none; width: 26px; height: 26px; color: var(--naranja-2); }
 .gac-landing .se-tecla:hover, .gac-landing .se-tecla.senal { background: #3A425C; }
 .gac-landing .se-tecla[aria-current="true"] { background: var(--naranja); color: var(--tinta); }
@@ -126,7 +127,7 @@
   .fi-dicho { padding: 0; } .fi-res { padding: 10px 0 0; } .fi-nota { order: -1; margin-bottom: 4px; }
 }
 @media (max-width: 860px) {
-  .ap { height: max(calc(100svh - var(--selector)), 577px); } /* en teléfonos bajos la maqueta conserva 300 px y se asoma el título con la primera fila completa */
+  .ap { height: max(calc(100svh - var(--selector)), 440px); } /* las 8 teclas caben sin bajar en un iPhone con las barras del navegador */
   .ap-cuerpo { display: flex; flex-direction: column; }
   .ap-texto { position: static; width: auto; height: auto; padding: 6px 20px 6px; flex: none; }
   .ap-titulo h1 { font-size: min(54px, 9.58cqi); } .ap-titulo span { margin-top: 4px; }
@@ -137,12 +138,16 @@
   .ap-puntos span { padding: 4px 9px; border-radius: 7px; font-size: 13.5px; }
 
   .se-barra { position: static; }
-  .se-barra h2 { height: 44px; padding: 4px 0 0; font-size: 21px; }
-  .se-grupos { display: grid; grid-template-columns: .9fr 1.1fr; gap: 6px; } .se-grupo, .se-teclas { display: contents; } .se-grupo h3 { display: none; }
-  .gac-landing .se-tecla { flex-direction: row; align-items: center; height: 45px; padding: 0 8px 0 10px; gap: 9px; border-radius: 10px; font-size: 14.5px; line-height: 1.15; }
+  .se-barra h2 { height: 36px; padding: 2px 0 0; font-size: 19px; }
+  .se-grupos { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+  /* en celular lo nuevo va primero: asesoría y sistemas arriba, video y alarmas al final */
+  [data-s="ia"] { order: 1; } [data-s="sistemas"] { order: 2; } [data-s="acceso"] { order: 3; } [data-s="redes"] { order: 4; }
+  [data-s="enlaces"] { order: 5; } [data-s="firewall"] { order: 6; } [data-s="video"] { order: 7; } [data-s="alarmas"] { order: 8; }
+  .se-barra .se-tecla > .se-largo { display: none; } .se-barra .se-tecla > .se-corto { display: inline; } .se-grupo, .se-teclas { display: contents; } .se-grupo h3 { display: none; }
+  .gac-landing .se-tecla { flex-direction: row; align-items: center; height: 40px; padding: 0 6px 0 9px; gap: 9px; border-radius: 10px; font-size: 14.5px; line-height: 1.15; }
   .se-barra .se-tecla > span { white-space: normal; } .se-barra .se-tecla br { display: none; } .se-tecla svg { width: 22px; height: 22px; }
   .unida .se-barra .se-tecla[aria-current="true"]::after { display: none; }
-  .se-nuevo { right: 0; top: 0; padding: 3px 7px; border-radius: 0 10px 0 8px; font-size: 11.5px; } .se-volver { display: none; }
+  .se-nuevo { right: 4px; top: -5px; padding: 1px 6px; border-radius: 6px; font-size: 10.5px; } .se-volver { display: none; }
 
   /* la tira aparece cuando la barra ya quedó arriba */
   .se-tira { position: fixed; inset: 0 0 auto; z-index: 45; display: flex; height: 64px; padding-left: 20px; background: var(--tinta); color: #fff; visibility: hidden; transform: translateY(-101%); transition: transform .2s ease-out, visibility .2s; }

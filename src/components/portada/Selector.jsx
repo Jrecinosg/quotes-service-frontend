@@ -5,7 +5,7 @@ import { GRUPOS, SERVICIOS, nombreCorto } from "./datos";
 
 function Tecla({ s, activa, senal, alElegir, children }) {
   return (
-    <button type="button" className={`se-tecla ${senal ? "senal" : ""}`} data-id={s.id} aria-current={activa ? "true" : undefined} onClick={() => alElegir(s.id)}>
+    <button type="button" className={`se-tecla ${senal ? "senal" : ""}`} data-id={s.id} data-s={s.id} aria-current={activa ? "true" : undefined} onClick={() => alElegir(s.id)}>
       <Icono de={s.id} />{children}
     </button>
   );
@@ -24,9 +24,10 @@ export function Barra({ ref, activo, senal, pegada, alElegir }) {
             <h3>{g.nombre}</h3>
             <ul className="se-teclas">
               {g.servicios.map((s) => (
-                <li key={s.id}>
+                <li key={s.id} data-s={s.id}>
                   <Tecla s={s} activa={s.id === activo} senal={s.id === senal} alElegir={alElegir}>
-                    <span>{s.corte ? <>{s.corte[0]} <br />{s.corte[1]}</> : s.nombre}</span>
+                    <span className={s.corto ? "se-largo" : undefined}>{s.corte ? <>{s.corte[0]} <br />{s.corte[1]}</> : s.nombre}</span>
+                    {s.corto && <span className="se-corto">{s.corto}</span>}
                     {s.nuevo && <b className="se-nuevo">Nuevo</b>}
                   </Tecla>
                 </li>
